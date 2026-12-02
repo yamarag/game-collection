@@ -9,17 +9,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  # On main every commit gets its own group, so no run is canceled or replaced.
+  # On other branches a newer push cancels the older run.
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   web:
-    uses: yamarag/shared-workflows/.github/workflows/web.yml@9026750da92e4c4e973721accd2db219048f68cf
+    uses: yamarag/shared-workflows/.github/workflows/web.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
   rust:
-    uses: yamarag/shared-workflows/.github/workflows/rust.yml@9026750da92e4c4e973721accd2db219048f68cf
+    uses: yamarag/shared-workflows/.github/workflows/rust.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
   worker:
-    uses: yamarag/shared-workflows/.github/workflows/worker.yml@9026750da92e4c4e973721accd2db219048f68cf
+    uses: yamarag/shared-workflows/.github/workflows/worker.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
   supabase:
-    uses: yamarag/shared-workflows/.github/workflows/supabase.yml@9026750da92e4c4e973721accd2db219048f68cf
+    uses: yamarag/shared-workflows/.github/workflows/supabase.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
   secrets:
-    uses: yamarag/shared-workflows/.github/workflows/secrets.yml@9026750da92e4c4e973721accd2db219048f68cf
+    uses: yamarag/shared-workflows/.github/workflows/secrets.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
