@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
+import { markActivityNow } from "@/auth/idle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,10 @@ export default function LoginPage() {
   const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
 
-  if (!loading && session) return <Navigate to="/" replace />;
+  const idle = params.get("reason") === "idle";
+
+  // 自動ログアウトの途中は、まだセッションが残っていても / へ戻さない（signOut が終われば消える）
+  if (!loading && session && !idle) return <Navigate to="/" replace />;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -24,6 +28,13 @@ export default function LoginPage() {
     inFlight.current = true;
     setSubmitting(true);
     setFailed(false);
+    // 前回の古い「最後の操作」が残っていると、ログイン直後に時間切れ扱いになる。
+    // SIGNED_IN で RequireAuth が動き出す前に、今を最後の操作として書いておく。
+    try {
+      markActivityNow(window.localStorage);
+    } catch {
+      // localStorage が使えなくても続ける
+    }
     let failedSignIn: boolean;
     try {
       const { error } = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
@@ -39,8 +50,6 @@ export default function LoginPage() {
     }
     navigate("/", { replace: true });
   }
-
-  const idle = params.get("reason") === "idle";
 
   return (
     <main className="flex min-h-svh items-center justify-center bg-background p-4">

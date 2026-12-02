@@ -12,6 +12,7 @@ export function createFakeClient(
   options: {
     getSession?: () => Promise<{ data: { session: Session | null }; error: unknown }>;
     signInWithPassword?: (credentials: { email: string; password: string }) => Promise<{ error: unknown }>;
+    signOut?: (options?: { scope?: string }) => Promise<{ error: unknown }>;
   } = {},
 ) {
   const listeners = new Set<AuthListener>();
@@ -24,6 +25,14 @@ export function createFakeClient(
         (async () => {
           // 成功したら本物と同じく SIGNED_IN を流す
           emit("SIGNED_IN", fakeSession());
+          return { error: null };
+        }),
+    ),
+    signOut: vi.fn(
+      options.signOut ??
+        (async () => {
+          // 本物と同じく、SIGNED_OUT を購読者に流してから解決する
+          emit("SIGNED_OUT", null);
           return { error: null };
         }),
     ),
