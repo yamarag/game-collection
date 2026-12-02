@@ -16,12 +16,12 @@ concurrency:
 
 jobs:
   web:
-    uses: yamarag/shared-workflows/.github/workflows/web.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
+    uses: yamarag/shared-workflows/.github/workflows/web.yml@v1.0.0
   rust:
-    uses: yamarag/shared-workflows/.github/workflows/rust.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
+    uses: yamarag/shared-workflows/.github/workflows/rust.yml@v1.0.0
   worker:
-    uses: yamarag/shared-workflows/.github/workflows/worker.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
+    uses: yamarag/shared-workflows/.github/workflows/worker.yml@v1.0.0
   supabase:
-    uses: yamarag/shared-workflows/.github/workflows/supabase.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
+    uses: yamarag/shared-workflows/.github/workflows/supabase.yml@v1.0.0
   secrets:
-    uses: yamarag/shared-workflows/.github/workflows/secrets.yml@8a444ad9daa8e23ff2149b5e5ea8e3325150a0f2
+    uses: yamarag/shared-workflows/.github/workflows/secrets.yml@v1.0.0
