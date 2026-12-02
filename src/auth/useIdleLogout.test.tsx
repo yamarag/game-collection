@@ -10,7 +10,11 @@ const MIN = 60 * 1000;
 
 type Options = Parameters<typeof createFakeClient>[1];
 
-function renderApp(path: string, session: ReturnType<typeof fakeSession> | null, options?: Options) {
+function renderApp(
+  path: string,
+  session: ReturnType<typeof fakeSession> | null,
+  options?: Options,
+) {
   const fake = createFakeClient(session, options);
   const view = render(
     <AuthProvider client={fake.client}>
@@ -54,6 +58,7 @@ test("裏に回して61分後に表示に戻ると、その場で signOut して
   act(() => setVisibility("visible"));
   await expectIdleLoginScreen();
   expect(auth.signOut).toHaveBeenCalledTimes(1);
+  expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
 });
 
 test("60秒ごとの確認で時間切れになる", async () => {
@@ -69,6 +74,7 @@ test("60秒ごとの確認で時間切れになる", async () => {
   });
   await expectIdleLoginScreen();
   expect(auth.signOut).toHaveBeenCalledTimes(1);
+  expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
 });
 
 test("起動時に保存された最後の操作が古ければすぐログアウトし、保存値も消す", async () => {
@@ -76,6 +82,7 @@ test("起動時に保存された最後の操作が古ければすぐログア�
   const { auth } = renderApp("/", fakeSession());
   await expectIdleLoginScreen();
   expect(auth.signOut).toHaveBeenCalledTimes(1);
+  expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   expect(localStorage.getItem(LAST_ACTIVITY_KEY)).toBeNull();
 });
 
@@ -89,37 +96,33 @@ test("操作があれば時間切れにならない（保存値も更新され�
   expect(auth.signOut).not.toHaveBeenCalled();
 });
 
-test("signOut がエラーを返したら、この端末だけ（local）でもログアウトする", async () => {
+test("signOut がエラーを返しても、この端末はログアウトされ、他の端末は巻き込まない（local のみ・1回だけ）", async () => {
   localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now() - 2 * 60 * MIN));
-  const calls: Array<{ scope?: string } | undefined> = [];
   const { emit, auth } = renderApp("/", fakeSession(), {
-    signOut: async (opts) => {
-      calls.push(opts);
-      if (opts?.scope === "local") {
-        emit("SIGNED_OUT", null);
-        return { error: null };
-      }
+    signOut: async () => {
+      // auth-js の local スコープは、通信の前に手元のセッションを消して SIGNED_OUT を流す
+      emit("SIGNED_OUT", null);
       return { error: new Error("server error") };
     },
   });
   await expectIdleLoginScreen();
-  expect(auth.signOut).toHaveBeenCalledTimes(2);
-  expect(calls[1]).toEqual({ scope: "local" });
+  expect(auth.signOut).toHaveBeenCalledTimes(1);
+  expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
 });
 
-test("signOut が例外を投げても（オフラインなど）、local でログアウトする", async () => {
+// 未処理の拒否が出れば Vitest がテスト全体を失敗にする
+test("signOut が例外を投げても（オフラインなど）、ログアウトされ、未処理の拒否も出ない", async () => {
   localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now() - 2 * 60 * MIN));
   const { emit, auth } = renderApp("/", fakeSession(), {
-    signOut: async (opts) => {
-      if (opts?.scope === "local") {
-        emit("SIGNED_OUT", null);
-        return { error: null };
-      }
+    signOut: async () => {
+      emit("SIGNED_OUT", null);
       throw new Error("offline");
     },
   });
   await expectIdleLoginScreen();
-  expect(auth.signOut).toHaveBeenLastCalledWith({ scope: "local" });
+  await new Promise((r) => setTimeout(r, 20));
+  expect(auth.signOut).toHaveBeenCalledTimes(1);
+  expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
 });
 
 test("アンマウントすると監視を止める", async () => {
@@ -131,7 +134,8 @@ test("アンマウントすると監視を止める", async () => {
   expect(added).toEqual(expect.arrayContaining(["pointerdown", "keydown", "wheel", "touchstart"]));
   unmount();
   const removed = removeSpy.mock.calls.map((c) => c[0]);
-  for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) expect(removed).toContain(type);
+  for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
+    expect(removed).toContain(type);
 });
 
 test("古い保存値が残っていても、ログイン直後にログアウトされない", async () => {
@@ -144,7 +148,9 @@ test("古い保存値が残っていても、ログイン直後にログアウ�
   expect(await screen.findByRole("heading", { name: "コレクション" })).toBeInTheDocument();
   // 少し待っても、ログアウトされない
   await new Promise((r) => setTimeout(r, 50));
-  await waitFor(() => expect(screen.getByRole("heading", { name: "コレクション" })).toBeInTheDocument());
+  await waitFor(() =>
+    expect(screen.getByRole("heading", { name: "コレクション" })).toBeInTheDocument(),
+  );
   expect(auth.signOut).not.toHaveBeenCalled();
 });
 

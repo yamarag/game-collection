@@ -6,7 +6,10 @@ import { createIdleTracker, IDLE_TIMEOUT_MS, setIdleLogout } from "./idle";
 const ACTIVITY_EVENTS = ["pointerdown", "keydown", "wheel", "touchstart"] as const;
 const CHECK_INTERVAL_MS = 60 * 1000;
 
-type Options = { now?: () => number; storage?: Pick<Storage, "getItem" | "setItem" | "removeItem"> };
+type Options = {
+  now?: () => number;
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+};
 
 const noStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} };
 
@@ -18,19 +21,15 @@ function defaultStorage() {
   }
 }
 
-// 既定の signOut はサーバー側のセッションも終わらせる。失敗（エラー返却・例外）したら
-// この端末だけでも確実にログアウトするため、local スコープでやり直す。
-async function signOutEverywhere(client: SupabaseClient) {
-  try {
-    const { error } = await client.auth.signOut();
-    if (!error) return;
-  } catch {
-    // オフラインなど
-  }
+// 自動ログアウトはこの端末のセッションだけを終わらせる（scope: "local"）。既定の global だと
+// 同じ利用者の全端末のリフレッシュトークンが失効し、買い物中のiPhoneまで巻き込むため。
+// local は、サーバー側のこのセッションを失効させつつ、手元の保存（共有ストレージ）は通信の前に消す。
+// 通信に失敗しても（エラー返却・例外）手元はログアウト済みなので、握りつぶしてよい。
+async function signOutThisDevice(client: SupabaseClient) {
   try {
     await client.auth.signOut({ scope: "local" });
   } catch {
-    // 最後の手段も失敗したら何もできない
+    // オフラインなど
   }
 }
 
@@ -52,7 +51,7 @@ export function useIdleLogout(client: SupabaseClient, options?: Options): void {
         // アンマウントされ、その後の navigate は当てにならないため。
         navigate("/login?reason=idle", { replace: true });
         // 終わったら印を下ろす（RequireAuth が SIGNED_OUT を処理し終えた後になるよう1周待つ）
-        void signOutEverywhere(client).finally(() => setTimeout(() => setIdleLogout(false), 0));
+        void signOutThisDevice(client).finally(() => setTimeout(() => setIdleLogout(false), 0));
       },
     });
 
@@ -60,7 +59,8 @@ export function useIdleLogout(client: SupabaseClient, options?: Options): void {
     const onVisibility = () => {
       if (document.visibilityState === "visible") tracker.check();
     };
-    for (const type of ACTIVITY_EVENTS) window.addEventListener(type, onActivity, { passive: true });
+    for (const type of ACTIVITY_EVENTS)
+      window.addEventListener(type, onActivity, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     const timer = window.setInterval(() => tracker.check(), CHECK_INTERVAL_MS);
     tracker.check();
