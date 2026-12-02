@@ -82,3 +82,15 @@ test("メールとパスワードの入力欄は必須", async () => {
   expect(await screen.findByLabelText("メールアドレス")).toBeRequired();
   expect(screen.getByLabelText("パスワード")).toBeRequired();
 });
+
+test("signInWithPassword が例外を投げても、エラーが出てボタンが戻る", async () => {
+  const user = userEvent.setup();
+  renderLogin("/login", null, {
+    signInWithPassword: async () => {
+      throw new Error("network down");
+    },
+  });
+  await fillAndSubmit(user, "me@example.com", "pw");
+  expect(await screen.findByRole("alert")).toHaveTextContent("メールアドレスかパスワードが違います");
+  expect(screen.getByRole("button", { name: "ログイン" })).toBeEnabled();
+});
