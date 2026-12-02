@@ -41,3 +41,22 @@ export async function signedInClient(email: string, password: string): Promise<S
 export function uniqueEmail(): string {
   return `test-${randomUUID()}@example.com`;
 }
+
+export const adminClient: SupabaseClient = createClient(url, secretKey, authOptions);
+
+// テストで作ったユーザーを、afterEach で確実に消すための記録帳
+export function createUserTracker() {
+  const ids: string[] = [];
+  return {
+    track(userId: string) {
+      ids.push(userId);
+    },
+    async cleanup() {
+      const targets = ids.splice(0);
+      for (const id of targets) {
+        const { error } = await adminClient.auth.admin.deleteUser(id);
+        if (error) throw new Error(`テスト用ユーザーを消せませんでした: ${error.message}`);
+      }
+    },
+  };
+}

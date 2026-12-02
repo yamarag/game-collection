@@ -1,14 +1,24 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test } from "vitest";
 import { DEFAULT_PLATFORMS } from "../../scripts/lib/default-platforms";
 import { createUser } from "../../scripts/create-user";
 import { setPassword } from "../../scripts/set-password";
-import { secretKey, signedInClient, uniqueEmail, url } from "./helpers";
+import { createUserTracker, secretKey, signedInClient, uniqueEmail, url } from "./helpers";
 
 const password = "correct-horse-battery";
 
+// 共有の手元DBにテスト用ユーザーを残さない
+const users = createUserTracker();
+afterEach(() => users.cleanup());
+
+async function create(email: string, pw = password) {
+  const { userId } = await createUser({ url, secretKey, email, password: pw });
+  users.track(userId);
+  return userId;
+}
+
 test("作成したユーザーでログインでき、初期の機種が入っている", async () => {
   const email = uniqueEmail();
-  const { userId } = await createUser({ url, secretKey, email, password });
+  const userId = await create(email);
   expect(userId).toBeTruthy();
   const client = await signedInClient(email, password);
   const { data, error } = await client.from("platforms").select("name").order("sort_order");
@@ -20,13 +30,13 @@ test("作成したユーザーでログインでき、初期の機種が入っ�
 
 test("メールの大文字と前後の空白は正規化される", async () => {
   const email = uniqueEmail();
-  await createUser({ url, secretKey, email: ` ${email.toUpperCase()} `, password });
+  await create(` ${email.toUpperCase()} `);
   await signedInClient(email, password);
 });
 
 test("同じメールで2回作ると '既に登録されています'", async () => {
   const email = uniqueEmail();
-  await createUser({ url, secretKey, email, password });
+  await create(email);
   await expect(createUser({ url, secretKey, email, password })).rejects.toThrow(
     "既に登録されています",
   );
@@ -35,7 +45,7 @@ test("同じメールで2回作ると '既に登録されています'", async (
 test("setPassword の後は新しいパスワードでだけログインできる", async () => {
   const email = uniqueEmail();
   const next = "another-long-password";
-  await createUser({ url, secretKey, email, password });
+  await create(email);
   await setPassword({ url, secretKey, email, password: next });
   await expect(signedInClient(email, password)).rejects.toThrow();
   await signedInClient(email, next);

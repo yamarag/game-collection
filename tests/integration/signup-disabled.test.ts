@@ -6,6 +6,6 @@ test("公開用キーで新規登録しようとしても拒否される", async
     email: uniqueEmail(),
     password: "long-enough-pass",
   });
-  expect(error).not.toBeNull();
+  expect(error?.code).toBe("signup_disabled");
   expect(data.user).toBeNull();
 });
