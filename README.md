@@ -4,7 +4,7 @@
 
 いまは設計と実装計画だけがある状態。
 
-- 設計書：[docs/design/2026-11-30-game-collection-design.md](docs/design/2026-11-30-game-collection-design.md)
+- 設計書：[docs/superpowers/specs/2026-11-30-game-collection-design.md](docs/superpowers/specs/2026-11-30-game-collection-design.md)
 - 実装のロードマップ：[docs/superpowers/plans/2026-11-30-game-collection-roadmap.md](docs/superpowers/plans/2026-11-30-game-collection-roadmap.md)
 - 最初の実装計画（P0 基盤・P1 データとログイン）：[docs/superpowers/plans/2026-11-30-game-collection-p0-p1-foundation-auth.md](docs/superpowers/plans/2026-11-30-game-collection-p0-p1-foundation-auth.md)
 

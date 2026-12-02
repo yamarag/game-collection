@@ -8,7 +8,7 @@
 
 **Tech Stack:** mise（言語・ツールのバージョン管理）、Bun（パッケージ管理・スクリプト実行）、TypeScript、Vite、React、React Router、Tailwind CSS v4、shadcn/ui、Vitest＋Testing Library、Tauri v2、Hono＋Cloudflare Workers（`@cloudflare/vitest-pool-workers`）、Supabase CLI＋pgTAP、GitHub Actions、gitleaks
 
-**Spec:** `docs/design/2026-11-30-game-collection-design.md`（原本：https://claude.ai/artifact/PseMFMfWBgnyUZvszFt6iG ）。全体の順番は `2026-11-30-game-collection-roadmap.md`。
+**Spec:** `docs/superpowers/specs/2026-11-30-game-collection-design.md`。全体の順番は `2026-11-30-game-collection-roadmap.md`。
 
 ## 着手前に確認したこと（2026-11-30 にすべて確定）
 
@@ -85,7 +85,8 @@ game-collection/
   tests/
     integration/*.test.ts
     scripts/setup-worktree.test.ts
-  docs/design/, docs/superpowers/plans/
+  docs/superpowers/specs/, docs/superpowers/plans/   設計書と計画（作成済み）
+  .claude/settings.json, .claude/hooks/   Claude Codeのフック
   .github/workflows/checks.yml, ci.yml
   CLAUDE.md, DESIGN.md, README.md, .env.example, .gitignore
 ```
@@ -98,7 +99,7 @@ game-collection/
 
 **事前準備（人が行う）**
 - Macにmiseを入れ、シェルで有効にしておく（`mise activate`）
-- GitHubに公開リポジトリ `game-collection` を作り、Macの作業フォルダ（例：`~/work/game-collection`）にclone
+- GitHubに公開リポジトリ `game-collection` を作り、Macのまとめ役フォルダ `~/work/personal/` の中（`~/work/personal/game-collection`）にclone
 - GitHubアカウントのメール設定は変えない（会社でも使うアカウントのため）。代わりに、このリポジトリのgit設定で公開用アドレス（`4836069+yamarag@users.noreply.github.com`）を使う（clone時に設定済み）
 - このリポジトリの秘密情報の検出とプッシュ時のブロックが有効になっていることを確認（新しい公開リポジトリでは既定で有効）
 
@@ -275,10 +276,16 @@ git commit -m "chore: init Supabase with signups disabled"
 ### Task 0-5: AIエージェント向けの文書とworktreeの準備
 
 **Files:**
-- Create: `CLAUDE.md`, `DESIGN.md`, `README.md`, `.env.example`, `.gitignore`, `scripts/setup-worktree.sh`, `docs/design/2026-11-30-game-collection-design.md`, `docs/superpowers/plans/`（この計画とロードマップ）
-- Test: `tests/scripts/setup-worktree.test.ts`
+- Create: `CLAUDE.md`, `DESIGN.md`, `.env.example`, `.gitignore`, `scripts/setup-worktree.sh`, `.claude/settings.json`, `.claude/hooks/guard.ts`, `.claude/hooks/format.ts`
+- Modify: `README.md`（手元で動かす手順を書き足す）
+- Test: `tests/scripts/setup-worktree.test.ts`, `tests/scripts/claude-hooks.test.ts`
 
 **Interfaces:**
+- Produces: `.claude/hooks/guard.ts` — Claude CodeのPreToolUseフック。標準入力のJSON（`tool_name`、`tool_input`）を読み、次の場合は終了コード2と理由（標準エラー）で止める。それ以外は終了コード0
+  - Edit・Write・MultiEdit で、`file_path` のファイル名が `.env.local`、`.env.*.local`、`.dev.vars`、または `bun.lock`、`mise.lock`（ロックファイルはBunとmiseのコマンドで更新する）
+  - Bash で、コマンドに単語としての `bun test` が含まれる（`bun run test` は通す）
+- Produces: `.claude/hooks/format.ts` — PostToolUseフック。Edit・Write・MultiEditで書いたファイルが Prettierの対象（`.ts`、`.tsx`、`.css`、`.json`、`.md`）なら `bunx prettier --write <file>` を実行する。Prettierの失敗では作業を止めない（常に終了コード0）
+- Produces: `.claude/settings.json` — 上の2つを `bun "$CLAUDE_PROJECT_DIR/.claude/hooks/<名前>.ts"` で登録する（PreToolUseのmatcherは `Edit|Write|MultiEdit|Bash`、PostToolUseは `Edit|Write|MultiEdit`）
 - Produces: `scripts/setup-worktree.sh` — 新しいworktreeで実行すると、メインのworktreeから `.env.local` と `relay/.dev.vars` を、まだない場合だけコピーする。既存のファイルは上書きしない。続けて、miseが入っていれば `mise trust`（worktreeは別の場所にできるため、その場所の `mise.toml` を信頼する設定が必要）と `mise install`、最後に `bun install` を実行する
 
 - [ ] **Step 1: Write the failing test**
@@ -290,22 +297,29 @@ test("メインのworktreeから .env.local をコピーする", () => { /* main
 test("worktreeに既にある .env.local は上書きしない", () => { /* worktree側の内容が変わらない */ });
 test("メインに .env.local がなければ、何もせず成功し案内を表示する", () => { /* 終了コード0、標準出力に「.env.local がありません」 */ });
 test("miseが入っていない環境でも失敗せず、『mise が見つかりません』と案内する", () => { /* PATHからmiseを外して実行 → 終了コード0 */ });
+
+// tests/scripts/claude-hooks.test.ts
+// guard.ts に標準入力でJSONを渡して実行し、終了コードを確かめる
+test.each([".env.local", "relay/.dev.vars", "bun.lock", "mise.lock"])("%s の編集は止める（終了コード2）", (path) => { /* {tool_name:"Edit", tool_input:{file_path: path}} */ });
+test("src/App.tsx の編集は通す（終了コード0）", () => {});
+test("`bun test` は止め、`bun run test` は通す", () => { /* {tool_name:"Bash", tool_input:{command}} */ });
+test(".env.example の編集は通す", () => {});
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
 
 Run: `bun run test --run tests/scripts`
-Expected: FAIL
+Expected: FAIL（スクリプトとフックがまだない）
 
-- [ ] **Step 3: `scripts/setup-worktree.sh` を実装。メインのworktreeは `git worktree list --porcelain` の先頭で求める**
+- [ ] **Step 3: `scripts/setup-worktree.sh` と `.claude/hooks/` の2つ、`.claude/settings.json` を実装。メインのworktreeは `git worktree list --porcelain` の先頭で求める**
 
 - [ ] **Step 4: 文書を書く**
 
-- `CLAUDE.md`：ツールのバージョンはmiseで管理し、勝手に上げないこと（上げるときは相談して `mise upgrade`）、パッケージ管理はBunであること（`bun test` ではなく `bun run test`）、テストを先に書くこと、各テストの走らせ方（単体・結合・DB・中継役・Rust）、手元のSupabaseはメインのチェックアウトで起動したものを共有すること、新しいworktreeでは最初に `scripts/setup-worktree.sh` を実行すること、秘密情報をコミットしないこと、コミット前に `git config user.email` が公開用アドレスであることを確かめ、GitHubのWeb画面でのマージや編集はしないこと、画面側に置いてよい接続情報、設計書と計画の場所、設計書にない判断は人に相談してから進めること
+- `CLAUDE.md`：ツールのバージョンはmiseで管理し、勝手に上げないこと（上げるときは相談して `mise upgrade`）、パッケージ管理はBunであること（`bun test` ではなく `bun run test`）、テストを先に書くこと、各テストの走らせ方（単体・結合・DB・中継役・Rust）、手元のSupabaseはメインのチェックアウトで起動したものを共有すること、新しいworktreeでは最初に `scripts/setup-worktree.sh` を実行すること、秘密情報をコミットしないこと、コミット前に `git config user.email` が公開用アドレスであることを確かめ、GitHubのWeb画面でのマージや編集はしないこと、画面側に置いてよい接続情報、設計書（`docs/superpowers/specs/`）と計画（`docs/superpowers/plans/`）の場所、設計書にない判断は人に相談してから進めること、`.claude/` のフックが何を止めるか
 - `DESIGN.md`：設計書「画面とデザインの方針」の内容（明るく今時風、shadcn/ui、Zen Maru Gothic、太さ2種類、機種バッジ、状態メーター、操作で配置をずらさない、ライト／ダーク、frontend-designの方針に沿う）
 - `.env.example`：`VITE_SUPABASE_URL=`、`VITE_SUPABASE_PUBLISHABLE_KEY=`、`SUPABASE_URL=`、`SUPABASE_SECRET_KEY=`（値は空。秘密キーは画面側に入れない旨のコメント）
 - `.gitignore`：`.env.local`、`.env*.local`、`relay/.dev.vars`、`src-tauri/target`、`dist`
-- `docs/design/`：Docsの設計書を「書き出し → Markdown」で保存したもの（図は原本へのリンクに置き換える）
+- `README.md`：手元で動かす手順（miseとBunの準備、`.env.local` の作り方、手元のSupabaseの起動、アカウント作成、`bun run dev` と `bun run tauri dev`）
 
 - [ ] **Step 5: Run test to verify it passes**
 
@@ -315,8 +329,8 @@ Expected: PASS
 - [ ] **Step 6: Commit**
 
 ```bash
-git add CLAUDE.md DESIGN.md README.md .env.example .gitignore scripts tests docs
-git commit -m "docs: add agent guide, design rules, and worktree setup"
+git add CLAUDE.md DESIGN.md README.md .env.example .gitignore .claude scripts tests
+git commit -m "chore: add agent guide, design rules, Claude Code hooks, and worktree setup"
 ```
 
 ### Task 0-6: CI
