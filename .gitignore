@@ -7,3 +7,5 @@ relay/.dev.vars
 src-tauri/target
 *.tsbuildinfo
 .wrangler
+.claude/worktrees/
+.claude/settings.local.json
