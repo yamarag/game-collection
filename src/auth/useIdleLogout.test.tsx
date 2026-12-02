@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "./AuthProvider";
-import { IDLE_TIMEOUT_MS, LAST_ACTIVITY_KEY } from "./idle";
+import { IDLE_TIMEOUT_MS, LAST_ACTIVITY_KEY, setIdleLogout } from "./idle";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 
 const MIN = 60 * 1000;
@@ -28,6 +28,7 @@ function setVisibility(state: "visible" | "hidden") {
 }
 
 afterEach(() => {
+  setIdleLogout(false);
   vi.useRealTimers();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -145,4 +146,15 @@ test("古い保存値が残っていても、ログイン直後にログアウ�
   await new Promise((r) => setTimeout(r, 50));
   await waitFor(() => expect(screen.getByRole("heading", { name: "コレクション" })).toBeInTheDocument());
   expect(auth.signOut).not.toHaveBeenCalled();
+});
+
+test("自動ログアウトが終わった後にセッションが届いたら、/login?reason=idle にいても / へ進む", async () => {
+  localStorage.setItem(LAST_ACTIVITY_KEY, String(Date.now() - 2 * 60 * MIN));
+  const { emit } = renderApp("/", fakeSession());
+  await expectIdleLoginScreen();
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  act(() => emit("SIGNED_IN", fakeSession()));
+  expect(await screen.findByRole("heading", { name: "コレクション" })).toBeInTheDocument();
 });

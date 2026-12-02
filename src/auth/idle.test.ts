@@ -129,3 +129,12 @@ test("storage が例外を投げても動く", () => {
   expect(tracker.check()).toBe(true);
   expect(onTimeout).toHaveBeenCalledTimes(1);
 });
+
+test("60分以上たった後の操作は時間を戻さず、時間切れにする", () => {
+  const { clock, tracker, onTimeout, storage } = setup();
+  clock.t += 61 * MIN;
+  tracker.recordActivity();
+  expect(onTimeout).toHaveBeenCalledTimes(1);
+  expect(storage.data.has(LAST_ACTIVITY_KEY)).toBe(false);
+  expect(tracker.check()).toBe(true);
+});

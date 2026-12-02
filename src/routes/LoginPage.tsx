@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
-import { markActivityNow } from "@/auth/idle";
+import { isIdleLogout, markActivityNow } from "@/auth/idle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -19,8 +19,8 @@ export default function LoginPage() {
 
   const idle = params.get("reason") === "idle";
 
-  // 自動ログアウトの途中は、まだセッションが残っていても / へ戻さない（signOut が終われば消える）
-  if (!loading && session && !idle) return <Navigate to="/" replace />;
+  // 自動ログアウトの実行中だけ、まだセッションが残っていても / へ戻さない（signOut が終われば消える）
+  if (!loading && session && !(idle && isIdleLogout())) return <Navigate to="/" replace />;
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();

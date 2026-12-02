@@ -62,9 +62,18 @@ export function createIdleTracker(opts: {
   let lastWrite = -Infinity;
   let timedOut = false;
 
+  // 別のタブでの操作も数えるため、メモリと保存値の新しい方を使う
+  function isExpired() {
+    const stored = readStored(storage);
+    const last = stored === null ? memoryLast : Math.max(memoryLast, stored);
+    return now() - last >= timeoutMs;
+  }
+
   return {
     recordActivity() {
       if (timedOut) return;
+      // すでに時間切れなら、操作で生き返らせずに時間切れにする（スリープ明けなど）
+      if (this.check()) return;
       const t = now();
       memoryLast = t;
       if (t - lastWrite >= WRITE_INTERVAL_MS) {
@@ -74,10 +83,7 @@ export function createIdleTracker(opts: {
     },
     check() {
       if (timedOut) return true;
-      // 別のタブでの操作も数えるため、メモリと保存値の新しい方を使う
-      const stored = readStored(storage);
-      const last = stored === null ? memoryLast : Math.max(memoryLast, stored);
-      if (now() - last < timeoutMs) return false;
+      if (!isExpired()) return false;
       timedOut = true;
       try {
         storage.removeItem(LAST_ACTIVITY_KEY); // 次のログインに古い値を持ち越さない
