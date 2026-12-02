@@ -1,6 +1,6 @@
 # ゲーム管理アプリ 実装ロードマップ
 
-> **For agentic workers:** これは計画の全体図。各段階（P0〜P8）は、それぞれ独立した実装計画として書く。P0とP1の詳細は `2026-11-30-game-collection-p0-p1-foundation-auth.md` にある。P2以降の詳細計画は、Orcaの各セッションで superpowers:writing-plans を使って書いてから実装する。
+> **For agentic workers:** これは計画の全体図。各段階（P0〜P8）は、それぞれ独立した実装計画として書く。P0とP1の詳細は `2026-11-30-game-collection-p0-p1-foundation-auth.md` にある。P2以降の詳細計画は、その段階に着手するときに superpowers:writing-plans を使って書いてから実装する。
 
 **Goal:** 設計書どおりのゲーム管理アプリ（PC版＝Tauri、iPhone向けWeb版、中継役＝Cloudflare Workers、データ＝Supabase）を、動いてテストできる単位で段階的に作る。
 
@@ -27,7 +27,7 @@
 | P7 設定 | 取得元の優先順の並べ替え、機種マスターの追加・編集 | 設定を自分で変えられる | P2、P3 |
 | P8 配布 | Vercel（本番と確認用）、確認用Supabase、中継役の公開、データベース変更の本番反映、Tauriのリリースと署名つき自動更新、Web／PCのE2E、予算アラートなどの手動設定手順 | 実際に使い始められる | P1以降いつでも着手可。完成はP2〜P5の後 |
 
-## Orcaでの並行の仕方
+## 並行の仕方（git worktree）
 
 ```
 P0 → P1 ─┬─ P2 ─┬─ P4 ─ P5
