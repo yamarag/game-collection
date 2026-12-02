@@ -58,8 +58,9 @@ async function main(): Promise<void> {
   );
   const { url, secretKey } = readEnvConfig();
   const password = await readPassword(process.argv.slice(2));
-  const { userId } = await createUser({ url, secretKey, email, password });
-  console.log(`アカウントを作りました: ${email.trim().toLowerCase()} (${userId})`);
+  await createUser({ url, secretKey, email, password });
+  // 実行ログを共有しても困らないよう、メールアドレスや利用者IDは出さない
+  console.log("アカウントを作りました。");
 }
 
 if (import.meta.main) {

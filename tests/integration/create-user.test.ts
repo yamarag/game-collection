@@ -1,8 +1,19 @@
+import { spawnSync } from "node:child_process";
+import { resolve } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { DEFAULT_PLATFORMS } from "../../scripts/lib/default-platforms";
 import { createUser } from "../../scripts/create-user";
 import { setPassword } from "../../scripts/set-password";
-import { createUserTracker, secretKey, signedInClient, uniqueEmail, url } from "./helpers";
+import {
+  adminClient,
+  createUserTracker,
+  secretKey,
+  signedInClient,
+  uniqueEmail,
+  url,
+} from "./helpers";
+
+const repoRoot = resolve(import.meta.dirname, "../..");
 
 const password = "correct-horse-battery";
 
@@ -55,4 +66,44 @@ test("存在しないメールの setPassword は 'ユーザーが見つかり�
   await expect(
     setPassword({ url, secretKey, email: uniqueEmail(), password: "another-long-password" }),
   ).rejects.toThrow("ユーザーが見つかりません");
+});
+
+// 実行ログにアカウント情報（メールアドレスと利用者ID）を残さない
+function runScript(script: string, email: string, pw: string) {
+  return spawnSync("bun", [script, email, "--password-stdin"], {
+    cwd: repoRoot,
+    input: `${pw}\n`,
+    encoding: "utf8",
+    env: { ...process.env, SUPABASE_URL: url, SUPABASE_SECRET_KEY: secretKey },
+  });
+}
+
+async function findUserId(email: string): Promise<string> {
+  const { data, error } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
+  if (error) throw error;
+  const user = data.users.find((u) => u.email === email);
+  if (!user) throw new Error("ユーザーが見つかりません");
+  return user.id;
+}
+
+test("user:create の出力にメールアドレスと利用者IDを含めない", async () => {
+  const email = uniqueEmail();
+  const result = runScript("scripts/create-user.ts", email, password);
+  expect(result.status).toBe(0);
+  const userId = await findUserId(email);
+  users.track(userId);
+  const output = result.stdout + result.stderr;
+  expect(output).toContain("アカウントを作りました");
+  expect(output).not.toContain(email);
+  expect(output).not.toContain(userId);
+});
+
+test("user:set-password の出力にメールアドレスを含めない", async () => {
+  const email = uniqueEmail();
+  await create(email);
+  const result = runScript("scripts/set-password.ts", email, "another-long-password");
+  expect(result.status).toBe(0);
+  const output = result.stdout + result.stderr;
+  expect(output).toContain("パスワードを変えました");
+  expect(output).not.toContain(email);
 });

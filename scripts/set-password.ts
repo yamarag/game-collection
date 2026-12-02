@@ -37,7 +37,8 @@ async function main(): Promise<void> {
   const { url, secretKey } = readEnvConfig();
   const password = await readPassword(process.argv.slice(2));
   await setPassword({ url, secretKey, email, password });
-  console.log(`パスワードを変えました: ${email.trim().toLowerCase()}`);
+  // 実行ログを共有しても困らないよう、メールアドレスは出さない
+  console.log("パスワードを変えました。");
 }
 
 if (import.meta.main) {
