@@ -35,6 +35,7 @@
 ## Supabase
 
 - 手元のSupabaseは、メインのチェックアウトで起動したものを、すべてのworktreeで共有する（コンテナは `project_id` ごと。ここでは `game-collection`）。worktreeごとに起動しない
+- 注意：共有しているので、どのworktreeから `supabase db reset` やマイグレーションを実行しても、すべてのworktreeのスキーマが変わり、手元のアカウントも消える。実行後は `bun run user:create` でアカウントを作り直す
 - 設定ファイルはSupabase CLI 3.5.0の `supabase/config.jsonc`（`config.toml` ではない）。新規登録は `auth.enable_signup = false` で無効にしている
 - 行レベルセキュリティはすべての表で有効。`owner_id = auth.uid()` の行だけ読み書きできる
 

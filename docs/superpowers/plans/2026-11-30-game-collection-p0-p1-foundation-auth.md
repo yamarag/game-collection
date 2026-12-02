@@ -6,7 +6,7 @@
 
 **Architecture:** 1つのリポジトリに、画面（Vite＋React、PC版とWeb版で共通）、`src-tauri/`（PC版の殻）、`relay/`（Cloudflare Workersの中継役、Bunのワークスペース）、`supabase/`（テーブル定義・アクセス制御・pgTAPテスト）を置く。画面はSupabaseに公開用キーで直接つなぎ、データはすべて行レベルセキュリティで本人だけに制限する。
 
-**Tech Stack:** mise（言語・ツールのバージョン管理）、Bun（パッケージ管理・スクリプト実行）、TypeScript、Vite、React、React Router、Tailwind CSS v4、shadcn/ui、Vitest＋Testing Library、Tauri v2、Hono＋Cloudflare Workers（`@cloudflare/vitest-pool-workers`）、Supabase CLI＋pgTAP、GitHub Actions、gitleaks
+**Tech Stack:** mise（言語・ツールのバージョン管理）、Bun（パッケージ管理・スクリプト実行）、TypeScript、Vite、React、React Router、Tailwind CSS v4、shadcn/ui、Vitest＋Testing Library、Tauri v2、Hono＋Cloudflare Workers（`@cloudflare/vitest-plugin`（`@cloudflare/vitest-pool-workers` の後継））、Supabase CLI＋pgTAP、GitHub Actions、gitleaks
 
 **Spec:** `docs/superpowers/specs/2026-11-30-game-collection-design.md`。全体の順番は `2026-11-30-game-collection-roadmap.md`。
 
@@ -18,7 +18,7 @@
 2. パッケージ管理：Bun（ご指定により確定。中継役だけ別パッケージにするワークスペース構成）
 3. 画面：Vite＋React＋React Router。データ取得は supabase-js（P2で TanStack Query を足す想定）
 4. 書式・静的チェック：ESLint＋Prettier
-5. テスト：画面とスクリプトは Vitest、データベースは pgTAP（`supabase test db`）、中継役は `@cloudflare/vitest-pool-workers`
+5. テスト：画面とスクリプトは Vitest、データベースは pgTAP（`supabase test db`）、中継役は `@cloudflare/vitest-plugin`（`@cloudflare/vitest-pool-workers` の後継）
 6. 書体：`@fontsource/zen-maru-gothic`（自前で配信し、外部のフォント配信に頼らない）
 7. 手元のSupabaseは、すべてのworktreeでmainのチェックアウトから起動した1つを共有する（ポートの衝突を避けるため）
 8. 機種マスターの初期値：Task 1-2 の一覧（Xbox 360・Epic・Battle.net・その他を追加済み）
@@ -75,7 +75,7 @@ game-collection/
   src-tauri/                        Tauri v2
   relay/                            中継役（package.json, wrangler.toml, src/index.ts, test/）
   supabase/
-    config.toml
+    config.jsonc                    Supabase CLI 3.5.0 の設定（config.toml ではない）
     migrations/20261130000000_initial_schema.sql
     tests/*.test.sql                pgTAP
   scripts/
@@ -238,10 +238,10 @@ git commit -m "chore: add Cloudflare Workers relay skeleton"
 ### Task 0-4: Supabaseの土台
 
 **Files:**
-- Create: `supabase/config.toml`（`supabase init`）, `supabase/tests/00_smoke.test.sql`
+- Create: `supabase/config.jsonc`（`supabase init`）, `supabase/tests/00_smoke.test.sql`
 
 **Interfaces:**
-- Produces: `supabase/config.toml` の `[auth] enable_signup = false` と `[auth.email] enable_signup = false`
+- Produces: `supabase/config.jsonc` の `auth.enable_signup = false`（CLI 3.5.0 に `[auth.email] enable_signup` はない）
 
 - [ ] **Step 1: Write the failing test**
 
@@ -259,7 +259,7 @@ rollback;
 Run: `supabase test db`
 Expected: FAIL（`supabase init` 前は設定がない）
 
-- [ ] **Step 3: `supabase init` を実行し、`config.toml` で新規登録を無効にする**
+- [ ] **Step 3: `supabase init` を実行し、`config.jsonc` で新規登録を無効にする**
 
 - [ ] **Step 4: Run test to verify it passes**
 
@@ -512,7 +512,7 @@ test("setPassword の後は新しいパスワードでだけログインでき�
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `bun run test:integration`
-Expected: FAIL（`createUser` がない）。新規登録のテストは Task 0-4 の設定で既に通ることがある。その場合は `config.toml` の `enable_signup` を一時的に `true` にして失敗することを確かめ、戻す
+Expected: FAIL（`createUser` がない）。新規登録のテストは Task 0-4 の設定で既に通ることがある。その場合は `config.jsonc` の `auth.enable_signup` を一時的に `true` にして失敗することを確かめ、戻す
 
 - [ ] **Step 3: `scripts/lib/default-platforms.ts`、`scripts/create-user.ts`、`scripts/set-password.ts` を実装**
 
@@ -644,7 +644,7 @@ export function createIdleTracker(opts: {
 
 export function useIdleLogout(client: SupabaseClient): void;
 // pointerdown / keydown / wheel / touchstart で recordActivity、60秒ごとと visibilitychange（表示に戻ったとき）と起動時に check。
-// 時間切れなら client.auth.signOut()（サーバー側のセッションも終わる既定の範囲）→ /login?reason=idle へ。
+// 時間切れなら client.auth.signOut({ scope: "local" })（この端末のセッションだけ終える。既定の global は他の端末も巻き込むため使わない）→ /login?reason=idle へ。
 ```
 
 - [ ] **Step 1: Write the failing tests**

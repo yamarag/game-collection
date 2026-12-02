@@ -326,9 +326,10 @@ Supabaseの無料プランには自動バックアップがないので、自前
 **実装計画で確定したこと**（P0・P1の計画「着手前に確認したこと」）
 
 - 画面はVite＋React＋React Router、書式と静的チェックはESLint＋Prettier
-- テストは画面とスクリプトがVitest、データベースがpgTAP、中継役が `@cloudflare/vitest-pool-workers`
+- テストは画面とスクリプトがVitest、データベースがpgTAP、中継役が `@cloudflare/vitest-plugin`（`@cloudflare/vitest-pool-workers` の後継）
 - 書体は `@fontsource/zen-maru-gothic` で自前配信
 - 手元のSupabaseは、すべてのworktreeで1つを共有する
+- Supabase CLI 3.5.0 の設定ファイルは `supabase/config.jsonc`。新規登録は `auth.enable_signup = false` で無効にする
 - 機種マスターの初期値（30機種。一覧は計画のTask 1-2）
 
 **実装時に相談して決めること**（その段階の詳細計画を書くときに確認してから進める）

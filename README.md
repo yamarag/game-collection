@@ -2,7 +2,7 @@
 
 手持ちのゲームソフトとゲーム機を管理するアプリ。家ではPC（Mac・Windows）で整理し、買い物中はiPhoneで「持っているか」を確かめる。
 
-いまは設計と実装計画だけがある状態。
+いまは基盤（P0）とデータ・ログイン（P1）まで。設計と実装計画に沿って、画面を順に作っている。
 
 - 設計書：[docs/superpowers/specs/2026-11-30-game-collection-design.md](docs/superpowers/specs/2026-11-30-game-collection-design.md)
 - 実装のロードマップ：[docs/superpowers/plans/2026-11-30-game-collection-roadmap.md](docs/superpowers/plans/2026-11-30-game-collection-roadmap.md)
@@ -41,7 +41,14 @@ supabase status -o env
 
 ### 4. アカウントを作る
 
-新規登録の画面はない。アカウントは手元のスクリプトで作る（スクリプトはP1で追加する）。
+新規登録の画面はない。アカウントは手元のスクリプトで作る。パスワードは12文字以上。
+
+```bash
+bun run user:create <メールアドレス>          # アカウントと初期の機種を作る
+bun run user:set-password <メールアドレス>    # パスワードを変える
+```
+
+パスワードは実行中に入力する。パイプで渡すときは `--password-stdin` を付ける。スクリプトはBunが `.env.local` を自動で読むので、`SUPABASE_URL` と `SUPABASE_SECRET_KEY` を入れておく（手元の値は `supabase status -o env` の `API_URL` と `SECRET_KEY`）。
 
 ### 5. 起動する
 
