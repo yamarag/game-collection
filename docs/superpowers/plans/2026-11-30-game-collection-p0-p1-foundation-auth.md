@@ -34,7 +34,7 @@
 - 形態はパッケージ（`package`）／ダウンロード（`download`）。ダウンロードは状態・パッケージ・説明書・写真を持たない
 - 状態の写真は1本・1台につき最大5枚
 - 画面の文言は日本語。新規登録・「パスワードを忘れた」への導線を置かない
-- コミットにはGitHubの公開用アドレス（noreply）を使う
+- コミットにはGitHubの公開用アドレス（noreply）を使う。リポジトリのgit設定で行い、GitHubのWeb画面でのファイル編集やプルリクエストのマージはしない（Web画面での操作はアカウントの本来のアドレスで記録されるため）。マージは手元で行い、mainにプッシュする
 - 公開リポジトリ。接続情報・秘密情報はコミットしない
 - パッケージ管理とスクリプト実行はBun（`bun install`、`bun run <script>`、`bunx`）。ロックファイルは `bun.lock`。pnpm・npm・yarnのロックファイルは置かない
 - テストは必ず `bun run test`（Vitestを動かす）で走らせる。`bun test` はBun内蔵の別のテストランナーが動くので使わない
@@ -99,7 +99,7 @@ game-collection/
 **事前準備（人が行う）**
 - Macにmiseを入れ、シェルで有効にしておく（`mise activate`）
 - GitHubに公開リポジトリ `game-collection` を作り、Macの作業フォルダ（例：`~/work/game-collection`）にclone
-- GitHubの設定で、コミット用メールを公開用アドレスにし、「本当のアドレスを含むプッシュを止める」を有効にする
+- GitHubアカウントのメール設定は変えない（会社でも使うアカウントのため）。代わりに、このリポジトリのgit設定で公開用アドレス（`4836069+yamarag@users.noreply.github.com`）を使う（clone時に設定済み）
 - このリポジトリの秘密情報の検出とプッシュ時のブロックが有効になっていることを確認（新しい公開リポジトリでは既定で有効）
 
 **Files:**
@@ -301,7 +301,7 @@ Expected: FAIL
 
 - [ ] **Step 4: 文書を書く**
 
-- `CLAUDE.md`：ツールのバージョンはmiseで管理し、勝手に上げないこと（上げるときは相談して `mise upgrade`）、パッケージ管理はBunであること（`bun test` ではなく `bun run test`）、テストを先に書くこと、各テストの走らせ方（単体・結合・DB・中継役・Rust）、手元のSupabaseはメインのチェックアウトで起動したものを共有すること、新しいworktreeでは最初に `scripts/setup-worktree.sh` を実行すること、秘密情報をコミットしないこと、画面側に置いてよい接続情報、設計書と計画の場所、設計書にない判断は人に相談してから進めること
+- `CLAUDE.md`：ツールのバージョンはmiseで管理し、勝手に上げないこと（上げるときは相談して `mise upgrade`）、パッケージ管理はBunであること（`bun test` ではなく `bun run test`）、テストを先に書くこと、各テストの走らせ方（単体・結合・DB・中継役・Rust）、手元のSupabaseはメインのチェックアウトで起動したものを共有すること、新しいworktreeでは最初に `scripts/setup-worktree.sh` を実行すること、秘密情報をコミットしないこと、コミット前に `git config user.email` が公開用アドレスであることを確かめ、GitHubのWeb画面でのマージや編集はしないこと、画面側に置いてよい接続情報、設計書と計画の場所、設計書にない判断は人に相談してから進めること
 - `DESIGN.md`：設計書「画面とデザインの方針」の内容（明るく今時風、shadcn/ui、Zen Maru Gothic、太さ2種類、機種バッジ、状態メーター、操作で配置をずらさない、ライト／ダーク、frontend-designの方針に沿う）
 - `.env.example`：`VITE_SUPABASE_URL=`、`VITE_SUPABASE_PUBLISHABLE_KEY=`、`SUPABASE_URL=`、`SUPABASE_SECRET_KEY=`（値は空。秘密キーは画面側に入れない旨のコメント）
 - `.gitignore`：`.env.local`、`.env*.local`、`relay/.dev.vars`、`src-tauri/target`、`dist`
