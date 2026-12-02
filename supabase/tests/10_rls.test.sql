@@ -1,7 +1,7 @@
 -- supabase/tests/10_rls.test.sql
 -- 行レベルセキュリティ：anonは全拒否、Aは自分の行だけ、他人の行の参照も拒否
 begin;
-select plan(91);
+select plan(111);
 
 -- 利用者AとB（postgres権限で作成）
 insert into auth.users (id, email) values
@@ -22,6 +22,12 @@ insert into public.editions (id, owner_id, work_id, platform_id) values
 insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
   ('a0000004-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a0000003-0000-0000-0000-000000000000', 'package', 3, true, true),
   ('b0000004-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b0000003-0000-0000-0000-000000000000', 'package', 3, true, true);
+insert into public.copies (id, owner_id, edition_id, format) values
+  ('b0000009-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b0000003-0000-0000-0000-000000000000', 'download');
+insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
+  ('b000000a-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b0000003-0000-0000-0000-000000000000', 'package', 3, true, true);
+insert into public.photos (owner_id, copy_id, image_key)
+  select 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b000000a-0000-0000-0000-000000000000', 'f' || g || '.jpg' from generate_series(1, 5) g;
 insert into public.console_models (id, owner_id, platform_id) values
   ('a0000005-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a0000001-0000-0000-0000-000000000000'),
   ('b0000005-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b0000001-0000-0000-0000-000000000000');
@@ -37,6 +43,12 @@ insert into public.wishlist_items (id, owner_id, edition_id) values
 insert into public.user_settings (owner_id) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
   ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
+
+-- ===== 権限：TRUNCATEなどを持たない =====
+select table_privs_are('public', t, 'authenticated', array['SELECT','INSERT','UPDATE','DELETE'], 'authenticated の権限は CRUD のみ: ' || t)
+  from unnest(array['platforms','works','editions','copies','console_models','console_units','photos','wishlist_items','user_settings']) t;
+select table_privs_are('public', t, 'anon', array[]::text[], 'anon は権限なし: ' || t)
+  from unnest(array['platforms','works','editions','copies','console_models','console_units','photos','wishlist_items','user_settings']) t;
 
 -- ===== 未ログイン（anon）：全表で select/insert/update/delete すべて拒否 =====
 set local role anon;
@@ -92,6 +104,10 @@ select throws_ok($$ update public.console_units set console_model_id = 'b0000005
 select throws_ok($$ update public.photos set copy_id = 'b0000004-0000-0000-0000-000000000000' where id = 'a0000007-0000-0000-0000-000000000000' $$, '23503', null::text, '更新で写真を他人の copy へ付け替えられない');
 select throws_ok($$ update public.photos set copy_id = null, console_unit_id = 'b0000006-0000-0000-0000-000000000000' where id = 'a0000007-0000-0000-0000-000000000000' $$, '23503', null::text, '更新で写真を他人の本体へ付け替えられない');
 select throws_ok($$ update public.wishlist_items set edition_id = 'b0000003-0000-0000-0000-000000000000' where id = 'a0000008-0000-0000-0000-000000000000' $$, '23503', null::text, '更新で wishlist を他人の版へ付け替えられない');
+
+-- 所有者の確認が写真ルールより先に動く（他人のcopyの状態や満杯かどうかを漏らさない）
+select throws_ok($$ insert into public.photos(copy_id, image_key) values ('b0000009-0000-0000-0000-000000000000', 'x.jpg') $$, '23503', 'owner mismatch: photos.copy_id must reference own rows', '他人のダウンロード版copyでも owner mismatch');
+select throws_ok($$ insert into public.photos(copy_id, image_key) values ('b000000a-0000-0000-0000-000000000000', 'x.jpg') $$, '23503', 'owner mismatch: photos.copy_id must reference own rows', '他人の満杯のcopyでも owner mismatch');
 
 -- 存在しない参照先も拒否
 select throws_ok($$ insert into public.editions(work_id, platform_id) values ('99999999-9999-9999-9999-999999999999', 'a0000001-0000-0000-0000-000000000000') $$, '23503', null::text, '存在しない作品は参照できない');

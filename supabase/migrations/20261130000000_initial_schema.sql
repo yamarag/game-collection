@@ -122,7 +122,7 @@ declare
 begin
   foreach t in array array['platforms','works','editions','copies','console_models','console_units','photos','wishlist_items','user_settings'] loop
     execute format('alter table public.%I enable row level security', t);
-    execute format('revoke all on public.%I from anon', t);
+    execute format('revoke all on public.%I from anon, authenticated', t);
     execute format('grant select, insert, update, delete on public.%I to authenticated', t);
     execute format(
       'create policy %I on public.%I for all to authenticated using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()))',
@@ -132,6 +132,7 @@ end
 $rls$;
 
 -- ===== 整合性トリガー =====
+-- トリガーは名前順に動く。所有者の確認（_10_）を必ず先に動かし、他人の行の存在や状態を漏らさない。
 -- 参照先の owner_id が自分と一致することを確かめる。引数は「列名, 参照先の表」の組の並び。
 -- 行レベルセキュリティに左右されないよう security definer。参照先が見つからない場合も拒否。
 create function public.enforce_same_owner()
@@ -161,17 +162,17 @@ begin
 end
 $$;
 
-create trigger editions_same_owner before insert or update on public.editions
+create trigger editions_10_same_owner before insert or update on public.editions
   for each row execute function public.enforce_same_owner('work_id', 'works', 'platform_id', 'platforms');
-create trigger copies_same_owner before insert or update on public.copies
+create trigger copies_10_same_owner before insert or update on public.copies
   for each row execute function public.enforce_same_owner('edition_id', 'editions');
-create trigger console_models_same_owner before insert or update on public.console_models
+create trigger console_models_10_same_owner before insert or update on public.console_models
   for each row execute function public.enforce_same_owner('platform_id', 'platforms');
-create trigger console_units_same_owner before insert or update on public.console_units
+create trigger console_units_10_same_owner before insert or update on public.console_units
   for each row execute function public.enforce_same_owner('console_model_id', 'console_models');
-create trigger photos_same_owner before insert or update on public.photos
+create trigger photos_10_same_owner before insert or update on public.photos
   for each row execute function public.enforce_same_owner('copy_id', 'copies', 'console_unit_id', 'console_units');
-create trigger wishlist_items_same_owner before insert or update on public.wishlist_items
+create trigger wishlist_items_10_same_owner before insert or update on public.wishlist_items
   for each row execute function public.enforce_same_owner('edition_id', 'editions');
 
 -- 写真：1本・1台あたり5枚まで、ダウンロード版には付けられない。
@@ -207,7 +208,7 @@ begin
 end
 $$;
 
-create trigger photos_rules before insert or update of copy_id, console_unit_id on public.photos
+create trigger photos_20_rules before insert or update of copy_id, console_unit_id on public.photos
   for each row execute function public.enforce_photo_rules();
 
 -- 写真つきの copy をダウンロード版に変えられない
@@ -225,7 +226,7 @@ begin
 end
 $$;
 
-create trigger copies_download_no_photos before update of format on public.copies
+create trigger copies_20_download_no_photos before update of format on public.copies
   for each row execute function public.enforce_copy_download_has_no_photos();
 
 -- トリガー関数は RPC から呼ばれないよう実行権を外す
