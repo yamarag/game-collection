@@ -34,7 +34,7 @@
 - 形態はパッケージ（`package`）／ダウンロード（`download`）。ダウンロードは状態・パッケージ・説明書・写真を持たない
 - 状態の写真は1本・1台につき最大5枚
 - 画面の文言は日本語。新規登録・「パスワードを忘れた」への導線を置かない
-- コミットにはGitHubの公開用アドレス（noreply）を使う。リポジトリのgit設定で行い、GitHubのWeb画面でのファイル編集はしない（Web画面での操作はアカウントの本来のアドレスで記録されるため）。手元でのマージはせず、作業の最後にプルリクエストを作り、持ち主がマージボタンでマージする（Claudeはマージしない）
+- コミットにはGitHubの公開用アドレス（noreply）を使う。リポジトリのgit設定で行い、GitHubのWeb画面での操作（ファイル編集、プルリクエストのマージボタン）はしない（Web画面での操作はアカウントの本来のアドレスで記録されるため）。作業の最後にプルリクエストを作り、CIが通り、Codexの指摘への対応が済んだら、持ち主の「マージ依頼」を受けて手元で main にマージ（`git merge --no-ff <ブランチ>`）してプッシュする（依頼がないうちはマージしない）
 - 公開リポジトリ。接続情報・秘密情報はコミットしない
 - パッケージ管理とスクリプト実行はBun（`bun install`、`bun run <script>`、`bunx`）。ロックファイルは `bun.lock`。pnpm・npm・yarnのロックファイルは置かない
 - テストは必ず `bun run test`（Vitestを動かす）で走らせる。`bun test` はBun内蔵の別のテストランナーが動くので使わない
@@ -315,7 +315,7 @@ Expected: FAIL（スクリプトとフックがまだない）
 
 - [ ] **Step 4: 文書を書く**
 
-- `CLAUDE.md`：ツールのバージョンはmiseで管理し、勝手に上げないこと（上げるときは相談して `mise upgrade`）、パッケージ管理はBunであること（`bun test` ではなく `bun run test`）、テストを先に書くこと、各テストの走らせ方（単体・結合・DB・中継役・Rust）、手元のSupabaseはメインのチェックアウトで起動したものを共有すること、新しいworktreeでは最初に `scripts/setup-worktree.sh` を実行すること、秘密情報をコミットしないこと、コミット前に `git config user.email` が公開用アドレスであることを確かめ、GitHubのWeb画面での編集はしないこと、プルリクエストは持ち主がマージボタンでマージすること、画面側に置いてよい接続情報、設計書（`docs/superpowers/specs/`）と計画（`docs/superpowers/plans/`）の場所、設計書にない判断は人に相談してから進めること、`.claude/` のフックが何を止めるか
+- `CLAUDE.md`：ツールのバージョンはmiseで管理し、勝手に上げないこと（上げるときは相談して `mise upgrade`）、パッケージ管理はBunであること（`bun test` ではなく `bun run test`）、テストを先に書くこと、各テストの走らせ方（単体・結合・DB・中継役・Rust）、手元のSupabaseはメインのチェックアウトで起動したものを共有すること、新しいworktreeでは最初に `scripts/setup-worktree.sh` を実行すること、秘密情報をコミットしないこと、コミット前に `git config user.email` が公開用アドレスであることを確かめ、GitHubのWeb画面での操作（ファイル編集、マージボタン）はしないこと、プルリクエストのマージは持ち主の「マージ依頼」を受けて手元で行い、依頼がないうちはマージしないこと、画面側に置いてよい接続情報、設計書（`docs/superpowers/specs/`）と計画（`docs/superpowers/plans/`）の場所、設計書にない判断は人に相談してから進めること、`.claude/` のフックが何を止めるか
 - `DESIGN.md`：設計書「画面とデザインの方針」の内容（明るく今時風、shadcn/ui、Zen Maru Gothic、太さ2種類、機種バッジ、状態メーター、操作で配置をずらさない、ライト／ダーク、frontend-designの方針に沿う）
 - `.env.example`：`VITE_SUPABASE_URL=`、`VITE_SUPABASE_PUBLISHABLE_KEY=`、`SUPABASE_URL=`、`SUPABASE_SECRET_KEY=`（値は空。秘密キーは画面側に入れない旨のコメント）
 - `.gitignore`：`.env.local`、`.env*.local`、`relay/.dev.vars`、`src-tauri/target`、`dist`
@@ -700,4 +700,13 @@ Expected: ログイン後に「コレクション」と表示される
 
 - [ ] **Step 3: プルリクエストを作る**
 
-finishing-a-development-branch で「プッシュしてプルリクエストを作る」を選ぶ。CIが通り、Codexの指摘への対応が済んだら、持ち主がマージボタンでmainへマージする（Claudeはマージしない）
+finishing-a-development-branch で「プッシュしてプルリクエストを作る」を選ぶ（「手元でマージする」は選ばない）。ここではマージしない。CIが通り、Codexの指摘への対応が済んだら、持ち主が判断して「マージして」と依頼する。
+
+- [ ] **Step 4: マージ依頼を受けたら main にマージする**
+
+依頼を受けるまでは何もしない。依頼を受けたら、`CLAUDE.md` の「マージ依頼」の手順で進める。
+
+Run: `git config user.email` → `git merge --no-ff <ブランチ>`（main で）→ `git push origin main` → `gh pr view <番号> --json state`
+Expected: `user.email` が公開用アドレスで、プルリクエストの `state` が `MERGED`
+
+その後、リモートの作業ブランチを消す（`git push origin --delete <ブランチ>`）。すでに消えていてエラーになったときはそのままでよい
