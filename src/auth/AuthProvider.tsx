@@ -11,14 +11,22 @@ export function AuthProvider({ client, children }: { client: SupabaseClient; chi
 
   useEffect(() => {
     let active = true;
+    let eventSeen = false;
     const { data } = client.auth.onAuthStateChange((_event, next) => {
-      if (active) setSession(next);
-    });
-    void client.auth.getSession().then(({ data: { session: initial } }) => {
       if (!active) return;
-      setSession(initial);
-      setLoading(false);
+      eventSeen = true;
+      setSession(next);
     });
+    client.auth
+      .getSession()
+      .then(({ data: { session: initial }, error }) => {
+        if (!active) return;
+        if (!eventSeen && !error) setSession(initial);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoading(false);
+      });
     return () => {
       active = false;
       data.subscription.unsubscribe();

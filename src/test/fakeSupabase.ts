@@ -7,11 +7,14 @@ export function fakeSession(): Session {
 }
 
 // 認証まわりの一部だけを実装した偽クライアント。必要な mock はここに足していく。
-export function createFakeClient(session: Session | null = null) {
+export function createFakeClient(
+  session: Session | null = null,
+  options: { getSession?: () => Promise<{ data: { session: Session | null }; error: unknown }> } = {},
+) {
   const listeners = new Set<AuthListener>();
   const unsubscribe = vi.fn();
   const auth = {
-    getSession: vi.fn(async () => ({ data: { session }, error: null })),
+    getSession: vi.fn(options.getSession ?? (async () => ({ data: { session }, error: null }))),
     onAuthStateChange: vi.fn((listener: AuthListener) => {
       listeners.add(listener);
       return {
