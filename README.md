@@ -22,6 +22,8 @@ bun install
 
 別のworktreeで作業するときは、代わりに `scripts/setup-worktree.sh` を実行する（`.env.local` のコピーも行う）。
 
+`bun install` は、コミットの前に gitleaks で秘密情報を調べる git のフック（`.githooks/pre-commit`）も登録する。
+
 ### 2. 手元のSupabaseを起動する
 
 Docker（または互換のコンテナ環境）を動かしたうえで、次を実行する。

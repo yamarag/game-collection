@@ -13,7 +13,8 @@
     "user:create": "bun scripts/create-user.ts",
     "user:set-password": "bun scripts/set-password.ts",
     "format": "prettier --write .",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "prepare": "bash scripts/install-git-hooks.sh"
   },
   "dependencies": {
     "@fontsource/zen-maru-gothic": "^5.3.1",
