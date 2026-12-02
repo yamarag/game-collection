@@ -1,5 +1,13 @@
 -- 初期スキーマ：表、行レベルセキュリティ、整合性トリガー
 
+-- ===== 既定の権限 =====
+-- Supabase は public スキーマの将来の表・シーケンス・関数に anon と authenticated へ全権限を付ける
+-- （pg_default_acl）。表を足して権限の整理を忘れると開いたままになるので、既定を外し、
+-- 新しい表は必ず明示的に grant する。マイグレーションを実行する postgres が作る分が対象。
+alter default privileges for role postgres in schema public revoke all on tables from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on functions from anon, authenticated;
+
 -- ===== 表 =====
 create table public.platforms (
   id uuid primary key default gen_random_uuid(),
