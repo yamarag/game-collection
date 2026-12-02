@@ -2,16 +2,26 @@ name: CI
 
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # On main every commit gets its own group, so no run is canceled or replaced.
+  # On other branches a newer push cancels the older run.
+  group: ci-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  checks:
-    uses: ./.github/workflows/checks.yml
+  web:
+    uses: yamarag/shared-workflows/.github/workflows/web.yml@v1.0.0
+  rust:
+    uses: yamarag/shared-workflows/.github/workflows/rust.yml@v1.0.0
+  worker:
+    uses: yamarag/shared-workflows/.github/workflows/worker.yml@v1.0.0
+  supabase:
+    uses: yamarag/shared-workflows/.github/workflows/supabase.yml@v1.0.0
+  secrets:
+    uses: yamarag/shared-workflows/.github/workflows/secrets.yml@v1.0.0
