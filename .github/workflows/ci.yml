@@ -2,16 +2,24 @@ name: CI
 
 on:
   push:
-    branches: [main]
-  pull_request:
+    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  checks:
-    uses: ./.github/workflows/checks.yml
+  web:
+    uses: yamarag/shared-workflows/.github/workflows/web.yml@9026750da92e4c4e973721accd2db219048f68cf
+  rust:
+    uses: yamarag/shared-workflows/.github/workflows/rust.yml@9026750da92e4c4e973721accd2db219048f68cf
+  worker:
+    uses: yamarag/shared-workflows/.github/workflows/worker.yml@9026750da92e4c4e973721accd2db219048f68cf
+  supabase:
+    uses: yamarag/shared-workflows/.github/workflows/supabase.yml@9026750da92e4c4e973721accd2db219048f68cf
+  secrets:
+    uses: yamarag/shared-workflows/.github/workflows/secrets.yml@9026750da92e4c4e973721accd2db219048f68cf
