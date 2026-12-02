@@ -4,6 +4,13 @@ import { parseEmailArg, readEnvConfig, readPassword } from "./lib/prompt";
 
 export type UserOptions = { url: string; secretKey: string; email: string; password: string };
 
+// 重複は error.code で判定する。422 は weak_password などにも使われるため、
+// code がないときだけ status にフォールバックする。
+export function isDuplicateEmailError(error: { code?: string; status?: number }): boolean {
+  if (error.code) return error.code === "email_exists" || error.code === "user_already_exists";
+  return error.status === 422;
+}
+
 export async function createUser(opts: UserOptions): Promise<{ userId: string }> {
   const email = opts.email.trim().toLowerCase();
   const supabase = createClient(opts.url, opts.secretKey, {
@@ -16,7 +23,7 @@ export async function createUser(opts: UserOptions): Promise<{ userId: string }>
     email_confirm: true,
   });
   if (error || !data.user) {
-    if (error?.code === "email_exists" || error?.status === 422) {
+    if (error && isDuplicateEmailError(error)) {
       throw new Error("既に登録されています");
     }
     throw new Error(`ユーザーを作れませんでした: ${error?.message ?? "不明なエラー"}`);
