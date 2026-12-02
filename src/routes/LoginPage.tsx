@@ -24,7 +24,7 @@ export default function LoginPage() {
     inFlight.current = true;
     setSubmitting(true);
     setFailed(false);
-    let failedSignIn = false;
+    let failedSignIn: boolean;
     try {
       const { error } = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
       failedSignIn = !!error;
