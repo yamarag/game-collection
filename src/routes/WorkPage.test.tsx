@@ -91,14 +91,6 @@ const sample: Collection = {
   ],
 };
 
-// jsdom には Radix の Select が使うポインター関連の関数がない
-beforeAll(() => {
-  Element.prototype.hasPointerCapture ??= () => false;
-  Element.prototype.releasePointerCapture ??= () => {};
-  Element.prototype.setPointerCapture ??= () => {};
-  Element.prototype.scrollIntoView ??= () => {};
-});
-
 // sonner は出ている知らせを次に描いた Toaster にも渡すので、テストごとに消す
 afterEach(() => toast.dismiss());
 

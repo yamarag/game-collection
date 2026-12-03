@@ -6,13 +6,6 @@ import type { Edition } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
 import { EditionDialog, parseJan } from "./EditionDialog";
 
-// jsdom には Radix の Select が使うポインター関連の関数がない
-beforeAll(() => {
-  Element.prototype.hasPointerCapture ??= () => false;
-  Element.prototype.releasePointerCapture ??= () => {};
-  Element.prototype.setPointerCapture ??= () => {};
-  Element.prototype.scrollIntoView ??= () => {};
-});
 afterEach(() => toast.dismiss());
 
 test.each([

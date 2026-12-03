@@ -1,6 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
-import { ArrowLeftIcon } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams, type To } from "react-router";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate, useParams, type To } from "react-router";
 import type { CopyInput, EditionInput } from "@/collection/api";
 import { useCollection, useCollectionMutation } from "@/collection/CollectionApiContext";
 import { deleteImpact } from "@/collection/deleteImpact";
@@ -11,6 +10,13 @@ import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import { Button } from "@/components/ui/button";
 import { CopyDialog } from "./detail/CopyDialog";
 import { DeleteDialog } from "./detail/DeleteDialog";
+import {
+  ACTION,
+  DetailLoading,
+  DetailNotFound,
+  DetailPage,
+  readListSearch,
+} from "./detail/DetailPage";
 import { EditionDialog } from "./detail/EditionDialog";
 import { MoveEditionDialog } from "./detail/MoveEditionDialog";
 import { TitleDialog } from "./detail/TitleDialog";
@@ -25,16 +31,8 @@ type DialogTarget =
   | { type: "editCopy"; copy: Copy }
   | { type: "deleteCopy"; copy: Copy; message: string; leavesList: boolean };
 
-// 一覧から来たときの条件（"?platform=…" など）。なければ条件なしの一覧へ戻る
-function readListSearch(state: unknown): string {
-  const s = (state as { listSearch?: unknown } | null)?.listSearch;
-  return typeof s === "string" && s.startsWith("?") ? s : "";
-}
-
 const editionLabel = (platform: Platform | undefined, edition: Edition) =>
   [platform?.name, edition.editionName].filter(Boolean).join(" ");
-
-const ACTION = "h-10 rounded-[10px] px-4 font-normal";
 
 export default function WorkPage() {
   const { workId } = useParams();
@@ -86,20 +84,9 @@ export default function WorkPage() {
 
   if (!collection) {
     return (
-      <Page backTo={backTo}>
-        {query.isError ? (
-          <div className="py-15 text-center">
-            <p className="text-muted-foreground">読み込めませんでした</p>
-            <Button variant="outline" className="mt-4" onClick={() => void query.refetch()}>
-              もう一度読み込む
-            </Button>
-          </div>
-        ) : (
-          <div aria-busy="true" aria-label="読み込み中" className="mt-2.5 flex gap-7">
-            <div className="aspect-[5/7] w-[180px] animate-pulse rounded-[6px_10px_10px_6px] bg-muted motion-reduce:animate-none max-[760px]:w-[140px]" />
-          </div>
-        )}
-      </Page>
+      <DetailPage backTo={backTo}>
+        <DetailLoading isError={query.isError} onRetry={() => void query.refetch()} />
+      </DetailPage>
     );
   }
 
@@ -109,9 +96,9 @@ export default function WorkPage() {
   if (!work || editions.length === 0) {
     if (leaving) return null;
     return (
-      <Page backTo={backTo}>
-        <p className="py-15 text-center text-muted-foreground">見つかりませんでした</p>
-      </Page>
+      <DetailPage backTo={backTo}>
+        <DetailNotFound />
+      </DetailPage>
     );
   }
 
@@ -134,7 +121,7 @@ export default function WorkPage() {
 
   const target = dialog?.target;
   return (
-    <Page backTo={backTo}>
+    <DetailPage backTo={backTo}>
       <WorkHeader
         work={work}
         platforms={platforms}
@@ -253,22 +240,7 @@ export default function WorkPage() {
           }}
         />
       )}
-    </Page>
-  );
-}
-
-function Page({ backTo, children }: { backTo: To; children: ReactNode }) {
-  return (
-    <div className="mx-auto max-w-[980px] px-[max(3vw,16px)] pt-[18px] pb-20">
-      <Link
-        to={backTo}
-        className="inline-flex items-center gap-1 rounded-md py-2 text-[15px] text-selection outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <ArrowLeftIcon aria-hidden="true" className="size-4" />
-        一覧へ戻る（条件はそのまま）
-      </Link>
-      {children}
-    </div>
+    </DetailPage>
   );
 }
 

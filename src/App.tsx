@@ -9,6 +9,7 @@ import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { Toaster } from "@/components/ui/sonner";
 import { createQueryClient } from "@/lib/queryClient";
 import { AppShell } from "@/routes/AppShell";
+import ConsolePage from "@/routes/ConsolePage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
 import WorkPage from "@/routes/WorkPage";
@@ -31,6 +32,14 @@ export function AppRoutes() {
           element={
             <AppShell>
               <WorkPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/consoles/:modelId"
+          element={
+            <AppShell>
+              <ConsolePage />
             </AppShell>
           }
         />

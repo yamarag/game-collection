@@ -55,11 +55,17 @@ export function toCopyInput(draft: CopyDraft): CopyInput | null {
   };
 }
 
-const CONDITIONS: Condition[] = [5, 4, 3, 2, 1];
-const CHOICE =
+export const CONDITIONS: Condition[] = [5, 4, 3, 2, 1];
+export const CHOICE =
   "h-auto border border-border bg-background font-normal hover:bg-selection-soft data-[state=on]:border-selection data-[state=on]:bg-selection-soft data-[state=on]:text-selection aria-pressed:border-selection aria-pressed:bg-selection-soft aria-pressed:text-selection disabled:opacity-40";
 
-function Field({ label, children }: { label: string; children: (labelId: string) => ReactNode }) {
+export function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: (labelId: string) => ReactNode;
+}) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
