@@ -189,8 +189,20 @@ test("別の利用者 B へ戻すと、owner_id が B になり、B でログイ
   });
   const works = await must(b.client.from("works").select("id, title, owner_id"));
   expect(works).toEqual([{ id: snap.tables.works[0].id, title: "ゼルダの伝説", owner_id: b.id }]);
-  const photos = await must(b.client.from("photos").select("id"));
-  expect(photos).toHaveLength(2);
+  // 画像は引き継がないので、画像の列は空にし、写真の行は戻さない（壊れた参照を残さない）
+  expect(await must(b.client.from("photos").select("id"))).toEqual([]);
+  for (const [table, column] of [
+    ["works", "cover_image_key"],
+    ["editions", "image_key"],
+    ["console_models", "image_key"],
+  ] as const) {
+    const rows = (await must(b.client.from(table).select(column))) as Row[];
+    expect(rows.length, table).toBeGreaterThan(0);
+    expect(
+      rows.every((r) => r[column] === null),
+      table,
+    ).toBe(true);
+  }
 });
 
 test("所有者が2人いるスナップショットで sourceOwnerId がなければ断り、あればその人の行だけ戻す", async () => {

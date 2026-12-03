@@ -1,7 +1,12 @@
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { decryptBackup } from "../relay/src/backup/crypto";
-import { findUserIdByEmail, parseRestoreArgs, restoreSnapshot } from "./lib/restore";
+import {
+  findUserIdByEmail,
+  missingAccountMessage,
+  parseRestoreArgs,
+  restoreSnapshot,
+} from "./lib/restore";
 import { readEnvConfig } from "./lib/prompt";
 
 // バックアップ（中継役が R2 に置いた .json.gz.enc）を Supabase に戻す。
@@ -16,7 +21,15 @@ async function main(): Promise<void> {
   const admin = createClient(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const targetOwnerId = await findUserIdByEmail(admin, args.ownerEmail);
+  let targetOwnerId: string;
+  try {
+    targetOwnerId = await findUserIdByEmail(admin, args.ownerEmail);
+  } catch (e) {
+    if (e instanceof Error && e.message === "ユーザーが見つかりません") {
+      throw new Error(missingAccountMessage(snapshot, args.ownerEmail), { cause: e });
+    }
+    throw e;
+  }
   const counts = await restoreSnapshot(admin, snapshot, {
     targetOwnerId,
     sourceOwnerId: args.sourceOwnerId,

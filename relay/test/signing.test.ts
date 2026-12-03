@@ -1,4 +1,9 @@
-import { signImageUrl, signatureExpiry, verifyImageSignature } from "../src/images/signing";
+import {
+  importSigningKey,
+  signImageUrl,
+  signatureExpiry,
+  verifyImageSignature,
+} from "../src/images/signing";
 
 const KEY = "test-image-signing-key";
 const NOW = new Date("2026-12-03T10:15:00Z");
@@ -55,5 +60,13 @@ test("signatureExpiry は次の正時＋1時間", () => {
   expect(signatureExpiry(NOW)).toBe(EXP);
   expect(signatureExpiry(new Date("2026-12-03T10:00:00Z"))).toBe(
     Date.parse("2026-12-03T12:00:00Z") / 1000,
+  );
+});
+
+test("読み込んだ鍵（importSigningKey）でも同じ URL になる（1回の依頼で鍵を何度も読み込まないため）", async () => {
+  const { url } = await signed();
+  const key = await importSigningKey(KEY);
+  expect(await signImageUrl({ baseUrl: "https://relay.test", ...base, exp: EXP, key })).toBe(
+    url.toString(),
   );
 });

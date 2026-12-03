@@ -99,7 +99,7 @@ bun run --cwd relay check:sources -- --title "ゼルダの伝説"
 
 1. `relay/` で、戻したい日のファイルを取り出す：`bunx wrangler r2 object get game-collection-data/backups/daily/<YYYY-MM-DD>.json.gz.enc --remote --file backup.json.gz.enc`（週の分は `backups/weekly/`、月の分は `backups/monthly/<YYYY-MM>.json.gz.enc`）
 2. `.env.local` に `SUPABASE_URL`・`SUPABASE_SECRET_KEY`（戻す先）と `BACKUP_ENCRYPTION_KEY`（中継役と同じ鍵）を入れる
-3. Supabase を作り直したなどでアカウントがなくなったときは、バックアップと同じユーザーIDでアカウントを作り直す：`bun run user:create <メールアドレス> --id <元のユーザーID>`。画像は R2 の「ユーザーID/画像のキー」に置いてあり、ID が変わると表示できなくなるため。元のユーザーIDは、違うアカウントへ戻そうとしたときのスクリプトのエラーに出る
-4. `bun run backup:restore -- --file backup.json.gz.enc --owner-email <メールアドレス>`。戻す先のアカウントにデータがあるとき（作ったばかりのアカウントにも初期の機種と設定がある）は `--replace` を付けると、そのアカウントの行を消してから戻す。バックアップと違う ID のアカウントへ戻すと画像を引き継げないので、スクリプトは断る。画像なしでよいときだけ `--without-images` を付ける
+3. Supabase を作り直したなどでアカウントがなくなったときは、バックアップと同じユーザーIDでアカウントを作り直す：`bun run user:create <メールアドレス> --id <元のユーザーID>`。画像は R2 の「ユーザーID/画像のキー」に置いてあり、ID が変わると表示できなくなるため。アカウントがないまま次の手順を実行すると、スクリプトがバックアップの元のユーザーIDと、このコマンドを表示する
+4. `bun run backup:restore -- --file backup.json.gz.enc --owner-email <メールアドレス>`。戻す先のアカウントにデータがあるとき（作ったばかりのアカウントにも初期の機種と設定がある）は `--replace` を付けると、そのアカウントの行を消してから戻す。バックアップと違う ID のアカウントへ戻すと画像を引き継げないので、スクリプトは断る。画像なしでよいときだけ `--without-images` を付ける（画像の列は空になり、写真の行は戻らない）
 
 画像は R2 にそのまま残っているが、参照されなくなってから30日たった画像は消えている。

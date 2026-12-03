@@ -137,11 +137,22 @@ export async function restoreSnapshot(
     }
   }
 
+  // 画像を引き継がずに別の所有者へ戻すときは、表示できない参照を残さない。
+  // 画像の列は空にし、写真（image_key が必須）の行は戻さない
+  const dropImages = source !== opts.targetOwnerId && hasImageReferences(snapshot, source);
   const counts = {} as Record<TableName, number>;
   for (const table of BACKUP_TABLES) {
-    const rows: Row[] = (snapshot.tables[table] ?? [])
-      .filter((row) => row.owner_id === source)
-      .map((row) => ({ ...row, owner_id: opts.targetOwnerId }));
+    const imageColumns = IMAGE_COLUMNS.filter((c) => c.table === table).map((c) => c.column);
+    const rows: Row[] =
+      dropImages && table === "photos"
+        ? []
+        : (snapshot.tables[table] ?? [])
+            .filter((row) => row.owner_id === source)
+            .map((row) => {
+              const out: Row = { ...row, owner_id: opts.targetOwnerId };
+              if (dropImages) for (const column of imageColumns) out[column] = null;
+              return out;
+            });
     for (let i = 0; i < rows.length; i += CHUNK) {
       const { error } = await admin.from(table).insert(rows.slice(i, i + CHUNK));
       if (error) throw new Error(`${table} を戻せませんでした: ${error.message}`);
@@ -149,6 +160,19 @@ export async function restoreSnapshot(
     counts[table] = rows.length;
   }
   return counts;
+}
+
+/** 戻す先のアカウントがないときの案内。Supabase を作り直したときは、元の ID でアカウントを作り直す */
+export function missingAccountMessage(snapshot: BackupSnapshot, email: string): string {
+  const owners = snapshotOwners(snapshot);
+  const lines = [`${email} のアカウントがありません。`];
+  if (owners.length > 0) {
+    lines.push(
+      "画像を引き継ぐため、バックアップと同じユーザーIDでアカウントを作り直してから戻してください：",
+      ...owners.map((id) => `  bun run user:create ${email} --id ${id}`),
+    );
+  }
+  return lines.join("\n");
 }
 
 export async function findUserIdByEmail(admin: SupabaseClient, email: string): Promise<string> {

@@ -11,7 +11,7 @@ export async function fetchAllRows(
   const rows: Row[] = [];
   // サーバー側の上限（max_rows）で頼んだ件数より短く返ることがあるので、空のページまで続ける。
   // 範囲の外を頼むと PostgREST は 200 で空の配列を返す
-  for (let from = 0; ; ) {
+  for (let from = 0; ;) {
     const res = await opts.fetch(url, {
       headers: {
         apikey: opts.secretKey,

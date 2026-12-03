@@ -54,6 +54,10 @@ export interface BackupStatus {
   needsAttention: boolean;
 }
 
+/**
+ * エラーの応答。code は API ごとのもの（計画の Interfaces の表）のほか、どの API でも
+ * `auth_unavailable`（503）・`unauthorized`（401）・`not_found`（404）・`internal_error`（500）がありうる
+ */
 export interface ApiError {
   error: { code: string; message: string };
 }

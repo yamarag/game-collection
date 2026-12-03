@@ -2,7 +2,12 @@ import { Hono } from "hono";
 import { jsonError } from "../http";
 import type { SignResponse } from "../api-types";
 import { ImageFetchError, type ImageFetchErrorCode } from "../images/safe-fetch";
-import { signImageUrl, signatureExpiry, verifyImageSignature } from "../images/signing";
+import {
+  importSigningKey,
+  signImageUrl,
+  signatureExpiry,
+  verifyImageSignature,
+} from "../images/signing";
 import { sniffImageType, type ImageType } from "../images/sniff";
 import {
   IMAGE_VARIANTS,
@@ -113,9 +118,11 @@ imageRoutes.post("/images/sign", requireUser, async (c) => {
   const baseUrl = new URL(c.req.url).origin;
   const ownerId = c.get("user").id;
   const urls: SignResponse["urls"] = {};
+  // 無料プランの CPU 時間（10ミリ秒）に収まるよう、鍵の読み込みは1回だけにする
+  const key = await importSigningKey(deps.imageSigningKey);
   for (const imageKey of new Set(keys)) {
     const sign = (variant: ImageVariant) =>
-      signImageUrl({ baseUrl, ownerId, imageKey, variant, exp, key: deps.imageSigningKey });
+      signImageUrl({ baseUrl, ownerId, imageKey, variant, exp, key });
     urls[imageKey] = { original: await sign("original"), thumb: await sign("thumb") };
   }
   const body: SignResponse = { expiresAt: new Date(exp * 1000).toISOString(), urls };

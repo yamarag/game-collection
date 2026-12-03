@@ -2,14 +2,19 @@ import type { ImageVariant } from "./store";
 
 const encoder = new TextEncoder();
 
-function hmacKey(key: string, usage: "sign" | "verify"): Promise<CryptoKey> {
+function hmacKey(key: string, usages: Array<"sign" | "verify">): Promise<CryptoKey> {
   return crypto.subtle.importKey(
     "raw",
     encoder.encode(key),
     { name: "HMAC", hash: "SHA-256" },
     false,
-    [usage],
+    usages,
   );
+}
+
+/** 署名用の鍵を読み込む。1回の依頼で何百もの URL に署名するとき、鍵の読み込みを1回で済ませる */
+export function importSigningKey(key: string): Promise<CryptoKey> {
+  return hmacKey(key, ["sign"]);
 }
 
 function message(
@@ -51,11 +56,11 @@ export async function signImageUrl(opts: {
   imageKey: string;
   variant: ImageVariant;
   exp: number;
-  key: string;
+  key: string | CryptoKey;
 }): Promise<string> {
   const sig = await crypto.subtle.sign(
     "HMAC",
-    await hmacKey(opts.key, "sign"),
+    typeof opts.key === "string" ? await importSigningKey(opts.key) : opts.key,
     message(opts.ownerId, opts.imageKey, opts.variant, opts.exp),
   );
   const url = new URL(`/images/${opts.ownerId}/${opts.imageKey}/${opts.variant}`, opts.baseUrl);
@@ -78,7 +83,7 @@ export async function verifyImageSignature(opts: {
   if (!sig) return false;
   return crypto.subtle.verify(
     "HMAC",
-    await hmacKey(opts.key, "verify"),
+    await hmacKey(opts.key, ["verify"]),
     sig,
     message(opts.ownerId, opts.imageKey, opts.variant, opts.exp),
   );

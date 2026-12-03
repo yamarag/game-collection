@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseRestoreArgs, snapshotOwners } from "../../scripts/lib/restore";
+import { missingAccountMessage, parseRestoreArgs, snapshotOwners } from "../../scripts/lib/restore";
 import type { BackupSnapshot } from "../../relay/src/backup/tables";
 
 test("parseRestoreArgs は --file と --owner-email を読む", () => {
@@ -69,4 +69,15 @@ test("snapshotOwners は行の owner_id を重複なしで返す", () => {
     },
   } as BackupSnapshot;
   expect(snapshotOwners(snap).sort()).toEqual(["a", "b"]);
+});
+
+test("戻す先のアカウントがないときは、バックアップの所有者 ID と作り直し方を示す", () => {
+  const snap = {
+    version: 1,
+    createdAt: "2026-12-03T18:00:00.000Z",
+    tables: { platforms: [{ id: "p1", owner_id: "owner-1" }], works: [] },
+  } as unknown as BackupSnapshot;
+  const message = missingAccountMessage(snap, "me@example.com");
+  expect(message).toContain("owner-1");
+  expect(message).toContain("bun run user:create me@example.com --id owner-1");
 });

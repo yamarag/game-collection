@@ -68,6 +68,7 @@
 - 認証：`Authorization: Bearer <Supabase のアクセストークン>`（`supabase.auth.getSession()` の `access_token`）。ない・期限切れ・ログアウト済みは `401 {"error":{"code":"unauthorized",...}}`
 - CORS：`ALLOWED_ORIGINS`（カンマ区切り）に入っている Origin だけ許可する。手元の既定は `http://localhost:5173,tauri://localhost,http://tauri.localhost`
 - エラー：`{ "error": { "code": string, "message": string } }`
+- どの API でも返りうるエラー：`503 auth_unavailable`（Supabase に問い合わせられず、ログインを確かめられない。少し待って再試行する）、`404 not_found`（知らないパス）、`500 internal_error`（中継役の中の失敗）
 
 | メソッドとパス | 認証 | 要求 | 成功時の応答 | 主なエラー |
 | --- | --- | --- | --- | --- |
