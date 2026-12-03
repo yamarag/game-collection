@@ -1,10 +1,12 @@
 import type { AppDeps } from "./app";
 import { verifyUser } from "./auth";
+import { fetchAllRows } from "./backup/supabase-rest";
 import type { RelayEnv } from "./env";
 import { resolveHost } from "./images/dns";
 import { safeFetchImage } from "./images/safe-fetch";
 import { createIgdbSource } from "./sources/igdb";
 import { createRakutenSource } from "./sources/rakuten";
+import type { DailyDeps } from "./scheduled";
 import { createYahooSource } from "./sources/yahoo";
 
 /** URL から取り込む画像の上限（10 MiB） */
@@ -50,5 +52,23 @@ export function createDeps(env: RelayEnv): AppDeps {
       createYahooSource({ clientId: env.YAHOO_CLIENT_ID }),
       createIgdbSource({ clientId: env.IGDB_CLIENT_ID, clientSecret: env.IGDB_CLIENT_SECRET }),
     ],
+  };
+}
+
+// 毎日の定期実行の依存。秘密キーがなければ読み出しを失敗にする（バックアップの失敗として記録される）
+export function createDailyDeps(env: RelayEnv, now: Date): DailyDeps {
+  return {
+    images: env.IMAGES,
+    data: env.DATA,
+    read: async (table) => {
+      if (!env.SUPABASE_SECRET_KEY) throw new Error("SUPABASE_SECRET_KEY が設定されていません");
+      return fetchAllRows(table, {
+        supabaseUrl: env.SUPABASE_URL,
+        secretKey: env.SUPABASE_SECRET_KEY,
+        fetch: (input, init) => fetch(input, init),
+      });
+    },
+    encryptionKey: env.BACKUP_ENCRYPTION_KEY || undefined,
+    now,
   };
 }
