@@ -16,10 +16,6 @@ export async function readUsage(data: R2Bucket): Promise<number> {
   return obj ? parseBytes(await obj.text()) : 0;
 }
 
-export async function writeUsage(data: R2Bucket, bytes: number, now: Date): Promise<void> {
-  await data.put(USAGE_KEY, JSON.stringify({ bytes, countedAt: now.toISOString() }));
-}
-
 /**
  * 保存量に delta を足す。足した後が limit を超えるなら足さずに false。
  * 同時のアップロードで確認と加算が抜けないよう、読んだときの etag と変わっていないときだけ書く（変わっていたら読み直す）
@@ -42,6 +38,31 @@ export async function tryAddUsage(
       { onlyIf: obj ? { etagMatches: obj.etag } : new Headers({ "if-none-match": "*" }) },
     );
     if (written) return true;
+  }
+  throw new Error("保存量を更新できませんでした（同時の更新が続いています）");
+}
+
+/**
+ * 毎日の数え直し。count() で数えた合計を書くが、数えているあいだにアップロードや戻しで増減した分は足して残す
+ * （数える前に読んだ値との差）。数え終わった画像の分が重なって多めになることはあるが、次の数え直しで正しくなる
+ */
+export async function recountUsage(
+  data: R2Bucket,
+  count: () => Promise<number>,
+  now: Date,
+): Promise<void> {
+  const before = await readUsage(data);
+  const total = await count();
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+    const obj = await data.get(USAGE_KEY);
+    const current = obj ? parseBytes(await obj.text()) : 0;
+    const next = Math.max(0, total + (current - before));
+    const written = await data.put(
+      USAGE_KEY,
+      JSON.stringify({ bytes: next, countedAt: now.toISOString() }),
+      { onlyIf: obj ? { etagMatches: obj.etag } : new Headers({ "if-none-match": "*" }) },
+    );
+    if (written) return;
   }
   throw new Error("保存量を更新できませんでした（同時の更新が続いています）");
 }

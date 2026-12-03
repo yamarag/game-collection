@@ -1,7 +1,7 @@
 import { runBackup } from "./backup/run";
 import type { Row, TableName } from "./backup/tables";
 import { collectImageGarbage, referencedImages } from "./images/gc";
-import { writeUsage } from "./images/usage";
+import { recountUsage } from "./images/usage";
 
 export interface DailyDeps {
   images: R2Bucket;
@@ -22,13 +22,19 @@ export async function runDaily(deps: DailyDeps): Promise<void> {
     return;
   }
   try {
-    const gc = await collectImageGarbage({
-      images: deps.images,
-      data: deps.data,
-      referenced: referencedImages(backup.snapshot),
-      now: deps.now,
-    });
-    await writeUsage(deps.data, gc.totalBytes, deps.now);
+    await recountUsage(
+      deps.data,
+      async () =>
+        (
+          await collectImageGarbage({
+            images: deps.images,
+            data: deps.data,
+            referenced: referencedImages(backup.snapshot),
+            now: deps.now,
+          })
+        ).totalBytes,
+      deps.now,
+    );
   } catch (err) {
     console.error("画像の後始末に失敗しました", err);
   }

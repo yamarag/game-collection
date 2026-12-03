@@ -7,6 +7,7 @@ import {
 import worker from "../src/index";
 import { runDaily } from "../src/scheduled";
 import type { Row, TableName } from "../src/backup/tables";
+import { readUsage, tryAddUsage } from "../src/images/usage";
 import { clearBucket } from "./helpers";
 
 const KEY = btoa(String.fromCharCode(...new Array(32).fill(7)));
@@ -46,6 +47,36 @@ test("成功した日は、バックアップ・画像の記録・保存量の�
     bytes: 220,
     countedAt: T0.toISOString(),
   });
+});
+
+test("数え直しのあいだにアップロードが取った枠は、数え直した値に足して残す", async () => {
+  await seedImages();
+  await env.DATA.put("state/usage.json", JSON.stringify({ bytes: 999999, countedAt: "x" }));
+  let uploaded = false;
+  const images = new Proxy(env.IMAGES, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop) as unknown;
+      if (prop === "list") {
+        return async (...args: Parameters<R2Bucket["list"]>) => {
+          // 画像を数えているあいだに、別のアップロードが 500 バイトの枠を取る
+          if (!uploaded) {
+            uploaded = true;
+            await tryAddUsage(env.DATA, 500, Infinity, T0);
+          }
+          return target.list(...args);
+        };
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  await runDaily({
+    images,
+    data: env.DATA,
+    read: reader({ works: [{ id: "w1", owner_id: "user-a", cover_image_key: K1 }] }),
+    encryptionKey: KEY,
+    now: T0,
+  });
+  expect(await readUsage(env.DATA)).toBe(220 + 500);
 });
 
 test("Supabase からの読み出しに失敗した日は、画像の削除処理を動かさず、失敗を記録する", async () => {
