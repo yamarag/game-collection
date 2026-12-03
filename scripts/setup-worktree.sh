@@ -29,12 +29,13 @@ cd "$here"
 if command -v mise >/dev/null 2>&1; then
   mise trust
   mise install
+  # 同じプロセスの PATH は mise install では変わらないので、PATH に bun がなくても動くよう mise の Bun で実行する
+  mise exec -- bun install
 else
   echo "mise が見つかりません。mise を入れてから、もう一度実行してください。"
-fi
-
-if command -v bun >/dev/null 2>&1; then
-  bun install
-else
-  echo "bun が見つかりません。mise install で入れてから、もう一度実行してください。"
+  if command -v bun >/dev/null 2>&1; then
+    bun install
+  else
+    echo "bun が見つかりません。mise install で入れてから、もう一度実行してください。"
+  fi
 fi

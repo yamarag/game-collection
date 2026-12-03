@@ -11,6 +11,16 @@ const PROTECTED_FILES = [
 ];
 const FILE_TOOLS = new Set(["Edit", "Write", "MultiEdit"]);
 
+// 引用符の中とヒアドキュメントの本文に書いただけの文字列は、実行されないので無視する。
+// ただし、二重引用符の中のコマンド置換（$( や バッククォート）は実行されるので残す。
+function stripQuotedText(command: string): string {
+  return command
+    .replace(/(?<!<)(<<-?\s*(['"]?)(\w+)\2[^\n]*)\n[\s\S]*?\n\t*\3(?=\n|$)/g, "$1")
+    .replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, (segment) =>
+      segment.startsWith('"') && /\$\(|`/.test(segment) ? segment : "",
+    );
+}
+
 function block(reason: string): never {
   console.error(reason);
   process.exit(2);
@@ -38,7 +48,7 @@ if (typeof tool === "string" && FILE_TOOLS.has(tool) && typeof args?.file_path =
 if (
   tool === "Bash" &&
   typeof args?.command === "string" &&
-  /(^|[^\w-])bun\s+test(?![\w:-])/.test(args.command)
+  /(^|[^\w-])bun\s+test(?![\w:-])/.test(stripQuotedText(args.command))
 ) {
   block(
     "`bun test` は Bun 内蔵の別のテストランナーが動くので使いません。`bun run test` を使ってください。",
