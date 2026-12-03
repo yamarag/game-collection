@@ -15,6 +15,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Trial: checks Prettier formatting. Self-contained so it can move into
+  # shared-workflows' web.yml later.
+  format:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MISE_VERSION: 2025.12.13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          experimental: true
+          # Install only what Prettier needs; skip Rust and the other tools.
+          install: false
+      - run: mise install node bun
+      - run: bun install --frozen-lockfile
+      - run: bun run format:check
   web:
     uses: yamarag/shared-workflows/.github/workflows/web.yml@v1.0.0
   rust:
