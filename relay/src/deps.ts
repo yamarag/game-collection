@@ -1,9 +1,14 @@
 import type { AppDeps } from "./app";
 import { verifyUser } from "./auth";
 import type { RelayEnv } from "./env";
+import { resolveHost } from "./images/dns";
+import { safeFetchImage } from "./images/safe-fetch";
 import { createIgdbSource } from "./sources/igdb";
 import { createRakutenSource } from "./sources/rakuten";
 import { createYahooSource } from "./sources/yahoo";
+
+/** URL から取り込む画像の上限（10 MiB） */
+export const IMAGE_FETCH_MAX_BYTES = 10 * 1024 * 1024;
 
 export function parseOrigins(value: string | undefined): string[] {
   return (value ?? "")
@@ -29,6 +34,13 @@ export function createDeps(env: RelayEnv): AppDeps {
     imageSigningKey: env.IMAGE_SIGNING_KEY,
     imageStorageLimitBytes: Number(env.IMAGE_STORAGE_LIMIT_BYTES ?? "8000000000"),
     fetch: realFetch,
+    safeFetchImage: (url) =>
+      safeFetchImage(url, {
+        fetch: realFetch,
+        resolve: (host) => resolveHost(host, realFetch),
+        maxBytes: IMAGE_FETCH_MAX_BYTES,
+        maxRedirects: 3,
+      }),
     sources: [
       createRakutenSource({
         applicationId: env.RAKUTEN_APPLICATION_ID,

@@ -35,6 +35,9 @@ export function testDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     imageStorageLimitBytes: 8_000_000_000,
     fetch: fakeFetch({}),
     sources: [],
+    safeFetchImage: async () => {
+      throw new Error("safeFetchImage はこのテストでは使わない");
+    },
     ...overrides,
   };
 }
