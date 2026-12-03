@@ -102,6 +102,33 @@ test("上限を超えるなら保存せずに 507 storage_full", async () => {
   expect(await readUsage(env.DATA)).toBe(0);
 });
 
+test("同時に送られても、上限の確認と保存量の加算が抜けない", async () => {
+  const deps = { imageStorageLimitBytes: 1000 };
+  const results = await Promise.all(
+    Array.from({ length: 5 }, () => upload({ original: JPEG(150), thumb: JPEG(150) }, { deps })),
+  );
+  expect(results.map((r) => r.status).sort()).toEqual([201, 201, 201, 507, 507]);
+  expect(await readUsage(env.DATA)).toBe(900);
+  expect((await env.IMAGES.list()).objects).toHaveLength(6);
+});
+
+test("画像を置けなかったら、足した保存量を戻す", async () => {
+  const images = new Proxy(env.IMAGES, {
+    get(target, prop) {
+      if (prop === "put") {
+        return async () => {
+          throw new Error("R2 に置けない");
+        };
+      }
+      const value = Reflect.get(target, prop) as unknown;
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const res = await upload({ original: JPEG(60), thumb: JPEG(40) }, { deps: { images } });
+  expect(res.status).toBe(500);
+  expect(await readUsage(env.DATA)).toBe(0);
+});
+
 test("上限ちょうどまでは保存でき、その次は断る", async () => {
   const deps = { imageStorageLimitBytes: 100 };
   expect((await upload({ original: JPEG(60), thumb: JPEG(40) }, { deps })).status).toBe(201);

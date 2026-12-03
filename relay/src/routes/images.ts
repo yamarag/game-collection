@@ -17,7 +17,7 @@ import {
   putImage,
   type ImageVariant,
 } from "../images/store";
-import { addUsage, readUsage } from "../images/usage";
+import { tryAddUsage } from "../images/usage";
 import { requireUser, type AuthEnv } from "../middleware";
 
 export const imageRoutes = new Hono<AuthEnv>();
@@ -84,11 +84,17 @@ imageRoutes.post("/images", requireUser, async (c) => {
     files[variant] = { bytes, contentType };
   }
   const size = files.original.bytes.byteLength + files.thumb.bytes.byteLength;
-  if ((await readUsage(deps.data)) + size > deps.imageStorageLimitBytes) {
+  // 先に保存量を足して枠を取り、置けなかったら戻す
+  if (!(await tryAddUsage(deps.data, size, deps.imageStorageLimitBytes, deps.now()))) {
     return jsonError(c, 507, "storage_full", "画像の保存量が上限に達しました");
   }
-  const imageKey = await putImage(deps.images, c.get("user").id, files);
-  await addUsage(deps.data, size, deps.now());
+  let imageKey: string;
+  try {
+    imageKey = await putImage(deps.images, c.get("user").id, files);
+  } catch (err) {
+    await tryAddUsage(deps.data, -size, Infinity, deps.now());
+    throw err;
+  }
   return c.json({ imageKey }, 201);
 });
 
