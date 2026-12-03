@@ -6,10 +6,12 @@ import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { RequireAuth } from "@/auth/RequireAuth";
 import { createCollectionApi, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
+import { Toaster } from "@/components/ui/sonner";
 import { createQueryClient } from "@/lib/queryClient";
 import { AppShell } from "@/routes/AppShell";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
+import WorkPage from "@/routes/WorkPage";
 
 export function AppRoutes() {
   return (
@@ -21,6 +23,14 @@ export function AppRoutes() {
           element={
             <AppShell>
               <ListPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/works/:workId"
+          element={
+            <AppShell>
+              <WorkPage />
             </AppShell>
           }
         />
@@ -53,6 +63,7 @@ export default function App({ client, api }: { client: SupabaseClient; api?: Col
           </CollectionApiProvider>
         </ClearCacheOnLogout>
       </AuthProvider>
+      <Toaster position="bottom-center" />
     </QueryClientProvider>
   );
 }
