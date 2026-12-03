@@ -1,7 +1,7 @@
 -- supabase/tests/20_collection_functions.test.sql
 -- まとめて変える関数：delete_copy / delete_console_unit / add_edition / move_edition
 begin;
-select plan(33);
+select plan(37);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test'),
@@ -50,6 +50,14 @@ insert into public.console_units (id, owner_id, console_model_id, condition, has
   ('a1d20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a1b00000-0000-0000-0000-000000000000', 3, true, true, true),
   ('a2d30000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a2b00000-0000-0000-0000-000000000000', 3, true, true, true),
   ('b1d10000-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b1b00000-0000-0000-0000-000000000000', 3, true, true, true);
+
+-- 版が1つだけの作品 W6（版 E7）・W7（版 E8）：移して元の作品が消えることの確認用
+insert into public.works (id, owner_id, title) values
+  ('a6000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'W6'),
+  ('a7000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'W7');
+insert into public.editions (id, owner_id, work_id, platform_id) values
+  ('a6e70000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a6000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000'),
+  ('a7e80000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a7000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000');
 
 -- ===== 権限 =====
 select function_privs_are('public', f.n, f.args, 'anon', array[]::text[], 'anon は実行できない: ' || f.n)
@@ -116,6 +124,15 @@ select is(
   (select title from public.works where id = current_setting('test.new_work')::uuid),
   'W5', 'null なら同じタイトルの新しい作品へ移す');
 select is((select count(*)::int from public.works where id = 'a5000000-0000-0000-0000-000000000000'), 1, '版が残っている元の作品は残る');
+select is(
+  public.move_edition('a6e70000-0000-0000-0000-000000000000', 'a5000000-0000-0000-0000-000000000000'),
+  'a5000000-0000-0000-0000-000000000000'::uuid, '版が1つだけの作品から既存の作品へ移す');
+select is((select count(*)::int from public.works where id = 'a6000000-0000-0000-0000-000000000000'), 0, '版がなくなった元の作品は消える');
+select set_config('test.split_work', public.move_edition('a7e80000-0000-0000-0000-000000000000', null)::text, true);
+select is(
+  (select title from public.works where id = current_setting('test.split_work')::uuid),
+  'W7', 'null で移すと同じタイトルの新しい作品ができる');
+select is((select count(*)::int from public.works where id = 'a7000000-0000-0000-0000-000000000000'), 0, 'null で移して版がなくなった元の作品は消える');
 select throws_ok($$select public.move_edition('a4e50000-0000-0000-0000-000000000000', 'a5000000-0000-0000-0000-000000000000')$$, '22023', null::text, '今の作品へは移せない');
 select throws_ok($$select public.move_edition('a4e50000-0000-0000-0000-000000000000', 'b1000000-0000-0000-0000-000000000000')$$, '23503', null::text, '他人の作品へは移せない');
 
