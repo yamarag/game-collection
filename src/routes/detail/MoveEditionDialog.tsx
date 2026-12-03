@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { normalizeForSearch } from "@/collection/search";
+import { compareTitles } from "@/collection/shelf";
 import type { Work } from "@/collection/types";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +22,7 @@ export function MoveEditionDialog({
   works,
   currentWorkId,
   leavesWork,
+  leavesList = false,
   onMove,
 }: {
   open: boolean;
@@ -29,6 +31,8 @@ export function MoveEditionDialog({
   currentWorkId: string;
   // 移すと元の作品に版が残らないとき true
   leavesWork: boolean;
+  // 作品は残るが、移す版が所持品のある最後の版で、作品が一覧から消えるとき true
+  leavesList?: boolean;
   onMove: (targetWorkId: string | null) => Promise<void>;
 }) {
   const searchId = useId();
@@ -45,7 +49,7 @@ export function MoveEditionDialog({
           w.editions.some((e) => e.copies.length > 0) &&
           normalizeForSearch(w.title).includes(q),
       )
-      .sort((x, y) => x.title.localeCompare(y.title, "ja"))
+      .sort((x, y) => compareTitles(x.title, y.title))
       .slice(0, MAX_CANDIDATES);
   }, [works, currentWorkId, query]);
   // 検索で見えなくなった候補は、選んだままにしない
@@ -90,7 +94,11 @@ export function MoveEditionDialog({
           )}
         </div>
         <p className="text-sm text-muted-foreground">
-          {leavesWork ? "移すと、この作品は消えます。" : "ほかの版はこの作品に残ります。"}
+          {leavesWork
+            ? "移すと、この作品は消えます。"
+            : leavesList
+              ? "所持品がなくなるので、この作品は一覧から消えます（購入予定には残ります）。"
+              : "ほかの版はこの作品に残ります。"}
         </p>
         {error && (
           <p role="alert" className="text-sm text-destructive">

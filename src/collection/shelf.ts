@@ -85,17 +85,16 @@ export function toShelfItems(collection: Collection): ShelfItem[] {
   return items;
 }
 
+const titleCollator = new Intl.Collator("ja", { numeric: true });
+// タイトル順（数字は数として比べる）。一覧と移し先の候補で同じ並びにする
+export const compareTitles = (a: string, b: string): number => titleCollator.compare(a, b);
+
 export function sortShelfItems(items: ShelfItem[], sort: ListSort): ShelfItem[] {
-  const collator = new Intl.Collator("ja", { numeric: true });
   const copy = [...items];
   if (sort === "newest") {
     return copy.sort((a, b) =>
-      a.latestAt < b.latestAt
-        ? 1
-        : a.latestAt > b.latestAt
-          ? -1
-          : collator.compare(a.title, b.title),
+      a.latestAt < b.latestAt ? 1 : a.latestAt > b.latestAt ? -1 : compareTitles(a.title, b.title),
     );
   }
-  return copy.sort((a, b) => collator.compare(a.title, b.title));
+  return copy.sort((a, b) => compareTitles(a.title, b.title));
 }
