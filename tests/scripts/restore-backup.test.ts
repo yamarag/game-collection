@@ -1,5 +1,11 @@
 import { expect, test } from "vitest";
-import { missingAccountMessage, parseRestoreArgs, snapshotOwners } from "../../scripts/lib/restore";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  missingAccountMessage,
+  parseRestoreArgs,
+  restoreSnapshot,
+  snapshotOwners,
+} from "../../scripts/lib/restore";
 import type { BackupSnapshot } from "../../relay/src/backup/tables";
 
 test("parseRestoreArgs は --file と --owner-email を読む", () => {
@@ -80,4 +86,28 @@ test("戻す先のアカウントがないときは、バックアップの所�
   const message = missingAccountMessage(snap, "me@example.com");
   expect(message).toContain("owner-1");
   expect(message).toContain("bun run user:create me@example.com --id owner-1");
+});
+
+test("表の間で参照が合わないバックアップは、戻す先に触れる前に断る", async () => {
+  const snap = {
+    version: 1,
+    createdAt: "",
+    tables: {
+      platforms: [{ id: "p1", owner_id: "a" }],
+      works: [],
+      editions: [{ id: "e1", owner_id: "a", work_id: "w9", platform_id: "p1" }],
+    },
+  } as unknown as BackupSnapshot;
+  // 戻す先に触れたら落ちる
+  const admin = new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("戻す先に触れた");
+      },
+    },
+  ) as SupabaseClient;
+  await expect(restoreSnapshot(admin, snap, { targetOwnerId: "a", replace: true })).rejects.toThrow(
+    /参照が合わない.*editions\.work_id=w9/,
+  );
 });

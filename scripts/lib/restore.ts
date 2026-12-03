@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   BACKUP_TABLES,
+  danglingReferences,
   IMAGE_COLUMNS,
   type BackupSnapshot,
   type Row,
@@ -112,6 +113,19 @@ export async function restoreSnapshot(
   // 戻す先を消す前に確かめる。ID の打ち間違いで、消したあと0件を戻して終わらないように
   if (!source || !owners.includes(source)) {
     throw new Error("戻す元の利用者の行がバックアップにありません");
+  }
+  // 参照先のない行があると、戻す途中で外部キーに止められ、--replace なら消した後で止まる
+  const sourceTables = Object.fromEntries(
+    BACKUP_TABLES.map((table) => [
+      table,
+      (snapshot.tables[table] ?? []).filter((row) => row.owner_id === source),
+    ]),
+  );
+  const dangling = danglingReferences(sourceTables);
+  if (dangling.length > 0) {
+    throw new Error(
+      `バックアップの表の間で参照が合わない行があります（${dangling.slice(0, 5).join(", ")}）。別の日のバックアップを使ってください`,
+    );
   }
   // 画像は R2 の「所有者ID/画像のキー」に置いてあり、所有者が変わると表示できなくなる
   if (

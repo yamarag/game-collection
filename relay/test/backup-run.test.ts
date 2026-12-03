@@ -4,7 +4,7 @@ import { createApp } from "../src/app";
 import { decryptBackup } from "../src/backup/crypto";
 import { runBackup } from "../src/backup/run";
 import { fetchAllRows } from "../src/backup/supabase-rest";
-import { BACKUP_TABLES, type Row, type TableName } from "../src/backup/tables";
+import { BACKUP_TABLES, danglingReferences, type Row, type TableName } from "../src/backup/tables";
 import { authHeaders, clearBucket, fakeFetch, testDeps } from "./helpers";
 
 const KEY = btoa(String.fromCharCode(...new Array(32).fill(7)));
@@ -90,6 +90,34 @@ describe("fetchAllRows", () => {
   });
 });
 
+describe("danglingReferences", () => {
+  test("参照先の行がない参照を「表.列=値」で返す。null の参照は数えない", () => {
+    expect(
+      danglingReferences({
+        platforms: [{ id: "p1" }],
+        works: [{ id: "w1" }],
+        editions: [
+          { id: "e1", work_id: "w1", platform_id: "p1" },
+          { id: "e2", work_id: "w2", platform_id: "p1" },
+        ],
+        copies: [{ id: "c1", edition_id: "e1" }],
+        photos: [{ id: "ph1", copy_id: "c1", console_unit_id: null }],
+      }),
+    ).toEqual(["editions.work_id=w2"]);
+  });
+
+  test("参照がすべてそろっていれば空", () => {
+    expect(
+      danglingReferences({
+        platforms: [{ id: "p1" }],
+        console_models: [{ id: "m1", platform_id: "p1" }],
+        console_units: [{ id: "u1", console_model_id: "m1" }],
+        photos: [{ id: "ph1", copy_id: null, console_unit_id: "u1" }],
+      }),
+    ).toEqual([]);
+  });
+});
+
 describe("runBackup", () => {
   test("8日続けて動かすと、daily は7つ、weekly・monthly は週・月ごとに1つ", async () => {
     for (let i = 0; i < 8; i++) {
@@ -168,6 +196,39 @@ describe("runBackup", () => {
     const snap = await decryptBackup(new Uint8Array(await obj!.arrayBuffer()), KEY);
     expect(snap).toEqual({ version: 1, createdAt: new Date(START).toISOString(), tables: rows });
     if (res.ok) expect(res.snapshot).toEqual(snap);
+  });
+
+  test("読むあいだに参照が合わなくなったら、全表を読み直す", async () => {
+    let round = 0;
+    const read = vi.fn(async (table: TableName): Promise<Row[]> => {
+      if (table === "platforms") round++;
+      // 1回目は works を読んだ後に作品と版が足された状態（版だけが入る）
+      if (table === "platforms") return [{ id: "p1" }];
+      if (table === "works") return round === 1 ? [] : [{ id: "w1" }];
+      if (table === "editions") return [{ id: "e1", work_id: "w1", platform_id: "p1" }];
+      return [];
+    });
+    const res = await runBackup({ data: env.DATA, read, encryptionKey: KEY, now: new Date(START) });
+    expect(res.ok).toBe(true);
+    expect(read).toHaveBeenCalledTimes(BACKUP_TABLES.length * 2);
+    if (res.ok) expect(res.snapshot.tables.works).toEqual([{ id: "w1" }]);
+  });
+
+  test("読み直しても参照が合わなければ ok: false、失敗を記録し、バックアップを書かない", async () => {
+    const read = vi.fn(
+      readerWith({
+        platforms: [{ id: "p1" }],
+        editions: [{ id: "e1", work_id: "w9", platform_id: "p1" }],
+      }),
+    );
+    const res = await runBackup({ data: env.DATA, read, encryptionKey: KEY, now: new Date(START) });
+    expect(res.ok).toBe(false);
+    expect(read).toHaveBeenCalledTimes(BACKUP_TABLES.length * 3);
+    expect(await keysUnder("backups/")).toEqual([]);
+    const status = (await (await env.DATA.get("state/backup-status.json"))!.json()) as {
+      lastError: string;
+    };
+    expect(status.lastError).toContain("editions.work_id=w9");
   });
 
   test("読み出しに失敗したら ok: false、失敗を記録し、バックアップを書かない", async () => {
