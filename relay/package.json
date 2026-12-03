@@ -7,7 +7,8 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:sources": "bun scripts/check-sources.ts"
   },
   "dependencies": {
     "hono": "^4.13.23"

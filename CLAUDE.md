@@ -39,6 +39,13 @@
 - 設定ファイルはSupabase CLI 3.5.0の `supabase/config.jsonc`（`config.toml` ではない）。新規登録は `auth.enable_signup = false` で無効にしている
 - 行レベルセキュリティはすべての表で有効。`owner_id = auth.uid()` の行だけ読み書きできる
 
+## 中継役（`relay/`）
+
+- API の形（P4 以降が使う）は `docs/superpowers/plans/2026-12-03-game-collection-p3-relay.md` の「Interfaces」と `relay/src/api-types.ts`。形を変えるときは両方を直す
+- 各機能は依存（`fetch`、R2、時計）を引数で受け取る。テストは偽の `fetch` と miniflare の R2 を渡し、外部へは通信しない（`relay/vitest.config.ts` で外部への通信を例外にしている）
+- `relay/src/auth.ts` と `relay/src/backup/` の `crypto.ts`・`tables.ts`・`retention.ts`・`supabase-rest.ts` は、結合テストと戻しのスクリプトから Node/Bun でも読み込むので、Workers 専用の型や API を使わない
+- テスト用の鍵などの値は、gitleaks に引っかからないよう `test-...` のような明らかな偽物にする
+
 ## 秘密情報
 
 - 秘密情報はコミットしない。`.env.local`、`.env.*.local`、`relay/.dev.vars` は `.gitignore` に入れてある。ひな形は `.env.example`
