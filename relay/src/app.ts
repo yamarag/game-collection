@@ -2,6 +2,8 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { AuthUser } from "./auth";
 import type { AuthEnv } from "./middleware";
+import { lookupRoutes } from "./routes/lookup";
+import type { SourceAdapter } from "./sources/types";
 import { jsonError } from "./http";
 
 export interface AppDeps {
@@ -12,6 +14,9 @@ export interface AppDeps {
   data: R2Bucket;
   imageSigningKey: string;
   imageStorageLimitBytes: number;
+  /** 取得元の問い合わせや画像の取得に使う fetch（テストでは偽物） */
+  fetch: typeof fetch;
+  sources: SourceAdapter[];
 }
 
 export function createApp(deps: AppDeps): Hono<AuthEnv> {
@@ -32,6 +37,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   );
 
   app.get("/health", (c) => c.json({ ok: true }));
+  app.route("/", lookupRoutes);
 
   app.notFound((c) => jsonError(c, 404, "not_found", "見つかりません"));
   app.onError((err, c) => {

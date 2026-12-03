@@ -33,6 +33,8 @@ export function testDeps(overrides: Partial<AppDeps> = {}): AppDeps {
     data: env.DATA,
     imageSigningKey: "test-image-signing-key",
     imageStorageLimitBytes: 8_000_000_000,
+    fetch: fakeFetch({}),
+    sources: [],
     ...overrides,
   };
 }

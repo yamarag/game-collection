@@ -1,6 +1,9 @@
 import type { AppDeps } from "./app";
 import { verifyUser } from "./auth";
 import type { RelayEnv } from "./env";
+import { createIgdbSource } from "./sources/igdb";
+import { createRakutenSource } from "./sources/rakuten";
+import { createYahooSource } from "./sources/yahoo";
 
 export function parseOrigins(value: string | undefined): string[] {
   return (value ?? "")
@@ -11,12 +14,13 @@ export function parseOrigins(value: string | undefined): string[] {
 
 // 本物の依存を環境変数から組み立てる
 export function createDeps(env: RelayEnv): AppDeps {
+  const realFetch: typeof fetch = (input, init) => fetch(input, init);
   return {
     verifyUser: (token) =>
       verifyUser(token, {
         supabaseUrl: env.SUPABASE_URL,
         publishableKey: env.SUPABASE_PUBLISHABLE_KEY,
-        fetch: (input, init) => fetch(input, init),
+        fetch: realFetch,
       }),
     now: () => new Date(),
     allowedOrigins: parseOrigins(env.ALLOWED_ORIGINS),
@@ -24,5 +28,15 @@ export function createDeps(env: RelayEnv): AppDeps {
     data: env.DATA,
     imageSigningKey: env.IMAGE_SIGNING_KEY,
     imageStorageLimitBytes: Number(env.IMAGE_STORAGE_LIMIT_BYTES ?? "8000000000"),
+    fetch: realFetch,
+    sources: [
+      createRakutenSource({
+        applicationId: env.RAKUTEN_APPLICATION_ID,
+        accessKey: env.RAKUTEN_ACCESS_KEY,
+        referer: env.RAKUTEN_REFERER || undefined,
+      }),
+      createYahooSource({ clientId: env.YAHOO_CLIENT_ID }),
+      createIgdbSource({ clientId: env.IGDB_CLIENT_ID, clientSecret: env.IGDB_CLIENT_SECRET }),
+    ],
   };
 }
