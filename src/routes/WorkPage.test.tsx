@@ -115,10 +115,14 @@ function fakeApi(overrides: Partial<CollectionApi> = {}) {
 
 function renderWork(
   workId: string,
-  { api = fakeApi(), listSearch }: { api?: CollectionApi; listSearch?: string } = {},
+  {
+    collection = sample,
+    api = fakeApi({ fetchCollection: vi.fn(async () => collection) }),
+    listSearch,
+  }: { api?: CollectionApi; listSearch?: string; collection?: Collection } = {},
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData(["collection", "user-1"], sample);
+  queryClient.setQueryData(["collection", "user-1"], collection);
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
@@ -270,6 +274,28 @@ test("版の最後の1本と、残る1本の確認文", async () => {
 
   await user.click(within(rows("Nintendo Switch 通常版")[0]).getByRole("button", { name: "削除" }));
   expect(screen.getByRole("alertdialog")).toHaveTextContent("この1本の記録を消します。");
+});
+
+test("最後の所持品を消すと作品が一覧から消えることを、購入予定に残る場合も確認文に出す", async () => {
+  const user = userEvent.setup();
+  renderWork("w2", { collection: { ...sample, wishlistEditionIds: ["e3"] } });
+  await screen.findByRole("heading", { name: "ドラゴンの冒険" });
+
+  await user.click(within(rows("Nintendo Switch")[0]).getByRole("button", { name: "削除" }));
+  const dialog = screen.getByRole("alertdialog");
+  expect(dialog).toHaveTextContent("この1本の記録を消します。");
+  expect(dialog).toHaveTextContent(
+    "所持品がなくなるので、この作品は一覧から消えます（購入予定には残ります）。",
+  );
+});
+
+test("所持品が2本以上あれば、作品が一覧から消えるとは出さない", async () => {
+  const user = userEvent.setup();
+  renderWork("w1", { collection: { ...sample, wishlistEditionIds: ["e1"] } });
+  await screen.findByRole("heading", { name: "星のレーサー" });
+
+  await user.click(within(rows("Nintendo Switch 通常版")[0]).getByRole("button", { name: "削除" }));
+  expect(screen.getByRole("alertdialog")).not.toHaveTextContent("一覧から消えます");
 });
 
 test("削除中は削除ボタンを押せない", async () => {

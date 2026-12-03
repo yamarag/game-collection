@@ -116,7 +116,12 @@ export default function WorkPage() {
         : impact === "edition"
           ? `この版の最後の1本なので、版（${editionLabel(platformById.get(edition.platformId), edition)}）も消えます。`
           : "この1本の記録を消します。";
-    openDialog({ type: "deleteCopy", copy, message, leavesList: total === 1 });
+    // 購入予定に版が残っても、所持品が0になれば作品は一覧から消える
+    const note =
+      total === 1 && impact !== "work"
+        ? "所持品がなくなるので、この作品は一覧から消えます（購入予定には残ります）。"
+        : "";
+    openDialog({ type: "deleteCopy", copy, message: message + note, leavesList: total === 1 });
   };
 
   const target = dialog?.target;
