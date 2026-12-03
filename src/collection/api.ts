@@ -145,10 +145,30 @@ const COPY_COLUMNS = "id, edition_id, format, condition, has_box, has_manual, me
 const UNIT_COLUMNS =
   "id, console_model_id, condition, has_box, has_manual, has_accessories, memo, created_at";
 
+// supabase/config.jsonc の api.max_rows と同じ。これを超える行は1回の読み込みでは返らない
+const PAGE = 1000;
+
+// 一番上の表を、PAGE 件ずつ id 順に最後まで読む（件数が max_rows を超えても取りこぼさない）
+async function fetchAll(
+  query: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: DbError }>,
+): Promise<{ data: unknown[]; error: DbError }> {
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await query(from, from + PAGE - 1);
+    if (error) return { data: [], error };
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) return { data: rows, error: null };
+  }
+}
+
 export function createCollectionApi(client: SupabaseClient): CollectionApi {
   async function update(table: string, id: string, row: object) {
-    const { error } = await client.from(table).update(row).eq("id", id);
+    const { data, error } = await client.from(table).update(row).eq("id", id).select("id");
     check(error, saveFailed);
+    // 行レベルセキュリティや削除済みで0行しか当たらないときも、エラーにならず成功に見えてしまう
+    if (!data || data.length === 0) {
+      throw new Error("保存する対象が見つかりません。ほかの画面で消された可能性があります。");
+    }
   }
   async function insert(table: string, row: object) {
     const { error } = await client.from(table).insert(row);
@@ -167,24 +187,34 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
           .from("platforms")
           .select("id, name, short_label, color, sort_order")
           .order("sort_order"),
-        client
-          .from("works")
-          .select(
-            `id, title, created_at, editions(id, work_id, platform_id, edition_name, jan, copies(${COPY_COLUMNS}))`,
-          ),
-        client
-          .from("console_models")
-          .select(
-            `id, platform_id, model_number, color_edition, jan, console_units(${UNIT_COLUMNS})`,
-          ),
-        client.from("wishlist_items").select("edition_id"),
+        fetchAll((from, to) =>
+          client
+            .from("works")
+            .select(
+              `id, title, created_at, editions(id, work_id, platform_id, edition_name, jan, copies(${COPY_COLUMNS}))`,
+            )
+            .order("id")
+            .range(from, to),
+        ),
+        fetchAll((from, to) =>
+          client
+            .from("console_models")
+            .select(
+              `id, platform_id, model_number, color_edition, jan, console_units(${UNIT_COLUMNS})`,
+            )
+            .order("id")
+            .range(from, to),
+        ),
+        fetchAll((from, to) =>
+          client.from("wishlist_items").select("edition_id").order("id").range(from, to),
+        ),
       ]);
       for (const r of [platforms, works, models, wishlist]) check(r.error, loadFailed);
       return {
         platforms: (platforms.data ?? []).map(toPlatform),
-        works: (works.data ?? []).map(toWork),
-        consoleModels: (models.data ?? []).map(toModel),
-        wishlistEditionIds: (wishlist.data ?? []).map((r) => r.edition_id as string),
+        works: works.data.map(toWork),
+        consoleModels: models.data.map(toModel),
+        wishlistEditionIds: wishlist.data.map((r) => (r as { edition_id: string }).edition_id),
       };
     },
     updateWorkTitle: (workId, title) => update("works", workId, { title }),

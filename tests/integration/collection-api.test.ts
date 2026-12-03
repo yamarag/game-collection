@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, expect, test } from "vitest";
 import { createUser } from "../../scripts/create-user";
 import { createCollectionApi } from "../../src/collection/api";
@@ -98,4 +99,22 @@ test("deleteCopy・moveEdition・addEdition が関数を呼び、結果を返す
   const copyOf = (editionId: string) => copies.find((c) => c.editionId === editionId)!;
   expect(await api.deleteCopy(copyOf(e2).id)).toBe("work");
   expect(await api.deleteCopy(copyOf(e1).id)).toBe("work");
+});
+
+test("fetchCollection は max_rows（1000）を超える作品も取りこぼさない", async () => {
+  const { client, api } = await setup();
+  const { error } = await client
+    .from("works")
+    .insert(Array.from({ length: 1001 }, (_, i) => ({ title: `作品${i}` })));
+  expect(error).toBeNull();
+
+  const c = await api.fetchCollection();
+  expect(c.works).toHaveLength(1001);
+});
+
+test("存在しない1本を updateCopy すると、成功扱いにせず失敗する", async () => {
+  const { api } = await setup();
+  await expect(api.updateCopy(randomUUID(), pkg)).rejects.toThrow(
+    "保存する対象が見つかりません。ほかの画面で消された可能性があります。",
+  );
 });

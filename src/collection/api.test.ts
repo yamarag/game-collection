@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createCollectionApi } from "./api";
 
-// from(table).update(row).eq("id", id) と insert(row)、rpc を記録する偽クライアント
+// from(table).update(row).eq("id", id).select("id") と insert(row)、rpc を記録する偽クライアント
 function fakeTableClient(
   result: { error: { message: string } | null; data?: unknown } = { error: null },
 ) {
-  const eq = vi.fn(async () => result);
+  const select = vi.fn(async () => ({ data: [{ id: "x" }], ...result }));
+  const eq = vi.fn(() => ({ select }));
   const update = vi.fn(() => ({ eq }));
   const insert = vi.fn(async () => result);
   const from = vi.fn(() => ({ update, insert }));
