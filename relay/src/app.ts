@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import type { AuthUser } from "./auth";
 import type { AuthEnv } from "./middleware";
 import type { FetchedImage } from "./images/safe-fetch";
+import { backupRoutes } from "./routes/backups";
 import { imageRoutes } from "./routes/images";
 import { lookupRoutes } from "./routes/lookup";
 import type { SourceAdapter } from "./sources/types";
@@ -43,6 +44,7 @@ export function createApp(deps: AppDeps): Hono<AuthEnv> {
   app.get("/health", (c) => c.json({ ok: true }));
   app.route("/", lookupRoutes);
   app.route("/", imageRoutes);
+  app.route("/", backupRoutes);
 
   app.notFound((c) => jsonError(c, 404, "not_found", "見つかりません"));
   app.onError((err, c) => {
