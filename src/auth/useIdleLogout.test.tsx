@@ -61,6 +61,26 @@ test("裏に回して61分後に表示に戻ると、その場で signOut して
   expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
 });
 
+// #3：signOut の後始末が、session が null になった再描画より先に走っても、理由が消えない
+test("ログアウト後の再描画が signOut の後始末より遅れても、理由つきのログイン画面へ", async () => {
+  const base = Date.now();
+  let nowValue = base;
+  vi.spyOn(Date, "now").mockImplementation(() => nowValue);
+  renderApp("/", fakeSession());
+  expect(await screen.findByRole("heading", { name: "コレクション" })).toBeInTheDocument();
+  // 見出しが見えても、監視（IdleWatcher の effect）はまだ始まっていないことがある。
+  // 監視は始まるときに最後の操作の時刻を保存するので、それを待つ
+  await waitFor(() => expect(localStorage.getItem(LAST_ACTIVITY_KEY)).not.toBeNull());
+  setVisibility("hidden");
+  nowValue = base + 61 * MIN;
+  await act(async () => {
+    setVisibility("visible");
+    // act を抜けるまで React は再描画しない。その間に signOut の解決とタイマーを先に進める
+    await new Promise((r) => setTimeout(r, 20));
+  });
+  await expectIdleLoginScreen();
+});
+
 test("60秒ごとの確認で時間切れになる", async () => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   const base = Date.now();

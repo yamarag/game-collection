@@ -1,7 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { useAuth } from "@/auth/AuthProvider";
-import { isIdleLogout, markActivityNow } from "@/auth/idle";
+import { isIdleLogout, markActivityNow, setIdleLogout } from "@/auth/idle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -18,6 +18,14 @@ export default function LoginPage() {
   const inFlight = useRef(false);
 
   const idle = params.get("reason") === "idle";
+
+  // 自動ログアウトが画面に反映されたら（session が null になったら）印を下ろす。この時点で
+  // RequireAuth は印を読み終えているので、navigate と session の更新がどちらの順で描かれても理由が消えない。
+  // 下ろした後にセッションが届けば（別のタブでの再ログインなど）、下の判定で / へ進む。
+  const loggedOut = !loading && !session;
+  useEffect(() => {
+    if (idle && loggedOut) setIdleLogout(false);
+  }, [idle, loggedOut]);
 
   // 自動ログアウトの実行中だけ、まだセッションが残っていても / へ戻さない（signOut が終われば消える）
   if (!loading && session && !(idle && isIdleLogout())) return <Navigate to="/" replace />;
