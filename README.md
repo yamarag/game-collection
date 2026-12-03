@@ -48,6 +48,7 @@ supabase status -o env
 ```bash
 bun run user:create <メールアドレス>          # アカウントと初期の機種を作る
 bun run user:set-password <メールアドレス>    # パスワードを変える
+bun run seed:sample <メールアドレス>          # 手元の Supabase にだけ、画面確認用の見本データを入れる（データがあるアカウントには入れない）
 ```
 
 パスワードは実行中に入力する。パイプで渡すときは `--password-stdin` を付ける。スクリプトはBunが `.env.local` を自動で読むので、`SUPABASE_URL` と `SUPABASE_SECRET_KEY` を入れておく（手元の値は `supabase status -o env` の `API_URL` と `SECRET_KEY`）。

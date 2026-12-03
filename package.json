@@ -11,6 +11,7 @@
     "test": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "user:create": "bun scripts/create-user.ts",
+    "seed:sample": "bun scripts/seed-sample.ts",
     "user:set-password": "bun scripts/set-password.ts",
     "format": "prettier --write .",
     "tauri": "tauri",
