@@ -287,6 +287,9 @@ test("最後の所持品を消すと作品が一覧から消えることを、�
   expect(dialog).toHaveTextContent(
     "所持品がなくなるので、この作品は一覧から消えます（購入予定には残ります）。",
   );
+
+  await user.click(within(dialog).getByRole("button", { name: "削除する" }));
+  await waitFor(() => expect(url()).toBe("/"));
 });
 
 test("所持品が2本以上あれば、作品が一覧から消えるとは出さない", async () => {
@@ -430,4 +433,40 @@ test("版が1つだけの作品では、移すと作品が消えると出す", a
   await screen.findByRole("heading", { name: "ドラゴンの冒険" });
   await user.click(screen.getByRole("button", { name: "別の作品へ移す" }));
   expect(screen.getByText("移すと、この作品は消えます。")).toBeInTheDocument();
+});
+
+test("所持品のある版を移すと作品が一覧から消えるとき、移す前に出す", async () => {
+  const user = userEvent.setup();
+  const wishOnly: Collection = {
+    ...sample,
+    wishlistEditionIds: ["e-wish"],
+    works: sample.works.map((w) =>
+      w.id === "w2"
+        ? {
+            ...w,
+            editions: [
+              ...w.editions,
+              {
+                id: "e-wish",
+                workId: "w2",
+                platformId: "steam",
+                editionName: null,
+                jan: null,
+                copies: [],
+              },
+            ],
+          }
+        : w,
+    ),
+  };
+  renderWork("w2", { collection: wishOnly });
+  await screen.findByRole("heading", { name: "ドラゴンの冒険" });
+  await user.click(
+    within(section("Nintendo Switch")).getByRole("button", { name: "別の作品へ移す" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "別の作品へ移す" });
+  expect(dialog).toHaveTextContent(
+    "所持品がなくなるので、この作品は一覧から消えます（購入予定には残ります）。",
+  );
+  expect(dialog).not.toHaveTextContent("ほかの版はこの作品に残ります。");
 });

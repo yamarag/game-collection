@@ -26,7 +26,7 @@ type DialogTarget =
   | { type: "title" }
   | { type: "addEdition" }
   | { type: "editEdition"; edition: Edition }
-  | { type: "moveEdition"; edition: Edition; leavesWork: boolean }
+  | { type: "moveEdition"; edition: Edition; leavesWork: boolean; leavesList: boolean }
   | { type: "addCopy"; editionId: string }
   | { type: "editCopy"; copy: Copy }
   | { type: "deleteCopy"; copy: Copy; message: string; leavesList: boolean };
@@ -144,7 +144,13 @@ export default function WorkPage() {
             onAddCopy={() => openDialog({ type: "addCopy", editionId: edition.id })}
             onEditEdition={() => openDialog({ type: "editEdition", edition })}
             onMoveEdition={() =>
-              openDialog({ type: "moveEdition", edition, leavesWork: work.editions.length === 1 })
+              openDialog({
+                type: "moveEdition",
+                edition,
+                leavesWork: work.editions.length === 1,
+                // 作品は残るが、所持品がすべてこの版にあるので、移すと一覧から消える
+                leavesList: work.editions.length > 1 && edition.copies.length === total,
+              })
             }
             onEditCopy={(copy) => openDialog({ type: "editCopy", copy })}
             onDeleteCopy={confirmDelete}
@@ -192,8 +198,9 @@ export default function WorkPage() {
           works={collection.works}
           currentWorkId={work.id}
           leavesWork={target.leavesWork}
+          leavesList={target.leavesList}
           onMove={async (targetWorkId) => {
-            if (target.leavesWork) setLeavingId(work.id);
+            if (target.leavesWork || target.leavesList) setLeavingId(work.id);
             try {
               const movedTo = await moveEdition.mutateAsync({
                 editionId: target.edition.id,

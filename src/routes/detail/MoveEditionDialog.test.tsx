@@ -110,3 +110,25 @@ test("選んだあと検索で候補が消えたら、移すを押せなくな�
   await user.type(within(dialog).getByRole("textbox", { name: "移し先の作品" }), "ぜんぜんちがう");
   expect(move).toBeDisabled();
 });
+
+test("候補は数字を数として並べる（作品2が作品10より前）", () => {
+  render(
+    <MoveEditionDialog
+      open
+      onOpenChange={() => {}}
+      works={[
+        work("w1", "今の作品", [{ pf: "sw", copies: 1 }]),
+        work("w10", "作品10", [{ pf: "sw", copies: 1 }]),
+        work("w2", "作品2", [{ pf: "sw", copies: 1 }]),
+      ]}
+      currentWorkId="w1"
+      leavesWork={false}
+      onMove={async () => {}}
+    />,
+  );
+  const dialog = screen.getByRole("dialog", { name: "別の作品へ移す" });
+  const titles = within(dialog)
+    .getAllByRole("button", { name: /^作品/ })
+    .map((b) => b.textContent);
+  expect(titles).toEqual(["作品2", "作品10"]);
+});
