@@ -34,13 +34,6 @@ function run(extraPathFirst?: string) {
   });
 }
 
-function fakeTool(dir: string, name: string) {
-  mkdirSync(dir, { recursive: true });
-  const file = join(dir, name);
-  writeFileSync(file, "#!/bin/bash\nexit 0\n");
-  chmodSync(file, 0o755);
-}
-
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "setup-wt-")));
   main = join(root, "main");
@@ -98,33 +91,48 @@ test("メインに .env.local がなければ、何もせず成功し案内を�
   expect(existsSync(join(wt, ".env.local"))).toBe(false);
 });
 
-test("miseが入っていない環境でも失敗せず、『mise が見つかりません』と案内する", () => {
+test("miseもbunも入っていない環境でも失敗せず、両方が見つからないと案内する", () => {
   const r = run();
   expect(r.status).toBe(0);
   expect(r.stdout).toContain("mise が見つかりません");
+  expect(r.stdout).toContain("bun が見つかりません");
 });
 
-test("miseがあれば mise trust と mise install を、その後 bun install を実行する", () => {
+function loggingTool(dir: string, name: string, log: string) {
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  writeFileSync(file, `#!/bin/bash\necho "${name} $*" >> "${log}"\n`);
+  chmodSync(file, 0o755);
+}
+
+test("miseがあれば mise trust と mise install を、その後 mise exec で bun install を実行する", () => {
   const fake = join(root, "fake");
   const log = join(root, "calls.log");
-  for (const name of ["mise", "bun"]) {
-    mkdirSync(fake, { recursive: true });
-    const file = join(fake, name);
-    writeFileSync(file, `#!/bin/bash\necho "${name} $*" >> "${log}"\n`);
-    chmodSync(file, 0o755);
-  }
+  for (const name of ["mise", "bun"]) loggingTool(fake, name, log);
   const r = run(fake);
   expect(r.status).toBe(0);
   expect(readFileSync(log, "utf8").trim().split("\n")).toEqual([
     "mise trust",
     "mise install",
-    "bun install",
+    "mise exec -- bun install",
   ]);
 });
 
-test("bunが見つからなくても失敗せず案内する", () => {
-  fakeTool(join(root, "fake"), "mise");
-  const r = run(join(root, "fake"));
+test("bunがPATHになくても、miseがあれば mise exec で bun install を実行する", () => {
+  const fake = join(root, "fake");
+  const log = join(root, "calls.log");
+  loggingTool(fake, "mise", log);
+  const r = run(fake);
   expect(r.status).toBe(0);
-  expect(r.stdout).toContain("bun が見つかりません");
+  expect(readFileSync(log, "utf8").trim().split("\n").at(-1)).toBe("mise exec -- bun install");
+  expect(r.stdout).not.toContain("bun が見つかりません");
+});
+
+test("miseがなくbunがあれば bun install を実行する", () => {
+  const fake = join(root, "fake");
+  const log = join(root, "calls.log");
+  loggingTool(fake, "bun", log);
+  const r = run(fake);
+  expect(r.status).toBe(0);
+  expect(readFileSync(log, "utf8").trim().split("\n")).toEqual(["bun install"]);
 });
