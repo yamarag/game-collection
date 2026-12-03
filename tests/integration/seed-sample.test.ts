@@ -40,3 +40,22 @@ test("見本データを入れ、2回目は断る", async () => {
   );
   expect(await count("works")).toBe(12);
 });
+
+test("ゲーム機だけがあるアカウントにも入れない", async () => {
+  const email = uniqueEmail();
+  const password = "correct-horse-battery";
+  const { userId } = await createUser({ url, secretKey, email, password });
+  users.track(userId);
+  const client = await signedInClient(email, password);
+  const { data: platform } = await client.from("platforms").select("id").limit(1).single();
+  const { error } = await client
+    .from("console_models")
+    .insert({ platform_id: platform!.id, model_number: "X1" });
+  expect(error).toBeNull();
+
+  await expect(seedSample({ url, secretKey, email })).rejects.toThrow(
+    "すでにゲーム機のデータがあるので入れません",
+  );
+  const works = await client.from("works").select("*", { count: "exact", head: true });
+  expect(works.count).toBe(0);
+});

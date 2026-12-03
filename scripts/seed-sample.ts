@@ -214,6 +214,18 @@ export async function seedSample(
   if (existing.error) throw new Error(`作品を調べられませんでした: ${existing.error.message}`);
   if ((existing.count ?? 0) > 0) throw new Error("すでにデータがあるので入れません");
 
+  // 機種の一覧（platforms）は共有の見本なので数えない。ゲーム機の情報だけがあるアカウントにも入れない
+  const existingModels = await supabase
+    .from("console_models")
+    .select("id", { count: "exact", head: true })
+    .eq("owner_id", ownerId);
+  if (existingModels.error) {
+    throw new Error(`ゲーム機を調べられませんでした: ${existingModels.error.message}`);
+  }
+  if ((existingModels.count ?? 0) > 0) {
+    throw new Error("すでにゲーム機のデータがあるので入れません");
+  }
+
   const platformRows = check(
     "機種の取得",
     await supabase.from("platforms").select("id, name").eq("owner_id", ownerId),
