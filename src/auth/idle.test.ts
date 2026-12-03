@@ -121,7 +121,12 @@ test("storage が例外を投げても動く", () => {
   const storage = { getItem: boom, setItem: boom, removeItem: boom };
   const clock = { t: 0 };
   const onTimeout = vi.fn();
-  const tracker = createIdleTracker({ timeoutMs: IDLE_TIMEOUT_MS, now: () => clock.t, storage, onTimeout });
+  const tracker = createIdleTracker({
+    timeoutMs: IDLE_TIMEOUT_MS,
+    now: () => clock.t,
+    storage,
+    onTimeout,
+  });
   tracker.recordActivity();
   clock.t += 59 * MIN;
   expect(tracker.check()).toBe(false);

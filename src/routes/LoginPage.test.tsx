@@ -8,7 +8,11 @@ import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 
 type Options = Parameters<typeof createFakeClient>[1];
 
-function renderLogin(path = "/login", session: ReturnType<typeof fakeSession> | null = null, options?: Options) {
+function renderLogin(
+  path = "/login",
+  session: ReturnType<typeof fakeSession> | null = null,
+  options?: Options,
+) {
   const fake = createFakeClient(session, options);
   render(
     <AuthProvider client={fake.client}>
@@ -22,7 +26,11 @@ function renderLogin(path = "/login", session: ReturnType<typeof fakeSession> | 
   return fake;
 }
 
-async function fillAndSubmit(user: ReturnType<typeof userEvent.setup>, email: string, password: string) {
+async function fillAndSubmit(
+  user: ReturnType<typeof userEvent.setup>,
+  email: string,
+  password: string,
+) {
   await user.type(await screen.findByLabelText("メールアドレス"), email);
   await user.type(screen.getByLabelText("パスワード"), password);
   await user.click(screen.getByRole("button", { name: "ログイン" }));
@@ -41,7 +49,9 @@ test("失敗すると『メールアドレスかパスワードが違います�
     signInWithPassword: async () => ({ error: new Error("Invalid login credentials") }),
   });
   await fillAndSubmit(user, "me@example.com", "wrong");
-  expect(await screen.findByRole("alert")).toHaveTextContent("メールアドレスかパスワードが違います");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "メールアドレスかパスワードが違います",
+  );
   expect(screen.getByRole("button", { name: "ログイン" })).toBeEnabled();
   expect(auth.signInWithPassword).toHaveBeenCalledTimes(1);
 });
@@ -51,12 +61,17 @@ test("前後の空白と大文字を含むメールでもログインでき、/ 
   const { auth } = renderLogin();
   await fillAndSubmit(user, " Me@Example.com ", "Secret pass");
   expect(await screen.findByRole("heading", { name: "コレクション" })).toBeInTheDocument();
-  expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "me@example.com", password: "Secret pass" });
+  expect(auth.signInWithPassword).toHaveBeenCalledWith({
+    email: "me@example.com",
+    password: "Secret pass",
+  });
 });
 
 test("?reason=idle で来たら案内が出る（エラー表示ではない）", async () => {
   renderLogin("/login?reason=idle");
-  expect(await screen.findByText("1時間操作がなかったため、ログアウトしました")).toBeInTheDocument();
+  expect(
+    await screen.findByText("1時間操作がなかったため、ログアウトしました"),
+  ).toBeInTheDocument();
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
@@ -94,6 +109,8 @@ test("signInWithPassword が例外を投げても、エラーが出てボタン�
     },
   });
   await fillAndSubmit(user, "me@example.com", "pw");
-  expect(await screen.findByRole("alert")).toHaveTextContent("メールアドレスかパスワードが違います");
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "メールアドレスかパスワードが違います",
+  );
   expect(screen.getByRole("button", { name: "ログイン" })).toBeEnabled();
 });

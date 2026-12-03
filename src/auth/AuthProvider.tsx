@@ -5,7 +5,13 @@ type AuthValue = { session: Session | null; loading: boolean; client: SupabaseCl
 
 const AuthContext = createContext<AuthValue | null>(null);
 
-export function AuthProvider({ client, children }: { client: SupabaseClient; children: ReactNode }) {
+export function AuthProvider({
+  client,
+  children,
+}: {
+  client: SupabaseClient;
+  children: ReactNode;
+}) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
 
