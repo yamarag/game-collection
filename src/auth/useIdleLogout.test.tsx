@@ -39,6 +39,15 @@ afterEach(() => {
   delete (document as unknown as Record<string, unknown>).visibilityState;
 });
 
+// 「コレクション」が見えても、監視（IdleWatcher の effect）はまだ始まっていないことがある（#8）。
+// 始まる前に時計を進めたり表示に戻したりすると空振りする。setInterval を偽物にしたテストでは、
+// 60秒ごとの確認が登録されたことを、監視が始まった印として待つ。
+// Testing Library の waitFor は確認の間隔に setInterval を使い、偽物にすると繰り返さないので、
+// 本物のタイマーで確認する vi.waitFor を使う。
+async function waitForIdleWatcherWithFakeInterval() {
+  await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+}
+
 async function expectIdleLoginScreen() {
   expect(await screen.findByRole("heading", { name: "ログイン" })).toBeInTheDocument();
   expect(screen.getByText("1時間操作がなかったため、ログアウトしました")).toBeInTheDocument();
@@ -52,6 +61,7 @@ test("裏に回して61分後に表示に戻ると、その場で signOut して
   vi.spyOn(Date, "now").mockImplementation(() => nowValue);
   const { auth } = renderApp("/", fakeSession());
   expect(await screen.findByRole("heading", { name: "コレクション" })).toBeInTheDocument();
+  await waitForIdleWatcherWithFakeInterval();
   setVisibility("hidden");
   nowValue = base + 61 * MIN;
   expect(auth.signOut).not.toHaveBeenCalled();
@@ -88,6 +98,7 @@ test("60秒ごとの確認で時間切れになる", async () => {
   vi.spyOn(Date, "now").mockImplementation(() => nowValue);
   const { auth } = renderApp("/", fakeSession());
   expect(await screen.findByRole("heading", { name: "コレクション" })).toBeInTheDocument();
+  await waitForIdleWatcherWithFakeInterval();
   nowValue = base + IDLE_TIMEOUT_MS;
   await act(async () => {
     vi.advanceTimersByTime(60_000);
