@@ -18,6 +18,13 @@ begin
   if not found then
     raise exception 'copy not found' using errcode = 'P0002';
   end if;
+  select work_id into v_work_id from public.editions where id = v_edition_id;
+
+  -- 親の行を作品→版の順にロックする。ほかの接続の「子の追加」は外部キーの確認で親に
+  -- FOR KEY SHARE を取るので、ここで FOR UPDATE を取ると、その追加はこの関数が終わるまで待つ。
+  -- ロックなしだと、空の確認と削除の間に入った子が ON DELETE CASCADE で一緒に消えてしまう。
+  perform 1 from public.works where id = v_work_id for update;
+  perform 1 from public.editions where id = v_edition_id for update;
 
   delete from public.copies where id = p_copy_id;
 
@@ -51,6 +58,10 @@ begin
   if not found then
     raise exception 'console unit not found' using errcode = 'P0002';
   end if;
+
+  -- 機種の行をロックする。「1台の追加」は外部キーの確認で機種に FOR KEY SHARE を取るので、
+  -- 空の確認と機種の削除の間に入った1台が ON DELETE CASCADE で一緒に消えるのを防げる。
+  perform 1 from public.console_models where id = v_model_id for update;
 
   delete from public.console_units where id = p_unit_id;
 
@@ -111,6 +122,11 @@ begin
   if not found then
     raise exception 'edition not found' using errcode = 'P0002';
   end if;
+
+  -- 元の作品→版の順にロックする（delete_copy と同じ順）。「版の追加」は作品に FOR KEY SHARE を取るので、
+  -- 空の確認と作品の削除の間に入った版が ON DELETE CASCADE で一緒に消えるのを防げる。
+  perform 1 from public.works where id = v_old_work_id for update;
+  perform 1 from public.editions where id = p_edition_id for update;
 
   if v_target_id is not distinct from v_old_work_id then
     raise exception 'edition is already in the target work' using errcode = '22023';
