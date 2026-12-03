@@ -41,8 +41,8 @@ function parseIpv6(ip: string): number[] | null {
   const v4 = parseIpv4(text.slice(lastColon + 1));
   if (v4) {
     tail.push((v4[0] << 8) | v4[1], (v4[2] << 8) | v4[3]);
+    // 埋め込みの IPv4 を仮の "0" に置き換えて読み、後で取り除く
     text = text.slice(0, lastColon + 1) + "0";
-    tail.unshift(); // 下で最後の "0" を置き換える
   }
   const halves = text.split("::");
   if (halves.length > 2) return null;

@@ -1,6 +1,18 @@
 import { Hono } from "hono";
 import { jsonError } from "../http";
+import type { SignResponse } from "../api-types";
 import { ImageFetchError, type ImageFetchErrorCode } from "../images/safe-fetch";
+import { signImageUrl, signatureExpiry, verifyImageSignature } from "../images/signing";
+import { sniffImageType, type ImageType } from "../images/sniff";
+import {
+  IMAGE_VARIANTS,
+  imageObjectKey,
+  isImageKey,
+  isImageVariant,
+  putImage,
+  type ImageVariant,
+} from "../images/store";
+import { addUsage, readUsage } from "../images/usage";
 import { requireUser, type AuthEnv } from "../middleware";
 
 export const imageRoutes = new Hono<AuthEnv>();
@@ -31,4 +43,112 @@ imageRoutes.post("/images/fetch", requireUser, async (c) => {
     if (err instanceof ImageFetchError) return jsonError(c, 422, err.code, FETCH_ERRORS[err.code]);
     throw err;
   }
+});
+
+const MAX_BYTES: Record<ImageVariant, number> = { original: 2 * 1024 * 1024, thumb: 256 * 1024 };
+const STORABLE = new Set<ImageType>(["image/jpeg", "image/png", "image/webp"]);
+const MAX_SIGN = 200;
+
+imageRoutes.post("/images", requireUser, async (c) => {
+  const deps = c.get("deps");
+  const invalid = () =>
+    jsonError(
+      c,
+      400,
+      "invalid_image",
+      "元画像（original）と小さい画像（thumb）を JPEG・PNG・WebP で送ってください",
+    );
+  let form: FormData;
+  try {
+    form = await c.req.formData();
+  } catch {
+    return invalid();
+  }
+  const entries = IMAGE_VARIANTS.map((v) => [v, form.get(v)] as const);
+  if (entries.some(([, f]) => !(f instanceof File))) return invalid();
+  for (const [variant, file] of entries) {
+    if ((file as File).size > MAX_BYTES[variant]) {
+      return jsonError(c, 413, "too_large", "画像が大きすぎます");
+    }
+  }
+  const files = {} as Record<ImageVariant, { bytes: Uint8Array; contentType: ImageType }>;
+  for (const [variant, file] of entries) {
+    const bytes = new Uint8Array(await (file as File).arrayBuffer());
+    const contentType = sniffImageType(bytes);
+    if (!contentType || !STORABLE.has(contentType)) return invalid();
+    files[variant] = { bytes, contentType };
+  }
+  const size = files.original.bytes.byteLength + files.thumb.bytes.byteLength;
+  if ((await readUsage(deps.data)) + size > deps.imageStorageLimitBytes) {
+    return jsonError(c, 507, "storage_full", "画像の保存量が上限に達しました");
+  }
+  const imageKey = await putImage(deps.images, c.get("user").id, files);
+  await addUsage(deps.data, size, deps.now());
+  return c.json({ imageKey }, 201);
+});
+
+imageRoutes.post("/images/sign", requireUser, async (c) => {
+  const deps = c.get("deps");
+  let keys: unknown;
+  try {
+    keys = ((await c.req.json()) as { imageKeys?: unknown }).imageKeys;
+  } catch {
+    keys = undefined;
+  }
+  if (
+    !Array.isArray(keys) ||
+    keys.length === 0 ||
+    keys.length > MAX_SIGN ||
+    !keys.every(isImageKey)
+  ) {
+    return jsonError(
+      c,
+      400,
+      "invalid_request",
+      `imageKeys に画像のキーを1〜${MAX_SIGN}件指定してください`,
+    );
+  }
+  const now = deps.now();
+  const exp = signatureExpiry(now);
+  const baseUrl = new URL(c.req.url).origin;
+  const ownerId = c.get("user").id;
+  const urls: SignResponse["urls"] = {};
+  for (const imageKey of new Set(keys)) {
+    const sign = (variant: ImageVariant) =>
+      signImageUrl({ baseUrl, ownerId, imageKey, variant, exp, key: deps.imageSigningKey });
+    urls[imageKey] = { original: await sign("original"), thumb: await sign("thumb") };
+  }
+  const body: SignResponse = { expiresAt: new Date(exp * 1000).toISOString(), urls };
+  return c.json(body);
+});
+
+// 署名URLでの読み出し（ログイン情報は付かないので、署名で確かめる）
+imageRoutes.get("/images/:ownerId/:imageKey/:variant", async (c) => {
+  const deps = c.get("deps");
+  const { ownerId, imageKey, variant } = c.req.param();
+  if (!isImageKey(imageKey) || !isImageVariant(variant)) {
+    return jsonError(c, 404, "not_found", "見つかりません");
+  }
+  const exp = Number(c.req.query("exp"));
+  const sig = c.req.query("sig") ?? "";
+  const now = deps.now();
+  const valid = await verifyImageSignature({
+    ownerId,
+    imageKey,
+    variant,
+    exp,
+    sig,
+    key: deps.imageSigningKey,
+    now,
+  });
+  if (!valid)
+    return jsonError(c, 403, "invalid_signature", "画像のURLが正しくないか、期限が切れています");
+  const obj = await deps.images.get(imageObjectKey(ownerId, imageKey, variant));
+  if (!obj) return jsonError(c, 404, "not_found", "見つかりません");
+  const maxAge = Math.max(0, exp - Math.floor(now.getTime() / 1000));
+  return c.body(obj.body, 200, {
+    "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream",
+    "cache-control": `private, max-age=${maxAge}`,
+    "x-content-type-options": "nosniff",
+  });
 });
