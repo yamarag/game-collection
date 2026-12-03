@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/auth/AuthProvider";
+import { TestCollectionProviders } from "@/test/collectionProviders";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 
 type Options = Parameters<typeof createFakeClient>[1];
@@ -12,7 +13,9 @@ function renderLogin(path = "/login", session: ReturnType<typeof fakeSession> | 
   render(
     <AuthProvider client={fake.client}>
       <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
+        <TestCollectionProviders>
+          <AppRoutes />
+        </TestCollectionProviders>
       </MemoryRouter>
     </AuthProvider>,
   );
