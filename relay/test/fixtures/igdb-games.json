@@ -1,0 +1,48 @@
+[
+  {
+    "id": 119388,
+    "name": "The Legend of Zelda: Tears of the Kingdom",
+    "cover": {
+      "id": 1,
+      "image_id": "co5vmg"
+    },
+    "platforms": [
+      {
+        "id": 130,
+        "name": "Nintendo Switch"
+      }
+    ]
+  },
+  {
+    "id": 1942,
+    "name": "The Witcher 3: Wild Hunt",
+    "cover": {
+      "id": 2,
+      "image_id": "coaarl"
+    },
+    "platforms": [
+      {
+        "id": 6,
+        "name": "PC (Microsoft Windows)"
+      },
+      {
+        "id": 48,
+        "name": "PlayStation 4"
+      },
+      {
+        "id": 49,
+        "name": "Xbox One"
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "name": "No cover game",
+    "platforms": [
+      {
+        "id": 6,
+        "name": "PC (Microsoft Windows)"
+      }
+    ]
+  }
+]

@@ -1,0 +1,23 @@
+{
+  "count": 2,
+  "page": 1,
+  "hits": 2,
+  "Items": [
+    {
+      "title": "グランツーリスモ7",
+      "hardware": "PS5",
+      "jan": "4948872015912",
+      "itemUrl": "https://books.rakuten.co.jp/rb/16825510/",
+      "mediumImageUrl": "https://thumbnail.image.rakuten.co.jp/@0_mall/book/cabinet/5912/4948872015912.jpg?_ex=120x120",
+      "largeImageUrl": ""
+    },
+    {
+      "title": "グランツーリスモ7 25周年アニバーサリーエディション",
+      "hardware": "PS4",
+      "jan": "",
+      "itemUrl": "https://books.rakuten.co.jp/rb/16825511/",
+      "mediumImageUrl": "",
+      "largeImageUrl": ""
+    }
+  ]
+}

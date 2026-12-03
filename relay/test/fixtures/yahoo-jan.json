@@ -1,0 +1,95 @@
+{
+  "totalResultsAvailable": 5,
+  "totalResultsReturned": 5,
+  "firstResultsPosition": 1,
+  "request": {
+    "query": ""
+  },
+  "hits": [
+    {
+      "index": 1,
+      "name": "【新品】【送料無料】ゼルダの伝説 ティアーズ オブ ザ キングダム -Switch",
+      "url": "https://store.shopping.yahoo.co.jp/shop-a/4902370550733.html",
+      "code": "shop-a_4902370550733",
+      "janCode": "4902370550733",
+      "image": {
+        "small": "https://item-shopping.c.yimg.jp/i/c/shop-a_4902370550733",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-a_4902370550733"
+      },
+      "exImage": {
+        "url": "https://item-shopping.c.yimg.jp/i/n/shop-a_4902370550733",
+        "width": 600,
+        "height": 600
+      },
+      "price": 7000
+    },
+    {
+      "index": 2,
+      "name": "ゼルダの伝説 ティアーズ オブ ザ キングダム Nintendo Switch ポイント10倍",
+      "url": "https://store.shopping.yahoo.co.jp/shop-b/4902370550733.html",
+      "code": "shop-b_4902370550733",
+      "janCode": "4902370550733",
+      "image": {
+        "small": "https://item-shopping.c.yimg.jp/i/c/shop-b_4902370550733",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-b_4902370550733"
+      },
+      "exImage": {
+        "url": "https://item-shopping.c.yimg.jp/i/n/shop-b_4902370550733",
+        "width": 600,
+        "height": 600
+      },
+      "price": 7001
+    },
+    {
+      "index": 3,
+      "name": "[Switch] ゼルダの伝説 ティアーズ オブ ザ キングダム",
+      "url": "https://store.shopping.yahoo.co.jp/shop-c/4902370550733.html",
+      "code": "shop-c_4902370550733",
+      "janCode": "4902370550733",
+      "image": {
+        "small": "https://item-shopping.c.yimg.jp/i/c/shop-c_4902370550733",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-c_4902370550733"
+      },
+      "exImage": {
+        "url": "https://item-shopping.c.yimg.jp/i/n/shop-c_4902370550733",
+        "width": 600,
+        "height": 600
+      },
+      "price": 7002
+    },
+    {
+      "index": 4,
+      "name": "ゼルダの伝説 ティアーズ オブ ザ キングダム 新品",
+      "url": "https://store.shopping.yahoo.co.jp/shop-d/4902370550733.html",
+      "code": "shop-d_4902370550733",
+      "janCode": "4902370550733",
+      "image": {
+        "small": "https://item-shopping.c.yimg.jp/i/c/shop-d_4902370550733",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-d_4902370550733"
+      },
+      "exImage": {
+        "url": "https://item-shopping.c.yimg.jp/i/n/shop-d_4902370550733",
+        "width": 600,
+        "height": 600
+      },
+      "price": 7003
+    },
+    {
+      "index": 5,
+      "name": "【中古】ゼルダの伝説 ティアーズ オブ ザ キングダム Switch",
+      "url": "https://store.shopping.yahoo.co.jp/shop-e/4902370550733.html",
+      "code": "shop-e_4902370550733",
+      "janCode": "4902370550733",
+      "image": {
+        "small": "https://item-shopping.c.yimg.jp/i/c/shop-e_4902370550733",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-e_4902370550733"
+      },
+      "exImage": {
+        "url": "https://item-shopping.c.yimg.jp/i/n/shop-e_4902370550733",
+        "width": 600,
+        "height": 600
+      },
+      "price": 7004
+    }
+  ]
+}
