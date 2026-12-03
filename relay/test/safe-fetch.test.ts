@@ -151,6 +151,29 @@ test("404 や通信の失敗は fetch_failed", async () => {
   );
 });
 
+test("リダイレクト先の URL が壊れていれば fetch_failed", async () => {
+  const fetch = fakeFetch({
+    "https://example.com/": () =>
+      new Response(null, { status: 302, headers: { location: "http://[bad" } }),
+  });
+  expect(await codeOf(safeFetchImage("https://example.com/a.png", opts(fetch)))).toBe(
+    "fetch_failed",
+  );
+});
+
+test("本文の途中で通信が切れたら fetch_failed", async () => {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(PNG);
+      controller.error(new TypeError("connection reset"));
+    },
+  });
+  const fetch = fakeFetch({ "https://example.com/cut.png": () => new Response(body) });
+  expect(await codeOf(safeFetchImage("https://example.com/cut.png", opts(fetch)))).toBe(
+    "fetch_failed",
+  );
+});
+
 test("内部のアドレスや http/https 以外は通信せずに断る", async () => {
   const fetch = fakeFetch({});
   expect(await codeOf(safeFetchImage("http://127.0.0.1/a.png", opts(fetch)))).toBe(

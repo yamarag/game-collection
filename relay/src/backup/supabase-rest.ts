@@ -9,7 +9,9 @@ export async function fetchAllRows(
   const params = new URLSearchParams({ select: "*", order: primaryKeyOf(table) });
   const url = `${opts.supabaseUrl.replace(/\/+$/, "")}/rest/v1/${table}?${params}`;
   const rows: Row[] = [];
-  for (let from = 0; ; from += pageSize) {
+  // サーバー側の上限（max_rows）で頼んだ件数より短く返ることがあるので、空のページまで続ける。
+  // 範囲の外を頼むと PostgREST は 200 で空の配列を返す
+  for (let from = 0; ; ) {
     const res = await opts.fetch(url, {
       headers: {
         apikey: opts.secretKey,
@@ -22,7 +24,8 @@ export async function fetchAllRows(
       throw new Error(`${table} を読めませんでした（${res.status}）`);
     }
     const page = (await res.json()) as Row[];
+    if (page.length === 0) return rows;
     rows.push(...page);
-    if (page.length < pageSize) return rows;
+    from += page.length;
   }
 }

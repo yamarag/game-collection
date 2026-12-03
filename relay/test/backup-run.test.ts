@@ -22,7 +22,7 @@ async function keysUnder(prefix: string): Promise<string[]> {
 }
 
 describe("fetchAllRows", () => {
-  test("1000件ずつページを送り、apikey に秘密キーを付ける", async () => {
+  test("1000件ずつページを送り、空のページで止める。apikey に秘密キーを付ける", async () => {
     const all = Array.from({ length: 2500 }, (_, i) => ({ id: String(i) }));
     const fetch = fakeFetch({
       "https://sb.test/rest/v1/works": (req) => {
@@ -44,7 +44,26 @@ describe("fetchAllRows", () => {
       "0-999",
       "1000-1999",
       "2000-2999",
+      "2500-3499",
     ]);
+  });
+
+  test("サーバーの max_rows が頼んだ件数より小さくても、空のページまで続ける", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({ id: String(i) }));
+    const fetch = fakeFetch({
+      "https://sb.test/rest/v1/works": (req) => {
+        const [from] = req.headers.get("range")!.split("-").map(Number);
+        // サーバー側の上限が2件のとき
+        return Response.json(all.slice(from, from + 2), { status: 206 });
+      },
+    });
+    const rows = await fetchAllRows("works", {
+      supabaseUrl: "https://sb.test",
+      secretKey: "s",
+      fetch,
+      pageSize: 4,
+    });
+    expect(rows.map((r) => r.id)).toEqual(["0", "1", "2", "3", "4"]);
   });
 
   test("user_settings は owner_id で並べる", async () => {

@@ -26,7 +26,14 @@ async function readLimited(res: Response, maxBytes: number): Promise<Uint8Array<
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
-    const { done, value } = await reader.read();
+    let chunk: ReadableStreamReadResult<Uint8Array>;
+    try {
+      chunk = await reader.read();
+    } catch {
+      // 本文の途中での切断やタイムアウト
+      throw new ImageFetchError("fetch_failed");
+    }
+    const { done, value } = chunk;
     if (done) break;
     total += value.byteLength;
     if (total > maxBytes) {
@@ -85,7 +92,11 @@ export async function safeFetchImage(
     if (res.status >= 300 && res.status < 400 && location) {
       await res.body?.cancel();
       if (hop >= opts.maxRedirects) throw new ImageFetchError("fetch_failed");
-      current = new URL(location, checked.url).toString();
+      try {
+        current = new URL(location, checked.url).toString();
+      } catch {
+        throw new ImageFetchError("fetch_failed");
+      }
       continue;
     }
     if (!res.ok) {
