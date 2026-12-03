@@ -60,6 +60,7 @@ test("候補は最大8件", async () => {
       onMove={async () => {}}
     />,
   );
+  expect(screen.getAllByRole("button", { name: /^ゲーム/ })).toHaveLength(8);
   await user.type(screen.getByRole("textbox", { name: "移し先の作品" }), "ゲーム");
   expect(screen.getAllByRole("button", { name: /^ゲーム/ })).toHaveLength(8);
 });
@@ -87,7 +88,25 @@ test("版が1つだけの作品では、移すと作品が消えると出す", (
   expect(within(dialog).getByText("移すと、この作品は消えます。")).toBeInTheDocument();
 });
 
-test("版が残る作品では、消える注意を出さない", () => {
+test("版が残る作品では、消える注意の代わりに残るとヒントを出す", () => {
   const { dialog } = setup(false);
   expect(within(dialog).queryByText("移すと、この作品は消えます。")).toBeNull();
+  expect(within(dialog).getByText("ほかの版はこの作品に残ります。")).toBeInTheDocument();
+});
+
+test("何も入れなくても、移せる作品が最大8件まで出る", () => {
+  const { dialog } = setup();
+  expect(within(dialog).getAllByRole("button", { name: /^ドラゴン/ })).toHaveLength(2);
+  expect(within(dialog).queryByRole("button", { name: "星のレーサー" })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "持っていない" })).toBeNull();
+});
+
+test("選んだあと検索で候補が消えたら、移すを押せなくなる", async () => {
+  const user = userEvent.setup();
+  const { dialog } = setup();
+  await user.click(within(dialog).getByRole("button", { name: "ドラゴンの冒険" }));
+  const move = within(dialog).getByRole("button", { name: "移す" });
+  expect(move).toBeEnabled();
+  await user.type(within(dialog).getByRole("textbox", { name: "移し先の作品" }), "ぜんぜんちがう");
+  expect(move).toBeDisabled();
 });

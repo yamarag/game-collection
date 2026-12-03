@@ -38,7 +38,6 @@ export function MoveEditionDialog({
 
   const candidates = useMemo(() => {
     const q = normalizeForSearch(query);
-    if (q === "") return [];
     return works
       .filter(
         (w) =>
@@ -46,8 +45,11 @@ export function MoveEditionDialog({
           w.editions.some((e) => e.copies.length > 0) &&
           normalizeForSearch(w.title).includes(q),
       )
+      .sort((x, y) => x.title.localeCompare(y.title, "ja"))
       .slice(0, MAX_CANDIDATES);
   }, [works, currentWorkId, query]);
+  // 検索で見えなくなった候補は、選んだままにしない
+  const target = candidates.find((w) => w.id === selected?.id) ?? null;
 
   return (
     <Dialog open={open} onOpenChange={guardedOpenChange}>
@@ -76,7 +78,7 @@ export function MoveEditionDialog({
                   <Button
                     type="button"
                     variant="outline"
-                    aria-pressed={selected?.id === w.id}
+                    aria-pressed={target?.id === w.id}
                     className="h-auto min-h-11 w-full justify-start rounded-[10px] px-3 py-2 text-left font-normal whitespace-normal aria-pressed:border-selection aria-pressed:bg-selection-soft aria-pressed:text-selection"
                     onClick={() => setSelected(w)}
                   >
@@ -87,9 +89,9 @@ export function MoveEditionDialog({
             </ul>
           )}
         </div>
-        {leavesWork && (
-          <p className="text-sm text-muted-foreground">移すと、この作品は消えます。</p>
-        )}
+        <p className="text-sm text-muted-foreground">
+          {leavesWork ? "移すと、この作品は消えます。" : "ほかの版はこの作品に残ります。"}
+        </p>
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -114,9 +116,9 @@ export function MoveEditionDialog({
           </Button>
           <Button
             className="h-10 rounded-[10px] px-4"
-            disabled={!selected || pending}
+            disabled={!target || pending}
             onClick={() => {
-              if (selected) void submit(() => onMove(selected.id), "移しました");
+              if (target) void submit(() => onMove(target.id), "移しました");
             }}
           >
             移す
