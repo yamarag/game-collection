@@ -27,7 +27,7 @@ export default function LoginPage() {
     if (idle && loggedOut) setIdleLogout(false);
   }, [idle, loggedOut]);
 
-  // 自動ログアウトの実行中だけ、まだセッションが残っていても / へ戻さない（signOut が終われば消える）
+  // 自動ログアウトの実行中だけ、まだセッションが残っていても / へ戻さない（ログアウトが反映されれば上で印が下りる）
   if (!loading && session && !(idle && isIdleLogout())) return <Navigate to="/" replace />;
 
   async function onSubmit(event: FormEvent) {
