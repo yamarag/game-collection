@@ -1,0 +1,50 @@
+{
+  "totalResultsAvailable": 3,
+  "totalResultsReturned": 3,
+  "firstResultsPosition": 1,
+  "request": {
+    "query": "グランツーリスモ7"
+  },
+  "hits": [
+    {
+      "index": 1,
+      "name": "【新品】グランツーリスモ7 PS5 早期購入特典付き",
+      "url": "https://store.shopping.yahoo.co.jp/shop-a/gt7.html",
+      "code": "shop-a_gt7",
+      "janCode": "",
+      "image": {
+        "small": "https://item-shopping.c.yimg.jp/i/c/shop-a_gt7",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-a_gt7"
+      },
+      "exImage": null
+    },
+    {
+      "index": 2,
+      "name": "グランツーリスモ7 PS5",
+      "url": "https://store.shopping.yahoo.co.jp/shop-a/gt7.html",
+      "code": "shop-a_gt7",
+      "janCode": "",
+      "image": {
+        "small": "",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-a_gt7"
+      },
+      "exImage": null
+    },
+    {
+      "index": 3,
+      "name": "グランツーリスモ7 PS4",
+      "url": "https://store.shopping.yahoo.co.jp/shop-b/gt7-ps4.html",
+      "code": "shop-b_gt7-ps4",
+      "janCode": "4948872311649",
+      "image": {
+        "small": "",
+        "medium": "https://item-shopping.c.yimg.jp/i/g/shop-b_gt7-ps4"
+      },
+      "exImage": {
+        "url": "https://item-shopping.c.yimg.jp/i/n/shop-b_gt7-ps4",
+        "width": 600,
+        "height": 600
+      }
+    }
+  ]
+}

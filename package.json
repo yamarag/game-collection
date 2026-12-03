@@ -13,6 +13,7 @@
     "user:create": "bun scripts/create-user.ts",
     "seed:sample": "bun scripts/seed-sample.ts",
     "user:set-password": "bun scripts/set-password.ts",
+    "backup:restore": "bun scripts/restore-backup.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "tauri": "tauri",

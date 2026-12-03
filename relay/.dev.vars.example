@@ -1,0 +1,26 @@
+# relay/.dev.vars にコピーして値を入れる（relay/.dev.vars はコミットしない）
+# 本番の値は P8 で `wrangler secret put <名前>` で入れる
+
+# Supabase の URL と公開用キー（手元は `supabase status -o env` の API_URL と PUBLISHABLE_KEY）
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_PUBLISHABLE_KEY=
+# バックアップで全行を読む秘密キー（手元は SECRET_KEY）
+SUPABASE_SECRET_KEY=
+
+# バックアップの暗号化の鍵：`openssl rand -base64 32` で作り、パスワード管理ソフトにも保存する
+BACKUP_ENCRYPTION_KEY=
+# 画像の署名URLの鍵：`openssl rand -base64 32`
+IMAGE_SIGNING_KEY=
+
+# 楽天ウェブサービス（https://webservice.rakuten.co.jp/）のアプリIDとアクセスキー
+RAKUTEN_APPLICATION_ID=
+RAKUTEN_ACCESS_KEY=
+# 楽天のアプリに登録したサイトの URL（Referer／Origin が必要なときだけ）
+RAKUTEN_REFERER=
+
+# Yahoo!デベロッパーネットワーク（https://developer.yahoo.co.jp/）の Client ID
+YAHOO_CLIENT_ID=
+
+# Twitch の開発者アプリ（https://dev.twitch.tv/console）の Client ID と Client Secret（IGDB 用）
+IGDB_CLIENT_ID=
+IGDB_CLIENT_SECRET=

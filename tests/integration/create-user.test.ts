@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { DEFAULT_PLATFORMS } from "../../scripts/lib/default-platforms";
@@ -26,6 +27,19 @@ async function create(email: string, pw = password) {
   users.track(userId);
   return userId;
 }
+
+test("userId を渡すと、その ID でユーザーを作る（バックアップの所有者 ID でアカウントを作り直すため）", async () => {
+  const id = randomUUID();
+  const { userId } = await createUser({
+    url,
+    secretKey,
+    email: uniqueEmail(),
+    password,
+    userId: id,
+  });
+  users.track(userId);
+  expect(userId).toBe(id);
+});
 
 test("作成したユーザーでログインでき、初期の機種が入っている", async () => {
   const email = uniqueEmail();
