@@ -129,6 +129,26 @@ test("画像を置けなかったら、足した保存量を戻す", async () =>
   expect(await readUsage(env.DATA)).toBe(0);
 });
 
+test("片方の画像だけ置けたときは、置いた分を消してから保存量を戻す", async () => {
+  let puts = 0;
+  const images = new Proxy(env.IMAGES, {
+    get(target, prop) {
+      const value = Reflect.get(target, prop) as unknown;
+      if (prop === "put") {
+        return async (...args: Parameters<R2Bucket["put"]>) => {
+          if (++puts === 2) throw new Error("R2 に置けない");
+          return target.put(...args);
+        };
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const res = await upload({ original: JPEG(60), thumb: JPEG(40) }, { deps: { images } });
+  expect(res.status).toBe(500);
+  expect((await env.IMAGES.list()).objects).toHaveLength(0);
+  expect(await readUsage(env.DATA)).toBe(0);
+});
+
 test("上限ちょうどまでは保存でき、その次は断る", async () => {
   const deps = { imageStorageLimitBytes: 100 };
   expect((await upload({ original: JPEG(60), thumb: JPEG(40) }, { deps })).status).toBe(201);

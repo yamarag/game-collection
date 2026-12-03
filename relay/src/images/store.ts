@@ -24,11 +24,18 @@ export async function putImage(
   files: Record<ImageVariant, { bytes: Uint8Array; contentType: ImageType }>,
 ): Promise<string> {
   const imageKey = crypto.randomUUID();
-  for (const variant of IMAGE_VARIANTS) {
-    const file = files[variant];
-    await bucket.put(imageObjectKey(ownerId, imageKey, variant), file.bytes, {
-      httpMetadata: { contentType: file.contentType },
-    });
+  const written: string[] = [];
+  try {
+    for (const variant of IMAGE_VARIANTS) {
+      const file = files[variant];
+      const key = imageObjectKey(ownerId, imageKey, variant);
+      await bucket.put(key, file.bytes, { httpMetadata: { contentType: file.contentType } });
+      written.push(key);
+    }
+  } catch (err) {
+    // 途中まで置いた分を残さない（保存量から差し引くので、残すと数えられない画像になる）
+    if (written.length > 0) await bucket.delete(written);
+    throw err;
   }
   return imageKey;
 }
