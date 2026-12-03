@@ -42,13 +42,18 @@ export interface CollectionApi {
   deleteConsoleUnit(unitId: string): Promise<"unit" | "model">;
 }
 
-type DbError = { message: string } | null;
+type DbError = { message: string; code?: string } | null;
 
 // Supabase のエラーを日本語の Error にして投げる
 function check(error: DbError, prefix: string): void {
+  if (error?.code === NOT_FOUND_CODE) throw new Error(notFound);
   if (error) throw new Error(`${prefix}：${error.message}`);
 }
 const saveFailed = "保存できませんでした";
+const deleteFailed = "削除できませんでした";
+// 関数が対象の行を見つけられなかったときの Postgres のエラーコード
+const NOT_FOUND_CODE = "P0002";
+const notFound = "対象が見つかりません。ほかの画面で消された可能性があります。";
 const loadFailed = "読み込めませんでした";
 
 export function toCopyRow(input: CopyInput) {
@@ -174,9 +179,9 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
     const { error } = await client.from(table).insert(row);
     check(error, saveFailed);
   }
-  async function rpc<T>(fn: string, args: object): Promise<T> {
+  async function rpc<T>(fn: string, args: object, prefix = saveFailed): Promise<T> {
     const { data, error } = await client.rpc(fn, args);
-    check(error, saveFailed);
+    check(error, prefix);
     return data as T;
   }
 
@@ -221,7 +226,7 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
     updateEdition: (editionId, input) => update("editions", editionId, toEditionRow(input)),
     addCopy: (editionId, input) => insert("copies", { edition_id: editionId, ...toCopyRow(input) }),
     updateCopy: (copyId, input) => update("copies", copyId, toCopyRow(input)),
-    deleteCopy: (copyId) => rpc("delete_copy", { p_copy_id: copyId }),
+    deleteCopy: (copyId) => rpc("delete_copy", { p_copy_id: copyId }, deleteFailed),
     addEdition(workId, edition, copy) {
       const row = toCopyRow(copy);
       return rpc("add_edition", {
@@ -242,6 +247,6 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
     addConsoleUnit: (modelId, input) =>
       insert("console_units", { console_model_id: modelId, ...toUnitRow(input) }),
     updateConsoleUnit: (unitId, input) => update("console_units", unitId, toUnitRow(input)),
-    deleteConsoleUnit: (unitId) => rpc("delete_console_unit", { p_unit_id: unitId }),
+    deleteConsoleUnit: (unitId) => rpc("delete_console_unit", { p_unit_id: unitId }, deleteFailed),
   };
 }

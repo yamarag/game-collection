@@ -73,7 +73,24 @@ test("失敗は日本語の Error にして投げる", async () => {
   await expect(createCollectionApi(client).updateWorkTitle("w1", "x")).rejects.toThrow(
     "保存できませんでした：boom",
   );
-  await expect(createCollectionApi(client).deleteCopy("c1")).rejects.toThrow(
+  await expect(createCollectionApi(client).moveEdition("e1", null)).rejects.toThrow(
     "保存できませんでした：boom",
   );
+});
+
+test("1本・1台を消すRPCが失敗したら、「削除できませんでした」で始まる", async () => {
+  const { client } = fakeTableClient({ error: { message: "boom" } });
+  const api = createCollectionApi(client);
+  await expect(api.deleteCopy("c1")).rejects.toThrow(/^削除できませんでした：boom/);
+  await expect(api.deleteConsoleUnit("u1")).rejects.toThrow(/^削除できませんでした：boom/);
+});
+
+test("RPC が P0002 を返したら、見つからない旨の日本語にする", async () => {
+  const notFound = "対象が見つかりません。ほかの画面で消された可能性があります。";
+  const { client } = fakeTableClient({
+    error: { message: "copy not found", code: "P0002" } as { message: string },
+  });
+  const api = createCollectionApi(client);
+  await expect(api.deleteCopy("c1")).rejects.toThrow(notFound);
+  await expect(api.moveEdition("e1", null)).rejects.toThrow(notFound);
 });
