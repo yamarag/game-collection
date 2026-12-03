@@ -50,8 +50,9 @@ export function useIdleLogout(client: SupabaseClient, options?: Options): void {
         // 先に画面を移す。signOut が SIGNED_OUT を流すと RequireAuth が外れてこのフックも
         // アンマウントされ、その後の navigate は当てにならないため。
         navigate("/login?reason=idle", { replace: true });
-        // 終わったら印を下ろす（RequireAuth が SIGNED_OUT を処理し終えた後になるよう1周待つ）
-        void signOutThisDevice(client).finally(() => setTimeout(() => setIdleLogout(false), 0));
+        // 印はここでは下ろさない。時間で下ろすと、RequireAuth が読む前に下りることがある（#3）。
+        // ログアウトが画面に反映された後に LoginPage が下ろす。
+        void signOutThisDevice(client);
       },
     });
 

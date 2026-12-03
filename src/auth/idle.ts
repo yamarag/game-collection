@@ -32,7 +32,8 @@ function write(storage: IdleStorage, at: number) {
 
 // 自動ログアウトの途中かどうか。signOut が SIGNED_OUT を流すと RequireAuth が外れて
 // フックの navigate が当てにならないので、RequireAuth がこの印を見て
-// /login?reason=idle へ送る。次のログイン開始（フックの起動）で下ろす。
+// /login?reason=idle へ送る。session が null になった /login?reason=idle で LoginPage が下ろす
+// （そのときには RequireAuth はもう印を読み終えている）。次のログイン開始（フックの起動）でも下ろす。
 let idleLogoutFlag = false;
 export function setIdleLogout(value: boolean) {
   idleLogoutFlag = value;
