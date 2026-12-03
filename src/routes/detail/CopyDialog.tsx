@@ -199,7 +199,7 @@ export function CopyDialog({
     <Dialog open={open} onOpenChange={guardedOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="gap-5 rounded-[18px] p-[22px] sm:max-w-[460px]"
+        className="max-h-[calc(100dvh-2rem)] gap-5 overflow-y-auto rounded-[18px] p-[22px] sm:max-w-[460px]"
       >
         <DialogHeader>
           <DialogTitle className="text-[19px]">

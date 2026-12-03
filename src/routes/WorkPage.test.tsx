@@ -470,3 +470,14 @@ test("所持品のある版を移すと作品が一覧から消えるとき、�
   );
   expect(dialog).not.toHaveTextContent("ほかの版はこの作品に残ります。");
 });
+
+test("1本の編集ダイアログは画面の高さを超えず、中でスクロールできる", async () => {
+  const user = userEvent.setup();
+  renderWork("w1");
+  await screen.findByRole("heading", { name: "星のレーサー" });
+
+  await user.click(within(rows("Nintendo Switch 通常版")[0]).getByRole("button", { name: "編集" }));
+  const dialog = screen.getByRole("dialog", { name: "この1本を編集" });
+  // 長いメモで高くなっても、保存ボタンまでスクロールで届くようにする
+  expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+});

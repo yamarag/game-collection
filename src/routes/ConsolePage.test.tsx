@@ -275,3 +275,14 @@ test("一覧へ戻るで来たときの条件に戻る。存在しないIDは見
   await user.click(screen.getByRole("link", { name: /一覧へ戻る/ }));
   await waitFor(() => expect(url()).toBe("/?kind=console"));
 });
+
+test("1台の編集ダイアログは画面の高さを超えず、中でスクロールできる", async () => {
+  const user = userEvent.setup();
+  renderConsole("m1");
+  await screen.findByRole("heading", { name: "Nintendo Switch ホワイト" });
+
+  await user.click(within(rows()[0]).getByRole("button", { name: "編集" }));
+  const dialog = screen.getByRole("dialog", { name: "この1台を編集" });
+  // 長いメモで高くなっても、保存ボタンまでスクロールで届くようにする
+  expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+});
