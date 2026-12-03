@@ -38,6 +38,7 @@ export function useCollectionMutation<A, R>(fn: (api: CollectionApi, args: A) =>
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (args: A) => fn(api, args),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["collection"] }),
+    // 失敗しても、ほかの画面で変わっているかもしれないので取り直す
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["collection"] }),
   });
 }
