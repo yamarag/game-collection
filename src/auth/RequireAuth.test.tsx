@@ -2,6 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { AppRoutes } from "@/App";
 import { AuthProvider, useAuth } from "./AuthProvider";
+import { TestCollectionProviders } from "@/test/collectionProviders";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 
 function renderApp(session: ReturnType<typeof fakeSession> | null) {
@@ -9,7 +10,9 @@ function renderApp(session: ReturnType<typeof fakeSession> | null) {
   const view = render(
     <AuthProvider client={fake.client}>
       <MemoryRouter initialEntries={["/"]}>
-        <AppRoutes />
+        <TestCollectionProviders>
+          <AppRoutes />
+        </TestCollectionProviders>
       </MemoryRouter>
     </AuthProvider>,
   );
@@ -57,7 +60,9 @@ test("getSession より先に届いたイベントの新しいセッションを
   render(
     <AuthProvider client={fake.client}>
       <MemoryRouter initialEntries={["/"]}>
-        <AppRoutes />
+        <TestCollectionProviders>
+          <AppRoutes />
+        </TestCollectionProviders>
       </MemoryRouter>
     </AuthProvider>,
   );
@@ -71,7 +76,9 @@ test("getSession が失敗してもログイン画面へ進む", async () => {
   render(
     <AuthProvider client={fake.client}>
       <MemoryRouter initialEntries={["/"]}>
-        <AppRoutes />
+        <TestCollectionProviders>
+          <AppRoutes />
+        </TestCollectionProviders>
       </MemoryRouter>
     </AuthProvider>,
   );

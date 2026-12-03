@@ -1,7 +1,7 @@
 -- supabase/tests/12_all_tables.test.sql
 -- public スキーマの全表に対する汎用の守り。新しい表で RLS や権限の整理を忘れたら、ここで落ちる。
 begin;
-select plan(5);
+select plan(6);
 
 -- 1. 全表で行レベルセキュリティが有効
 select is(
@@ -56,6 +56,16 @@ select is(
     where has_sequence_privilege(r, 'public.__default_acl_probe_seq', p)),
   '',
   '新しいシーケンスには、anon と authenticated の権限が既定では付かない'
+);
+
+-- 5. anon は public の関数を1つも実行できない
+select is(
+  (select coalesce(string_agg(p.proname, ', ' order by p.proname), '')
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and has_function_privilege('anon', p.oid, 'EXECUTE')),
+  '',
+  'anon は public の関数を実行できない'
 );
 
 select * from finish();
