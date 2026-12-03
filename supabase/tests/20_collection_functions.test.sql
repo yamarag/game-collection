@@ -1,7 +1,7 @@
 -- supabase/tests/20_collection_functions.test.sql
 -- まとめて変える関数：delete_copy / delete_console_unit / add_edition / move_edition
 begin;
-select plan(37);
+select plan(43);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test'),
@@ -135,9 +135,19 @@ select is(
 select is((select count(*)::int from public.works where id = 'a7000000-0000-0000-0000-000000000000'), 0, 'null で移して版がなくなった元の作品は消える');
 select throws_ok($$select public.move_edition('a4e50000-0000-0000-0000-000000000000', 'a5000000-0000-0000-0000-000000000000')$$, '22023', null::text, '今の作品へは移せない');
 select throws_ok($$select public.move_edition('a4e50000-0000-0000-0000-000000000000', 'b1000000-0000-0000-0000-000000000000')$$, '23503', null::text, '他人の作品へは移せない');
+select throws_ok($$select public.move_edition('b1e10000-0000-0000-0000-000000000000', null)$$, 'P0002', null::text, '他人の版は移せない');
+select throws_ok(
+  $$select public.add_edition('b1000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'x', null, 'download', null, null, null, '')$$,
+  '23503', null::text, '他人の作品へは版を足せない');
+select throws_ok(
+  $$select public.add_edition('a4000000-0000-0000-0000-000000000000', 'b0000001-0000-0000-0000-000000000000', 'x', null, 'download', null, null, null, '')$$,
+  '23503', null::text, '他人の機種では版を足せない');
 
 reset role;
 select is((select count(*)::int from public.copies where id = 'b1c10000-0000-0000-0000-000000000000'), 1, 'Bの1本は残っている');
+select is((select count(*)::int from public.console_units where id = 'b1d10000-0000-0000-0000-000000000000'), 1, 'Bの1台は残っている');
+select is((select count(*)::int from public.editions where id = 'b1e10000-0000-0000-0000-000000000000' and work_id = 'b1000000-0000-0000-0000-000000000000'), 1, 'Bの版はBの作品に残っている');
+select is((select count(*)::int from public.works where id = 'b1000000-0000-0000-0000-000000000000'), 1, 'Bの作品は残っている');
 
 select * from finish();
 rollback;
