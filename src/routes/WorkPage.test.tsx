@@ -91,6 +91,14 @@ const sample: Collection = {
   ],
 };
 
+// jsdom には Radix の Select が使うポインター関連の関数がない
+beforeAll(() => {
+  Element.prototype.hasPointerCapture ??= () => false;
+  Element.prototype.releasePointerCapture ??= () => {};
+  Element.prototype.setPointerCapture ??= () => {};
+  Element.prototype.scrollIntoView ??= () => {};
+});
+
 // sonner は出ている知らせを次に描いた Toaster にも渡すので、テストごとに消す
 afterEach(() => toast.dismiss());
 
@@ -106,6 +114,9 @@ function fakeApi(overrides: Partial<CollectionApi> = {}) {
     addCopy: vi.fn(async () => {}),
     updateCopy: vi.fn(async () => {}),
     deleteCopy: vi.fn(async () => "copy" as const),
+    updateEdition: vi.fn(async () => {}),
+    addEdition: vi.fn(async () => "e-new"),
+    moveEdition: vi.fn(async (_id: string, target: string | null) => target ?? "w-new"),
     ...overrides,
   } as unknown as CollectionApi;
 }
@@ -323,4 +334,82 @@ test("存在しない作品IDなら見つかりませんでしたと出す", asy
   renderWork("nope", { listSearch: "?kind=soft" });
   expect(await screen.findByText("見つかりませんでした")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: /一覧へ戻る/ })).toHaveAttribute("href", "/?kind=soft");
+});
+
+test("版を直すと updateEdition を呼ぶ", async () => {
+  const user = userEvent.setup();
+  const api = renderWork("w1");
+  await screen.findByRole("heading", { name: "星のレーサー" });
+
+  await user.click(
+    within(section("Nintendo Switch 通常版")).getByRole("button", { name: "版を直す" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "版を直す" });
+  const name = within(dialog).getByRole("textbox", { name: "版の名前" });
+  await user.clear(name);
+  await user.type(name, "限定版");
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+
+  expect(api.updateEdition).toHaveBeenCalledWith("e1", {
+    platformId: "sw",
+    editionName: "限定版",
+    jan: "4902370551234",
+  });
+  expect(await screen.findByText("保存しました")).toBeInTheDocument();
+});
+
+test("別の機種の版を追加すると addEdition を呼ぶ", async () => {
+  const user = userEvent.setup();
+  const api = renderWork("w1");
+  await screen.findByRole("heading", { name: "星のレーサー" });
+
+  await user.click(screen.getByRole("button", { name: "別の機種の版を追加" }));
+  const dialog = screen.getByRole("dialog", { name: "別の機種の版を追加" });
+  await user.click(within(dialog).getByRole("combobox", { name: "機種" }));
+  await user.click(await screen.findByRole("option", { name: "PlayStation 4" }));
+  await user.click(within(dialog).getByRole("radio", { name: "3 普通" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+
+  expect(api.addEdition).toHaveBeenCalledWith(
+    "w1",
+    { platformId: "ps4", editionName: null, jan: null },
+    { format: "package", condition: 3, hasBox: false, hasManual: false, memo: "" },
+  );
+  expect(await screen.findByText("追加しました")).toBeInTheDocument();
+});
+
+test("別の作品へ移すと、移し先の詳細へ進み、一覧へ戻る条件も残る", async () => {
+  const user = userEvent.setup();
+  const api = renderWork("w1", { listSearch: "?platform=sw" });
+  await screen.findByRole("heading", { name: "星のレーサー" });
+
+  await user.click(within(section("Steam")).getByRole("button", { name: "別の作品へ移す" }));
+  const dialog = screen.getByRole("dialog", { name: "別の作品へ移す" });
+  expect(within(dialog).queryByText("移すと、この作品は消えます。")).toBeNull();
+  await user.type(within(dialog).getByRole("textbox", { name: "移し先の作品" }), "どらごん");
+  await user.click(within(dialog).getByRole("button", { name: "ドラゴンの冒険" }));
+  await user.click(within(dialog).getByRole("button", { name: "移す" }));
+
+  expect(api.moveEdition).toHaveBeenCalledWith("e2", "w2");
+  await waitFor(() => expect(url()).toBe("/works/w2"));
+  expect(screen.getByRole("link", { name: /一覧へ戻る/ })).toHaveAttribute("href", "/?platform=sw");
+});
+
+test("新しい作品として独立させると、返ったIDの詳細へ進む", async () => {
+  const user = userEvent.setup();
+  const api = renderWork("w1");
+  await screen.findByRole("heading", { name: "星のレーサー" });
+
+  await user.click(within(section("Steam")).getByRole("button", { name: "別の作品へ移す" }));
+  await user.click(screen.getByRole("button", { name: "新しい作品として独立させる" }));
+  expect(api.moveEdition).toHaveBeenCalledWith("e2", null);
+  await waitFor(() => expect(url()).toBe("/works/w-new"));
+});
+
+test("版が1つだけの作品では、移すと作品が消えると出す", async () => {
+  const user = userEvent.setup();
+  renderWork("w2");
+  await screen.findByRole("heading", { name: "ドラゴンの冒険" });
+  await user.click(screen.getByRole("button", { name: "別の作品へ移す" }));
+  expect(screen.getByText("移すと、この作品は消えます。")).toBeInTheDocument();
 });

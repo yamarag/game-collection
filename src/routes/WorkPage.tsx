@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowLeftIcon } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams, type To } from "react-router";
-import type { CopyInput } from "@/collection/api";
+import type { CopyInput, EditionInput } from "@/collection/api";
 import { useCollection, useCollectionMutation } from "@/collection/CollectionApiContext";
 import { deleteImpact } from "@/collection/deleteImpact";
 import type { Copy, Edition, Platform, Work } from "@/collection/types";
@@ -11,11 +11,16 @@ import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import { Button } from "@/components/ui/button";
 import { CopyDialog } from "./detail/CopyDialog";
 import { DeleteDialog } from "./detail/DeleteDialog";
+import { EditionDialog } from "./detail/EditionDialog";
+import { MoveEditionDialog } from "./detail/MoveEditionDialog";
 import { TitleDialog } from "./detail/TitleDialog";
 import { FORMAT_LABELS } from "./list/labels";
 
 type DialogTarget =
   | { type: "title" }
+  | { type: "addEdition" }
+  | { type: "editEdition"; edition: Edition }
+  | { type: "moveEdition"; edition: Edition; leavesWork: boolean }
   | { type: "addCopy"; editionId: string }
   | { type: "editCopy"; copy: Copy }
   | { type: "deleteCopy"; copy: Copy; message: string; leavesList: boolean };
@@ -52,8 +57,10 @@ export default function WorkPage() {
   const onOpenChange = (open: boolean) => {
     if (!open) setDialog((d) => d && { ...d, open: false });
   };
-  // 一覧から消える1本を消している間は、消えた作品を「見つかりませんでした」と出さない
-  const [leaving, setLeaving] = useState(false);
+  // この作品が一覧から消える操作（最後の1本の削除、最後の版の付け替え）の間は、
+  // 消えた作品を「見つかりませんでした」と出さない。作品ごとに覚え、移した先の画面には持ち越さない
+  const [leavingId, setLeavingId] = useState<string | null>(null);
+  const leaving = leavingId !== null && leavingId === workId;
 
   const updateTitle = useCollectionMutation((api, a: { workId: string; title: string }) =>
     api.updateWorkTitle(a.workId, a.title),
@@ -63,6 +70,17 @@ export default function WorkPage() {
   );
   const updateCopy = useCollectionMutation((api, a: { copyId: string; input: CopyInput }) =>
     api.updateCopy(a.copyId, a.input),
+  );
+  const updateEdition = useCollectionMutation(
+    (api, a: { editionId: string; input: EditionInput }) => api.updateEdition(a.editionId, a.input),
+  );
+  const addEdition = useCollectionMutation(
+    (api, a: { workId: string; edition: EditionInput; copy: CopyInput }) =>
+      api.addEdition(a.workId, a.edition, a.copy),
+  );
+  const moveEdition = useCollectionMutation(
+    (api, a: { editionId: string; targetWorkId: string | null }) =>
+      api.moveEdition(a.editionId, a.targetWorkId),
   );
   const deleteCopy = useCollectionMutation((api, copyId: string) => api.deleteCopy(copyId));
 
@@ -122,6 +140,7 @@ export default function WorkPage() {
         platforms={platforms}
         total={total}
         onEditTitle={() => openDialog({ type: "title" })}
+        onAddEdition={() => openDialog({ type: "addEdition" })}
       />
       {editions.map((edition) => {
         const platform = platformById.get(edition.platformId);
@@ -131,6 +150,10 @@ export default function WorkPage() {
             edition={edition}
             platform={platform}
             onAddCopy={() => openDialog({ type: "addCopy", editionId: edition.id })}
+            onEditEdition={() => openDialog({ type: "editEdition", edition })}
+            onMoveEdition={() =>
+              openDialog({ type: "moveEdition", edition, leavesWork: work.editions.length === 1 })
+            }
             onEditCopy={(copy) => openDialog({ type: "editCopy", copy })}
             onDeleteCopy={confirmDelete}
           />
@@ -144,6 +167,52 @@ export default function WorkPage() {
           onOpenChange={onOpenChange}
           initial={work.title}
           onSave={(title) => updateTitle.mutateAsync({ workId: work.id, title })}
+        />
+      )}
+      {dialog && target?.type === "addEdition" && (
+        <EditionDialog
+          key={dialog.key}
+          open={dialog.open}
+          onOpenChange={onOpenChange}
+          mode="add"
+          platforms={collection.platforms}
+          onSave={async (edition, copy) => {
+            await addEdition.mutateAsync({ workId: work.id, edition, copy });
+          }}
+        />
+      )}
+      {dialog && target?.type === "editEdition" && (
+        <EditionDialog
+          key={dialog.key}
+          open={dialog.open}
+          onOpenChange={onOpenChange}
+          mode="edit"
+          initial={target.edition}
+          platforms={collection.platforms}
+          onSave={(input) => updateEdition.mutateAsync({ editionId: target.edition.id, input })}
+        />
+      )}
+      {dialog && target?.type === "moveEdition" && (
+        <MoveEditionDialog
+          key={dialog.key}
+          open={dialog.open}
+          onOpenChange={onOpenChange}
+          works={collection.works}
+          currentWorkId={work.id}
+          leavesWork={target.leavesWork}
+          onMove={async (targetWorkId) => {
+            if (target.leavesWork) setLeavingId(work.id);
+            try {
+              const movedTo = await moveEdition.mutateAsync({
+                editionId: target.edition.id,
+                targetWorkId,
+              });
+              navigate(`/works/${movedTo}`, { state: location.state });
+            } catch (e) {
+              setLeavingId(null);
+              throw e;
+            }
+          }}
         />
       )}
       {dialog && target?.type === "addCopy" && (
@@ -173,12 +242,12 @@ export default function WorkPage() {
           title="この1本を削除しますか"
           message={target.message}
           onConfirm={async () => {
-            if (target.leavesList) setLeaving(true);
+            if (target.leavesList) setLeavingId(work.id);
             try {
               const removed = await deleteCopy.mutateAsync(target.copy.id);
               if (removed === "work" || target.leavesList) navigate(backTo);
             } catch (e) {
-              setLeaving(false);
+              setLeavingId(null);
               throw e;
             }
           }}
@@ -208,11 +277,13 @@ function WorkHeader({
   platforms,
   total,
   onEditTitle,
+  onAddEdition,
 }: {
   work: Work;
   platforms: Platform[];
   total: number;
   onEditTitle: () => void;
+  onAddEdition: () => void;
 }) {
   return (
     <div className="mt-2.5 mb-[30px] flex items-end gap-7 max-[760px]:flex-col max-[760px]:items-start">
@@ -229,8 +300,7 @@ function WorkHeader({
           <Button variant="outline" className={ACTION} onClick={onEditTitle}>
             タイトルを直す
           </Button>
-          {/* 版の追加・編集・付け替えは次の作業（Task 8）でつなぐ */}
-          <Button variant="outline" className={ACTION} disabled>
+          <Button variant="outline" className={ACTION} onClick={onAddEdition}>
             別の機種の版を追加
           </Button>
         </div>
@@ -243,12 +313,16 @@ function EditionSection({
   edition,
   platform,
   onAddCopy,
+  onEditEdition,
+  onMoveEdition,
   onEditCopy,
   onDeleteCopy,
 }: {
   edition: Edition;
   platform: Platform | undefined;
   onAddCopy: () => void;
+  onEditEdition: () => void;
+  onMoveEdition: () => void;
   onEditCopy: (copy: Copy) => void;
   onDeleteCopy: (copy: Copy) => void;
 }) {
@@ -273,10 +347,10 @@ function EditionSection({
           <Button variant="outline" className={ACTION} onClick={onAddCopy}>
             もう1本追加
           </Button>
-          <Button variant="outline" className={ACTION} disabled>
+          <Button variant="outline" className={ACTION} onClick={onEditEdition}>
             版を直す
           </Button>
-          <Button variant="outline" className={ACTION} disabled>
+          <Button variant="outline" className={ACTION} onClick={onMoveEdition}>
             別の作品へ移す
           </Button>
         </div>
