@@ -1,4 +1,4 @@
-import type { Condition } from "@/lib/condition";
+import type { Condition } from "../lib/condition";
 
 export type { Condition };
 

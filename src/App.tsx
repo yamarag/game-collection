@@ -1,7 +1,13 @@
+import { useEffect, useMemo, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router";
-import { AuthProvider } from "@/auth/AuthProvider";
+import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { RequireAuth } from "@/auth/RequireAuth";
+import { createCollectionApi, type CollectionApi } from "@/collection/api";
+import { CollectionApiProvider } from "@/collection/CollectionApiContext";
+import { createQueryClient } from "@/lib/queryClient";
+import { AppShell } from "@/routes/AppShell";
 import HomePage from "@/routes/HomePage";
 import LoginPage from "@/routes/LoginPage";
 
@@ -10,18 +16,43 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route element={<RequireAuth />}>
-        <Route path="/" element={<HomePage />} />
+        <Route
+          path="/"
+          element={
+            <AppShell>
+              <HomePage />
+            </AppShell>
+          }
+        />
       </Route>
     </Routes>
   );
 }
 
-export default function App({ client }: { client: SupabaseClient }) {
+// ログアウトしたら、読み込んだデータを画面のメモリから消す
+function ClearCacheOnLogout({ children }: { children: ReactNode }) {
+  const { session, loading } = useAuth();
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    if (!loading && !session) queryClient.clear();
+  }, [session, loading, queryClient]);
+  return children;
+}
+
+export default function App({ client, api }: { client: SupabaseClient; api?: CollectionApi }) {
+  const queryClient = useMemo(() => createQueryClient(), []);
+  const collectionApi = useMemo(() => api ?? createCollectionApi(client), [api, client]);
   return (
-    <AuthProvider client={client}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider client={client}>
+        <ClearCacheOnLogout>
+          <CollectionApiProvider api={collectionApi}>
+            <BrowserRouter>
+              <AppRoutes />
+            </BrowserRouter>
+          </CollectionApiProvider>
+        </ClearCacheOnLogout>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
