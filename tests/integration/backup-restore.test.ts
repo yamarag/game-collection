@@ -182,7 +182,11 @@ test("別の利用者 B へ戻すと、owner_id が B になり、B でログイ
   const snap = onlyOwner(await takeSnapshot(readAll, new Date()), a.id);
   await wipe(a.id);
   const b = await createAccount();
-  await restoreSnapshot(adminClient, snap, { targetOwnerId: b.id, replace: false });
+  await restoreSnapshot(adminClient, snap, {
+    targetOwnerId: b.id,
+    replace: false,
+    withoutImages: true,
+  });
   const works = await must(b.client.from("works").select("id, title, owner_id"));
   expect(works).toEqual([{ id: snap.tables.works[0].id, title: "ゼルダの伝説", owner_id: b.id }]);
   const photos = await must(b.client.from("photos").select("id"));
@@ -215,4 +219,37 @@ test("所有者が2人いるスナップショットで sourceOwnerId がなけ�
   });
   expect(await rowsOf(a.id)).toEqual(aBefore);
   expect(await rowsOf(b.id)).toEqual(bBefore);
+});
+
+test("画像を参照する行を別の利用者へ戻すときは、withoutImages がなければ何も変えずに断る", async () => {
+  const snap = onlyOwner(await takeSnapshot(readAll, new Date()), a.id);
+  const b = await createAccount();
+  await seed(b.client);
+  const bBefore = await rowsOf(b.id);
+  await expect(
+    restoreSnapshot(adminClient, snap, { targetOwnerId: b.id, replace: true }),
+  ).rejects.toThrow(new RegExp(`${a.id}.*--id`));
+  expect(await rowsOf(b.id)).toEqual(bBefore);
+});
+
+test("sourceOwnerId がバックアップにない利用者なら、何も変えずに断る", async () => {
+  const before = await rowsOf(a.id);
+  const snap = onlyOwner(await takeSnapshot(readAll, new Date()), a.id);
+  await expect(
+    restoreSnapshot(adminClient, snap, {
+      targetOwnerId: a.id,
+      sourceOwnerId: randomUUID(),
+      replace: true,
+    }),
+  ).rejects.toThrow(/バックアップにありません/);
+  expect(await rowsOf(a.id)).toEqual(before);
+});
+
+test("空のバックアップは、何も変えずに断る", async () => {
+  const before = await rowsOf(a.id);
+  const snap = onlyOwner(await takeSnapshot(readAll, new Date()), randomUUID());
+  await expect(
+    restoreSnapshot(adminClient, snap, { targetOwnerId: a.id, replace: true }),
+  ).rejects.toThrow(/バックアップにありません/);
+  expect(await rowsOf(a.id)).toEqual(before);
 });

@@ -21,6 +21,7 @@ async function main(): Promise<void> {
     targetOwnerId,
     sourceOwnerId: args.sourceOwnerId,
     replace: args.replace,
+    withoutImages: args.withoutImages,
   });
   // 行の中身やキーは出さず、表ごとの件数だけを出す
   console.log(`${snapshot.createdAt} のバックアップを戻しました。`);

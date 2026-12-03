@@ -9,6 +9,7 @@ test("parseRestoreArgs は --file と --owner-email を読む", () => {
     file: "./b.json.gz.enc",
     ownerEmail: "me@example.com",
     replace: false,
+    withoutImages: false,
   });
 });
 
@@ -28,7 +29,15 @@ test("--replace と --source-owner-id は任意", () => {
     ownerEmail: "me@example.com",
     sourceOwnerId: "6f1c0a2e-0000-4000-8000-000000000001",
     replace: true,
+    withoutImages: false,
   });
+});
+
+test("--without-images を読む", () => {
+  expect(
+    parseRestoreArgs(["--file", "b.enc", "--owner-email", "me@example.com", "--without-images"])
+      .withoutImages,
+  ).toBe(true);
 });
 
 test("--file か --owner-email がなければ使い方つきの例外", () => {

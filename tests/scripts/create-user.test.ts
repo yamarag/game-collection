@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { isDuplicateEmailError } from "../../scripts/create-user";
+import { isDuplicateEmailError, parseCreateUserArgs } from "../../scripts/create-user";
 
 test("email_exists は重複として扱う", () => {
   expect(isDuplicateEmailError({ code: "email_exists", status: 422 })).toBe(true);
@@ -13,4 +13,20 @@ test("weak_password の 422 は重複として扱わない", () => {
 test("code がないときだけ 422 を重複とみなす", () => {
   expect(isDuplicateEmailError({ status: 422 })).toBe(true);
   expect(isDuplicateEmailError({ status: 500 })).toBe(false);
+});
+
+const USER_ID = "6f1c0a2e-0000-4000-8000-000000000001";
+
+test("parseCreateUserArgs はメールアドレスと任意の --id を読む", () => {
+  expect(parseCreateUserArgs(["me@example.com"])).toEqual({ email: "me@example.com" });
+  expect(parseCreateUserArgs(["--id", USER_ID, "me@example.com", "--password-stdin"])).toEqual({
+    email: "me@example.com",
+    userId: USER_ID,
+  });
+});
+
+test("--id が UUID でなければ、または値がなければ使い方つきの例外", () => {
+  expect(() => parseCreateUserArgs(["me@example.com", "--id", "abc"])).toThrow(/使い方/);
+  expect(() => parseCreateUserArgs(["me@example.com", "--id"])).toThrow(/使い方/);
+  expect(() => parseCreateUserArgs(["--id", USER_ID])).toThrow(/使い方/);
 });

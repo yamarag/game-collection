@@ -1,8 +1,36 @@
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_PLATFORMS } from "./lib/default-platforms";
-import { parseEmailArg, readEnvConfig, readPassword } from "./lib/prompt";
+import { readEnvConfig, readPassword } from "./lib/prompt";
 
-export type UserOptions = { url: string; secretKey: string; email: string; password: string };
+export type UserOptions = {
+  url: string;
+  secretKey: string;
+  email: string;
+  password: string;
+  // 省略時は Supabase が決める。バックアップから戻すときは、元の所有者 ID でアカウントを作り直す
+  userId?: string;
+};
+
+const USAGE = "使い方: bun run user:create <email> [--id <ユーザーID>] [--password-stdin]";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseCreateUserArgs(argv: string[]): { email: string; userId?: string } {
+  let email: string | undefined;
+  let userId: string | undefined;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === "--id") {
+      const value = argv[i + 1];
+      if (value === undefined || !UUID.test(value)) throw new Error(USAGE);
+      userId = value.toLowerCase();
+      i++;
+    } else if (!arg.startsWith("--") && email === undefined) {
+      email = arg;
+    }
+  }
+  if (!email) throw new Error(USAGE);
+  return userId ? { email, userId } : { email };
+}
 
 // 重複は error.code で判定する。422 は weak_password などにも使われるため、
 // code がないときだけ status にフォールバックする。
@@ -21,6 +49,7 @@ export async function createUser(opts: UserOptions): Promise<{ userId: string }>
     email,
     password: opts.password,
     email_confirm: true,
+    ...(opts.userId ? { id: opts.userId } : {}),
   });
   if (error || !data.user) {
     if (error && isDuplicateEmailError(error)) {
@@ -52,13 +81,10 @@ export async function createUser(opts: UserOptions): Promise<{ userId: string }>
 }
 
 async function main(): Promise<void> {
-  const email = parseEmailArg(
-    process.argv.slice(2),
-    "bun run user:create <email> [--password-stdin]",
-  );
+  const { email, userId } = parseCreateUserArgs(process.argv.slice(2));
   const { url, secretKey } = readEnvConfig();
   const password = await readPassword(process.argv.slice(2));
-  await createUser({ url, secretKey, email, password });
+  await createUser({ url, secretKey, email, password, userId });
   // 実行ログを共有しても困らないよう、メールアドレスや利用者IDは出さない
   console.log("アカウントを作りました。");
 }

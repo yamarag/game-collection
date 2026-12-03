@@ -1,28 +1,33 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   BACKUP_TABLES,
+  IMAGE_COLUMNS,
   type BackupSnapshot,
   type Row,
   type TableName,
 } from "../../relay/src/backup/tables";
 
 const USAGE =
-  "使い方: bun run backup:restore -- --file <バックアップのファイル> --owner-email <メールアドレス> [--replace] [--source-owner-id <ID>]";
+  "使い方: bun run backup:restore -- --file <バックアップのファイル> --owner-email <メールアドレス> [--replace] [--source-owner-id <ID>] [--without-images]";
 
 export type RestoreArgs = {
   file: string;
   ownerEmail: string;
   sourceOwnerId?: string;
   replace: boolean;
+  withoutImages: boolean;
 };
 
 export function parseRestoreArgs(argv: string[]): RestoreArgs {
   const values: Record<string, string> = {};
   let replace = false;
+  let withoutImages = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--replace") {
       replace = true;
+    } else if (arg === "--without-images") {
+      withoutImages = true;
     } else if (arg === "--file" || arg === "--owner-email" || arg === "--source-owner-id") {
       const value = argv[i + 1];
       if (value === undefined || value.startsWith("--")) throw new Error(USAGE);
@@ -38,6 +43,7 @@ export function parseRestoreArgs(argv: string[]): RestoreArgs {
     ownerEmail: values["--owner-email"],
     ...(values["--source-owner-id"] ? { sourceOwnerId: values["--source-owner-id"] } : {}),
     replace,
+    withoutImages,
   };
 }
 
@@ -73,6 +79,12 @@ async function hasRows(admin: SupabaseClient, ownerId: string): Promise<boolean>
   return false;
 }
 
+function hasImageReferences(snapshot: BackupSnapshot, ownerId: string): boolean {
+  return IMAGE_COLUMNS.some(({ table, column }) =>
+    (snapshot.tables[table] ?? []).some((row) => row.owner_id === ownerId && row[column]),
+  );
+}
+
 /**
  * スナップショットを、targetOwnerId の利用者の行として戻す。id と created_at はそのまま。
  * 戻す先に行があるときは replace がなければ断る。途中で失敗したときは、表の途中まで戻った状態になる。
@@ -80,7 +92,12 @@ async function hasRows(admin: SupabaseClient, ownerId: string): Promise<boolean>
 export async function restoreSnapshot(
   admin: SupabaseClient,
   snapshot: BackupSnapshot,
-  opts: { targetOwnerId: string; sourceOwnerId?: string; replace: boolean },
+  opts: {
+    targetOwnerId: string;
+    sourceOwnerId?: string;
+    replace: boolean;
+    withoutImages?: boolean;
+  },
 ): Promise<Record<TableName, number>> {
   const owners = snapshotOwners(snapshot);
   let source = opts.sourceOwnerId;
@@ -91,6 +108,21 @@ export async function restoreSnapshot(
       );
     }
     source = owners[0];
+  }
+  // 戻す先を消す前に確かめる。ID の打ち間違いで、消したあと0件を戻して終わらないように
+  if (!source || !owners.includes(source)) {
+    throw new Error("戻す元の利用者の行がバックアップにありません");
+  }
+  // 画像は R2 の「所有者ID/画像のキー」に置いてあり、所有者が変わると表示できなくなる
+  if (
+    source !== opts.targetOwnerId &&
+    !opts.withoutImages &&
+    hasImageReferences(snapshot, source)
+  ) {
+    throw new Error(
+      `画像は元の利用者 ID（${source}）のもとに保存されています。user:create の --id でこの ID のアカウントを作り直してから戻してください。` +
+        "画像を引き継がずに戻すときは --without-images を付けてください",
+    );
   }
 
   if (await hasRows(admin, opts.targetOwnerId)) {
