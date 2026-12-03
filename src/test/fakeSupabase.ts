@@ -11,13 +11,17 @@ export function createFakeClient(
   session: Session | null = null,
   options: {
     getSession?: () => Promise<{ data: { session: Session | null }; error: unknown }>;
-    signInWithPassword?: (credentials: { email: string; password: string }) => Promise<{ error: unknown }>;
+    signInWithPassword?: (credentials: {
+      email: string;
+      password: string;
+    }) => Promise<{ error: unknown }>;
     signOut?: (options?: { scope?: string }) => Promise<{ error: unknown }>;
   } = {},
 ) {
   const listeners = new Set<AuthListener>();
   const unsubscribe = vi.fn();
-  const emit = (event: AuthChangeEvent, next: Session | null) => listeners.forEach((l) => l(event, next));
+  const emit = (event: AuthChangeEvent, next: Session | null) =>
+    listeners.forEach((l) => l(event, next));
   const auth = {
     getSession: vi.fn(options.getSession ?? (async () => ({ data: { session }, error: null }))),
     signInWithPassword: vi.fn(

@@ -45,7 +45,10 @@ export default function LoginPage() {
     }
     let failedSignIn: boolean;
     try {
-      const { error } = await client.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      const { error } = await client.auth.signInWithPassword({
+        email: email.trim().toLowerCase(),
+        password,
+      });
       failedSignIn = !!error;
     } catch {
       failedSignIn = true;
