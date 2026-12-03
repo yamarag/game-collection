@@ -12,6 +12,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "user:create": "bun scripts/create-user.ts",
     "user:set-password": "bun scripts/set-password.ts",
+    "backup:restore": "bun scripts/restore-backup.ts",
     "format": "prettier --write .",
     "tauri": "tauri",
     "prepare": "bash scripts/install-git-hooks.sh"
