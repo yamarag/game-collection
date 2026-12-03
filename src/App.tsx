@@ -8,7 +8,7 @@ import { createCollectionApi, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { createQueryClient } from "@/lib/queryClient";
 import { AppShell } from "@/routes/AppShell";
-import HomePage from "@/routes/HomePage";
+import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
 
 export function AppRoutes() {
@@ -20,7 +20,7 @@ export function AppRoutes() {
           path="/"
           element={
             <AppShell>
-              <HomePage />
+              <ListPage />
             </AppShell>
           }
         />

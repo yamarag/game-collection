@@ -1,8 +1,15 @@
 import { CONDITION_LABELS, type Condition } from "@/lib/condition";
+import { cn } from "@/lib/utils";
 
 const DOTS: Condition[] = [1, 2, 3, 4, 5];
 
-export function ConditionMeter({ condition }: { condition: Condition }) {
+export function ConditionMeter({
+  condition,
+  labelClassName,
+}: {
+  condition: Condition;
+  labelClassName?: string;
+}) {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span aria-hidden="true" className="inline-flex flex-none gap-[3px]">
@@ -13,7 +20,7 @@ export function ConditionMeter({ condition }: { condition: Condition }) {
           />
         ))}
       </span>
-      <span className="text-xs text-muted-foreground tabular-nums">
+      <span className={cn("text-xs text-muted-foreground tabular-nums", labelClassName)}>
         {condition} {CONDITION_LABELS[condition]}
       </span>
     </span>

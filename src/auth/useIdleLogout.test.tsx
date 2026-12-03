@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "./AuthProvider";
 import { IDLE_TIMEOUT_MS, LAST_ACTIVITY_KEY, setIdleLogout } from "./idle";
+import { TestCollectionProviders } from "@/test/collectionProviders";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 
 const MIN = 60 * 1000;
@@ -19,7 +20,9 @@ function renderApp(
   const view = render(
     <AuthProvider client={fake.client}>
       <MemoryRouter initialEntries={[path]}>
-        <AppRoutes />
+        <TestCollectionProviders>
+          <AppRoutes />
+        </TestCollectionProviders>
       </MemoryRouter>
     </AuthProvider>,
   );
