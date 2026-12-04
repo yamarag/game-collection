@@ -31,9 +31,9 @@ export function fakeSettingsApi(initial: SourceId[] = ["rakuten", "yahoo", "igdb
     saveSourcePriority: vi.fn(async (order: SourceId[]) => {
       state.sourcePriority = [...order];
     }),
-    addPlatform: vi.fn(async () => "new-id"),
-    updatePlatform: vi.fn(async () => {}),
-    reorderPlatforms: vi.fn(async () => {}),
+    addPlatform: vi.fn<SettingsApi["addPlatform"]>(async () => "new-id"),
+    updatePlatform: vi.fn<SettingsApi["updatePlatform"]>(async () => {}),
+    reorderPlatforms: vi.fn<SettingsApi["reorderPlatforms"]>(async () => {}),
   } satisfies SettingsApi;
   return { api, state };
 }
