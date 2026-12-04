@@ -3,6 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import App from "./App";
 import type { CollectionApi } from "@/collection/api";
 import type { Collection } from "@/collection/types";
+import type { SettingsApi } from "@/settings/api";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 
 const created = vi.hoisted(() => ({ clients: [] as QueryClient[] }));
@@ -39,4 +40,24 @@ test("ログアウトすると読み込んだデータのキャッシュを消�
   act(() => emit("SIGNED_OUT", null));
 
   await waitFor(() => expect(queryClient.getQueryData(["collection", "user-1"])).toBeUndefined());
+});
+
+test("ログイン中に /settings を開くと設定画面が出る", async () => {
+  window.history.pushState({}, "", "/settings");
+  try {
+    const settingsApi = {
+      fetchSourcePriority: vi.fn(async () => ["rakuten", "yahoo", "igdb"]),
+    } as unknown as SettingsApi;
+    render(
+      <App
+        client={createFakeClient(fakeSession()).client}
+        api={fakeApi()}
+        settingsApi={settingsApi}
+      />,
+    );
+    expect(await screen.findByRole("heading", { name: "設定" })).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: "情報の取得元の順番" })).toBeInTheDocument();
+  } finally {
+    window.history.pushState({}, "", "/");
+  }
 });

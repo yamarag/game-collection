@@ -12,7 +12,10 @@ import { AppShell } from "@/routes/AppShell";
 import ConsolePage from "@/routes/ConsolePage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
+import SettingsPage from "@/routes/SettingsPage";
 import WorkPage from "@/routes/WorkPage";
+import { createSettingsApi, type SettingsApi } from "@/settings/api";
+import { SettingsApiProvider } from "@/settings/SettingsApiContext";
 
 export function AppRoutes() {
   return (
@@ -43,6 +46,14 @@ export function AppRoutes() {
             </AppShell>
           }
         />
+        <Route
+          path="/settings"
+          element={
+            <AppShell>
+              <SettingsPage />
+            </AppShell>
+          }
+        />
       </Route>
     </Routes>
   );
@@ -58,17 +69,28 @@ function ClearCacheOnLogout({ children }: { children: ReactNode }) {
   return children;
 }
 
-export default function App({ client, api }: { client: SupabaseClient; api?: CollectionApi }) {
+export default function App({
+  client,
+  api,
+  settingsApi,
+}: {
+  client: SupabaseClient;
+  api?: CollectionApi;
+  settingsApi?: SettingsApi;
+}) {
   const queryClient = useMemo(() => createQueryClient(), []);
   const collectionApi = useMemo(() => api ?? createCollectionApi(client), [api, client]);
+  const settings = useMemo(() => settingsApi ?? createSettingsApi(client), [settingsApi, client]);
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={client}>
         <ClearCacheOnLogout>
           <CollectionApiProvider api={collectionApi}>
-            <BrowserRouter>
-              <AppRoutes />
-            </BrowserRouter>
+            <SettingsApiProvider api={settings}>
+              <BrowserRouter>
+                <AppRoutes />
+              </BrowserRouter>
+            </SettingsApiProvider>
           </CollectionApiProvider>
         </ClearCacheOnLogout>
       </AuthProvider>
