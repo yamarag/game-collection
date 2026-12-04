@@ -52,6 +52,6 @@ P0 → P1 ─┬─ P2 ─┬─ P4 ─ P5
 - パッケージ管理とスクリプト実行はBun。テストは `bun run test`（`bun test` は使わない）
 - 言語と開発ツールのバージョンはmiseで管理する（`mise.toml` と `mise.lock` をコミット。手元もCIも同じバージョン）
 - 接続情報はリポジトリに入れない。秘密のキー（Supabaseの秘密キー、楽天・Yahoo!・IGDBのキー、Tauriの更新署名の秘密鍵）は、手元の `.env.local`、GitHubのSecrets、Cloudflareの秘密設定にだけ置く
-- 画面側に置いてよいのは、SupabaseのURLと公開用キーだけ
+- 画面側に置いてよいのは、SupabaseのURLと公開用キー、中継役のURL（`VITE_RELAY_URL`。秘密ではない）だけ
 - 画面の文言は日本語。新規登録や「パスワードを忘れた」への導線は作らない
 - 操作によって画面の配置がずれないようにする
