@@ -7,9 +7,9 @@ function Where() {
   return <p data-testid="where">{useLocation().pathname}</p>;
 }
 
-test("メニューの登録から /register に進み、今のページが分かる", async () => {
+function renderAt(path: string) {
   render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="*"
@@ -22,6 +22,10 @@ test("メニューの登録から /register に進み、今のページが分か
       </Routes>
     </MemoryRouter>,
   );
+}
+
+test("メニューの登録から /register に進み、今のページが分かる", async () => {
+  renderAt("/");
   const nav = screen.getByRole("navigation", { name: "メニュー" });
   expect(screen.getByRole("link", { name: "一覧" })).toHaveAttribute("aria-current", "page");
   await userEvent.click(screen.getByRole("link", { name: "登録" }));
@@ -29,4 +33,13 @@ test("メニューの登録から /register に進み、今のページが分か
   expect(screen.getByRole("link", { name: "登録" })).toHaveAttribute("aria-current", "page");
   expect(screen.getByRole("link", { name: "一覧" })).not.toHaveAttribute("aria-current");
   expect(nav).toBeInTheDocument();
+});
+
+test("メニューの設定から /settings に進み、設定が選ばれる", async () => {
+  renderAt("/");
+  await userEvent.click(screen.getByRole("link", { name: "設定" }));
+  expect(screen.getByTestId("where")).toHaveTextContent("/settings");
+  expect(screen.getByRole("link", { name: "設定" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "一覧" })).not.toHaveAttribute("aria-current");
+  expect(screen.getByRole("link", { name: "登録" })).not.toHaveAttribute("aria-current");
 });

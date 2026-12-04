@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { NavLink } from "react-router";
 import { cn } from "@/lib/utils";
 
-// 画面上部のメニュー。P7 が「設定」を足す
+// 画面上部のメニュー
 const MENU = [
   { to: "/", label: "一覧", end: true },
   { to: "/register", label: "登録", end: false },
+  { to: "/settings", label: "設定", end: false },
 ];
 
 export function AppShell({ children }: { children?: ReactNode }) {

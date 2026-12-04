@@ -15,7 +15,10 @@ import ConsolePage from "@/routes/ConsolePage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
 import RegisterPage from "@/routes/RegisterPage";
+import SettingsPage from "@/routes/SettingsPage";
 import WorkPage from "@/routes/WorkPage";
+import { createSettingsApi, type SettingsApi } from "@/settings/api";
+import { SettingsApiProvider } from "@/settings/SettingsApiContext";
 
 export function AppRoutes() {
   return (
@@ -54,6 +57,14 @@ export function AppRoutes() {
             </AppShell>
           }
         />
+        <Route
+          path="/settings"
+          element={
+            <AppShell>
+              <SettingsPage />
+            </AppShell>
+          }
+        />
       </Route>
     </Routes>
   );
@@ -73,23 +84,28 @@ export default function App({
   client,
   api,
   relay,
+  settingsApi,
 }: {
   client: SupabaseClient;
   api?: CollectionApi;
   /** 中継役。URL が設定されていなければ null（main.tsx で作る） */
   relay?: RelayApi | null;
+  settingsApi?: SettingsApi;
 }) {
   const queryClient = useMemo(() => createQueryClient(), []);
   const collectionApi = useMemo(() => api ?? createCollectionApi(client), [api, client]);
+  const settings = useMemo(() => settingsApi ?? createSettingsApi(client), [settingsApi, client]);
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={client}>
         <ClearCacheOnLogout>
           <CollectionApiProvider api={collectionApi}>
             <RelayApiProvider api={relay ?? null}>
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
+              <SettingsApiProvider api={settings}>
+                <BrowserRouter>
+                  <AppRoutes />
+                </BrowserRouter>
+              </SettingsApiProvider>
             </RelayApiProvider>
           </CollectionApiProvider>
         </ClearCacheOnLogout>
