@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useReducer } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthProvider";
+import type { SourceId } from "../../relay/src/api-types";
 import { DEFAULT_SOURCE_PRIORITY } from "@/collection/api";
 import { useCollection, useCollectionApi } from "@/collection/CollectionApiContext";
 import type { Platform } from "@/collection/types";
@@ -25,13 +26,20 @@ export default function RegisterPage() {
   const collection = collectionQuery.data;
   const platforms = collection?.platforms ?? NO_PLATFORMS;
 
-  const priority = useQuery({
-    queryKey: ["source-priority", userId],
-    queryFn: () => api.fetchSourcePriority(),
+  const priorityKey = ["source-priority", userId];
+  const loadPriority = () => api.fetchSourcePriority();
+  // 画面を開いたら読み始める。設定画面（P7）で変えた順を、開くたびに読み直す
+  useQuery({
+    queryKey: priorityKey,
+    queryFn: loadPriority,
     enabled: Boolean(userId && relay),
-    // 設定画面（P7）で変えた順を、登録画面を開くたびに読み直す
     staleTime: 0,
   });
+  // 取得元の順は、読み込み中なら読み終わるのを待つ（中継役は見つかった取得元で止めるため、順が違うと候補が変わる）
+  const resolveSources = (): Promise<SourceId[]> =>
+    queryClient
+      .fetchQuery({ queryKey: priorityKey, queryFn: loadPriority, staleTime: 60_000 })
+      .catch(() => DEFAULT_SOURCE_PRIORITY);
 
   const modes = useMemo<SearchMode[]>(
     () =>
@@ -51,20 +59,20 @@ export default function RegisterPage() {
 
   const search = (query: LookupRequest) => {
     if (!relay) return;
-    const full: LookupRequest = {
-      ...query,
-      sources: query.sources ?? priority.data ?? DEFAULT_SOURCE_PRIORITY,
-    };
-    dispatch({ type: "search", query: full });
-    relay.lookup(full).then(
-      (response) => dispatch({ type: "results", query: full, response }),
-      (error: unknown) =>
+    // query は結果を受け取るときの目印（探し直した後の古い結果を捨てる）
+    dispatch({ type: "search", query });
+    void (async () => {
+      const full: LookupRequest = { ...query, sources: query.sources ?? (await resolveSources()) };
+      try {
+        dispatch({ type: "results", query, response: await relay.lookup(full) });
+      } catch (error) {
         dispatch({
           type: "failed",
-          query: full,
+          query,
           message: error instanceof RelayError ? error.message : "候補を探せませんでした",
-        }),
-    );
+        });
+      }
+    })();
   };
 
   const saved = async () => {

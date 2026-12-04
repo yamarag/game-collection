@@ -6,7 +6,7 @@ import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { collection, work } from "@/collection/testHelpers";
 import type { Collection, Work } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
-import type { RelayApi } from "@/relay/client";
+import type { LookupRequest, RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
 import { FormStep } from "./FormStep";
 
@@ -56,12 +56,14 @@ beforeAll(() => {
 function renderForm({
   data = collection([]),
   cand = candidate as Candidate | null,
+  searched = null,
   api = fakeApi(),
   relay = fakeRelay() as RelayApi | null,
   onSaved = vi.fn(),
 }: {
   data?: Collection;
   cand?: Candidate | null;
+  searched?: LookupRequest | null;
   api?: ReturnType<typeof fakeApi>;
   relay?: RelayApi | null;
   onSaved?: () => void;
@@ -69,7 +71,13 @@ function renderForm({
   render(
     <CollectionApiProvider api={api as unknown as CollectionApi}>
       <RelayApiProvider api={relay}>
-        <FormStep candidate={cand} collection={data} onSaved={onSaved} onBack={() => {}} />
+        <FormStep
+          candidate={cand}
+          searched={searched}
+          collection={data}
+          onSaved={onSaved}
+          onBack={() => {}}
+        />
         <Toaster />
       </RelayApiProvider>
     </CollectionApiProvider>,
@@ -264,4 +272,26 @@ test("ゲーム機に切り替えると、機種の情報と1台の欄で登録�
       unit: { condition: 5, hasAccessories: true },
     },
   ]);
+});
+
+test("候補に JAN がなければ、探した JAN を入れておく", () => {
+  renderForm({ cand: { ...candidate, jan: null }, searched: { jan: "4902370548495" } });
+  expect(screen.getByLabelText("JAN")).toHaveValue("4902370548495");
+});
+
+test("登録先の候補が変わったら、前の選択を外して選び直してもらう", async () => {
+  const other = withJan(work("w2", "別の作品", [{ pf: "sw", copies: 1 }]));
+  const { user } = renderForm({
+    cand: { ...candidate, jan: null },
+    data: collection([work("w1", "星降る丘", [{ pf: "ps4", copies: 1 }]), other]),
+  });
+  await user.click(screen.getByRole("radio", { name: "新しい作品として登録" }));
+  await user.click(screen.getByRole("radio", { name: "4 良い" }));
+  expect(save()).toBeEnabled();
+  await user.type(screen.getByLabelText("JAN"), "4902370548495");
+  expect(
+    screen.getByRole("radio", { name: "「別の作品」Nintendo Switchに2本目として追加" }),
+  ).not.toBeChecked();
+  expect(screen.getByRole("radio", { name: "新しい作品として登録" })).not.toBeChecked();
+  expect(save()).toBeDisabled();
 });

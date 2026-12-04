@@ -58,12 +58,19 @@ export function registerReducer(state: RegisterState, action: RegisterAction): R
         loading: true,
       };
     case "results":
-    case "failed":
+    case "failed": {
+      const settle = (c: CandidatesState): CandidatesState =>
+        action.type === "results"
+          ? { ...c, loading: false, response: action.response, error: null }
+          : { ...c, loading: false, error: action.message };
+      if (state.step === "candidates" && state.query === action.query) return settle(state);
+      // 探している間に手入力へ進んだときは、戻り先の候補に結果を入れる
+      if (state.step === "form" && state.previous?.query === action.query) {
+        return { ...state, previous: settle(state.previous) };
+      }
       // 探し直した後に届いた古い結果は捨てる
-      if (state.step !== "candidates" || state.query !== action.query) return state;
-      return action.type === "results"
-        ? { ...state, loading: false, response: action.response, error: null }
-        : { ...state, loading: false, error: action.message };
+      return state;
+    }
     case "choose":
       return {
         step: "form",

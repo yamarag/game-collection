@@ -64,3 +64,16 @@ test("探し方を変える", () => {
     registerReducer(initialRegisterState("jan"), { type: "mode", mode: "title" }),
   ).toMatchObject({ step: "search", mode: "title" });
 });
+
+test("探している間に手入力に進んでも、届いた結果を戻り先の候補に入れる", () => {
+  const form = registerReducer(searched(), { type: "choose", candidate: null });
+  const done = registerReducer(form, { type: "results", query, response });
+  expect(done).toMatchObject({ step: "form", previous: { loading: false, response } });
+  expect(registerReducer(done, { type: "back" })).toMatchObject({
+    step: "candidates",
+    loading: false,
+    response,
+  });
+  const failed = registerReducer(form, { type: "failed", query, message: "x" });
+  expect(failed).toMatchObject({ previous: { loading: false, error: "x" } });
+});

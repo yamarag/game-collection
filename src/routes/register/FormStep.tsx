@@ -167,7 +167,8 @@ export function FormStep({
   );
 
   const [kind, setKind] = useState<Kind>("soft");
-  const [choice, setChoice] = useState<string | null>(null);
+  // 選んだ登録先は、そのときの候補の組と一緒に持つ。候補が変わったら選び直してもらう
+  const [choice, setChoice] = useState<{ key: string; among: string } | null>(null);
   const [title, setTitle] = useState(() =>
     candidate
       ? cleanWorkTitle(candidate.title)
@@ -187,8 +188,9 @@ export function FormStep({
           : null) || "",
   );
   const [editionName, setEditionName] = useState("");
+  // 候補に JAN がなければ（取得元が返さないこともある）、探した JAN を入れておく
   const [janText, setJanText] = useState(
-    () => (candidate ? candidate.jan : searched && "jan" in searched ? searched.jan : null) ?? "",
+    () => candidate?.jan ?? (searched && "jan" in searched ? searched.jan : null) ?? "",
   );
   const [modelNumber, setModelNumber] = useState("");
   const [colorEdition, setColorEdition] = useState(() => {
@@ -215,10 +217,12 @@ export function FormStep({
     () => registrationTargets(collection, { kind, jan: janValue, title }),
     [collection, kind, janValue, title],
   );
+  const among = targets.map(targetKey).join("|");
+  const chosen = choice?.among === among ? choice.key : null;
   const target: RegistrationDraft["target"] | null =
-    targets.length === 0 || choice === NEW
+    targets.length === 0 || chosen === NEW
       ? { kind: "new" }
-      : ((targets.find((t) => targetKey(t) === choice) as
+      : ((targets.find((t) => targetKey(t) === chosen) as
           RegistrationDraft["target"] | undefined) ?? null);
   const choiceKey = target === null ? null : target.kind === "new" ? NEW : targetKey(target);
 
@@ -352,7 +356,7 @@ export function FormStep({
                 name="registration-target"
                 value={option.key}
                 checked={choiceKey === option.key}
-                onChange={() => setChoice(option.key)}
+                onChange={() => setChoice({ key: option.key, among })}
                 className="size-4 accent-[var(--selection)]"
               />
               {option.label}

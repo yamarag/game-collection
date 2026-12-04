@@ -114,6 +114,35 @@ test("番号を入れて Enter で、優先順の sources と直した JAN で�
   );
 });
 
+test("取得元の順を読み込む前に探したら、読み込んでからその順で探す", async () => {
+  const api = fakeApi();
+  let resolve: (v: string[]) => void = () => {};
+  api.fetchSourcePriority.mockImplementation(() => new Promise((r) => (resolve = r)));
+  const { relay } = renderPage({ api });
+  await searchJan("4902370548495");
+  expect(relay!.lookup).not.toHaveBeenCalled();
+  resolve(["igdb", "yahoo", "rakuten"]);
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      jan: "4902370548495",
+      sources: ["igdb", "yahoo", "rakuten"],
+    }),
+  );
+});
+
+test("取得元の順を読めなければ、既定の順で探す", async () => {
+  const api = fakeApi();
+  api.fetchSourcePriority.mockRejectedValue(new Error("network"));
+  const { relay } = renderPage({ api });
+  await searchJan("4902370548495");
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      jan: "4902370548495",
+      sources: ["rakuten", "yahoo", "igdb"],
+    }),
+  );
+});
+
 test("JAN の桁が違うと探さずに理由を出す", async () => {
   const { relay } = renderPage();
   await searchJan("12345");
