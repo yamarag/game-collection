@@ -189,6 +189,27 @@ test("中継役が 503 を返したらメッセージを出し、手入力にで
   expect(await screen.findByRole("heading", { name: "登録する内容" })).toBeInTheDocument();
 });
 
+test("候補から手入力にすると、探した JAN を入れておく", async () => {
+  renderPage({ relay: fakeRelay(async () => ({ candidates: [], attempts: [] })) });
+  const user = await searchJan("4902370548495");
+  await user.click(await screen.findByRole("button", { name: "手入力にする" }));
+  expect(await screen.findByLabelText("JAN")).toHaveValue("4902370548495");
+});
+
+test("タイトルで探してから手入力にすると、タイトルと機種を入れておく", async () => {
+  renderPage({ relay: fakeRelay(async () => ({ candidates: [], attempts: [] })) });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("radio", { name: "タイトル" }));
+  await user.type(screen.getByLabelText("タイトル"), "星降る丘");
+  await user.click(screen.getByRole("combobox", { name: "機種（任意）" }));
+  await user.click(await screen.findByRole("option", { name: "Nintendo Switch" }));
+  await user.click(screen.getByRole("button", { name: "探す" }));
+  await user.click(await screen.findByRole("button", { name: "手入力にする" }));
+  expect(await screen.findByLabelText("タイトル")).toHaveValue("星降る丘");
+  expect(screen.getByRole("combobox", { name: "機種" })).toHaveTextContent("Nintendo Switch");
+  expect(screen.getByLabelText("JAN")).toHaveValue("");
+});
+
 test("候補から戻ると探す段に戻る", async () => {
   renderPage();
   const user = await searchJan("4902370548495");

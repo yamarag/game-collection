@@ -105,6 +105,7 @@ export default function RegisterPage() {
           <FormStep
             key={state.formKey}
             candidate={state.candidate}
+            searched={state.previous?.query ?? null}
             collection={collection}
             onSaved={() => void saved()}
             onBack={() => dispatch({ type: "back" })}

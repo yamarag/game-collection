@@ -165,7 +165,10 @@ function TitleSearch({
           機種（任意）
         </span>
         <Select value={platformId} onValueChange={setPlatformId}>
-          <SelectTrigger aria-labelledby={platformLabelId} className={`${FIELD} w-full`}>
+          <SelectTrigger
+            aria-labelledby={platformLabelId}
+            className={`${FIELD} w-full data-[size=default]:h-11`}
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

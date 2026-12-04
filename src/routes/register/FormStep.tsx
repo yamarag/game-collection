@@ -24,6 +24,7 @@ import {
   type RegistrationTarget,
 } from "@/register/matching";
 import { saveRegistration, type RegistrationDraft } from "@/register/save";
+import type { LookupRequest } from "@/relay/client";
 import { useRelayApi } from "@/relay/RelayApiContext";
 import { CHOICE, CopyFields, emptyCopyDraft, toCopyInput } from "@/routes/detail/CopyDialog";
 import { parseJan } from "@/routes/detail/EditionDialog";
@@ -118,7 +119,7 @@ function PlatformField({
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger
           aria-labelledby={labelId}
-          className="h-11 w-full rounded-[10px] px-3 text-base"
+          className="h-11 w-full rounded-[10px] px-3 text-base data-[size=default]:h-11"
         >
           <SelectValue placeholder="機種を選んでください" />
         </SelectTrigger>
@@ -146,11 +147,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 // 登録する内容を入れて保存する。呼ぶ側は登録ごとに key を変えて作り直す
 export function FormStep({
   candidate,
+  searched = null,
   collection,
   onSaved,
   onBack,
 }: {
   candidate: Candidate | null;
+  /** 候補を選ばずに手入力にしたときの、探した内容（JAN・タイトル・機種を入れておく） */
+  searched?: LookupRequest | null;
   collection: Collection;
   onSaved: () => void;
   onBack: () => void;
@@ -164,12 +168,28 @@ export function FormStep({
 
   const [kind, setKind] = useState<Kind>("soft");
   const [choice, setChoice] = useState<string | null>(null);
-  const [title, setTitle] = useState(() => (candidate ? cleanWorkTitle(candidate.title) : ""));
+  const [title, setTitle] = useState(() =>
+    candidate
+      ? cleanWorkTitle(candidate.title)
+      : searched && "title" in searched
+        ? searched.title
+        : "",
+  );
   const [platformId, setPlatformId] = useState(
-    () => (candidate && matchPlatform(collection.platforms, candidate)) || "",
+    () =>
+      (candidate
+        ? matchPlatform(collection.platforms, candidate)
+        : searched?.platform
+          ? matchPlatform(collection.platforms, {
+              platformName: searched.platform,
+              rawPlatform: null,
+            })
+          : null) || "",
   );
   const [editionName, setEditionName] = useState("");
-  const [janText, setJanText] = useState(candidate?.jan ?? "");
+  const [janText, setJanText] = useState(
+    () => (candidate ? candidate.jan : searched && "jan" in searched ? searched.jan : null) ?? "",
+  );
   const [modelNumber, setModelNumber] = useState("");
   const [colorEdition, setColorEdition] = useState(() => {
     if (!candidate) return "";
