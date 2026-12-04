@@ -40,9 +40,10 @@ function setup() {
   return { settings, coll };
 }
 
+// ダイアログが開いている間は一覧が aria-hidden になり名前で探せないので、機種の一覧の中の行を直接探す
 async function rows() {
-  const list = await screen.findByRole("list", { name: "機種" });
-  return within(list).getAllByRole("listitem");
+  const items = await screen.findAllByRole("listitem", { hidden: true });
+  return items.filter((li) => li.closest('ol[aria-label="機種"]'));
 }
 const rowNames = async () =>
   (await rows()).map((r) => platforms.find((p) => r.textContent?.includes(p.name))?.name);
@@ -133,4 +134,51 @@ test("「編集」で開いたダイアログの保存は updatePlatform(id, 入
     shortLabel: "P4",
     color: "blue",
   });
+});
+
+// 並べ替えの保存を手で終わらせられるようにする
+function holdReorder(settings: ReturnType<typeof setup>["settings"]) {
+  const pending: ReturnType<typeof deferred<void>>[] = [];
+  const save = settings.api.reorderPlatforms.getMockImplementation()!;
+  settings.api.reorderPlatforms.mockImplementation((ids: string[]) => {
+    const d = deferred<void>();
+    pending.push(d);
+    return d.promise.then(() => save(ids));
+  });
+  return pending;
+}
+
+test("並べ替えの保存中に追加しても、追加は並べ替えが終わってから送る", async () => {
+  const { settings } = setup();
+  const pending = holdReorder(settings);
+  await userEvent.click(await screen.findByRole("button", { name: "Nintendo Switchを下へ" }));
+  await userEvent.click(screen.getByRole("button", { name: "機種を追加" }));
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.type(within(dialog).getByRole("textbox", { name: "名前" }), "メガCD");
+  await userEvent.type(within(dialog).getByRole("textbox", { name: /略称/ }), "MCD");
+  await userEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+  expect(settings.api.addPlatform).not.toHaveBeenCalled();
+  pending[0].resolve();
+  await waitFor(() => expect(settings.api.addPlatform).toHaveBeenCalledTimes(1));
+  await waitFor(async () =>
+    expect(await rowNames()).toEqual(["PlayStation 4", "Nintendo Switch", "Steam"]),
+  );
+});
+
+test("並べ替えの保存中に編集しても、編集の後の読み直しで並びが戻らない", async () => {
+  const { settings, coll } = setup();
+  const pending = holdReorder(settings);
+  await userEvent.click(await screen.findByRole("button", { name: "Nintendo Switchを下へ" }));
+  await userEvent.click(screen.getByRole("button", { name: "Steamを編集" }));
+  const dialog = await screen.findByRole("dialog");
+  await userEvent.click(within(dialog).getByRole("button", { name: "保存" }));
+  // 編集は並べ替えの後に送るので、まだ呼ばれず、読み直しも起きない
+  expect(settings.api.updatePlatform).not.toHaveBeenCalled();
+  expect(coll.api.fetchCollection).toHaveBeenCalledTimes(1);
+  expect(await rowNames()).toEqual(["PlayStation 4", "Nintendo Switch", "Steam"]);
+  pending[0].resolve();
+  await waitFor(() => expect(settings.api.updatePlatform).toHaveBeenCalledTimes(1));
+  await waitFor(async () =>
+    expect(await rowNames()).toEqual(["PlayStation 4", "Nintendo Switch", "Steam"]),
+  );
 });

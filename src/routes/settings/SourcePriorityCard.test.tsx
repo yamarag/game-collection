@@ -90,3 +90,15 @@ test("「初期の順に戻す」で初期の順を保存する。初期の順�
   expect(api.saveSourcePriority).toHaveBeenCalledWith(["rakuten", "yahoo", "igdb"]);
   await waitFor(() => expect(reset).toBeDisabled());
 });
+
+test("読み込みが終わるまでは並べ替えられない（保存済みの順を初期の順で上書きしない）", async () => {
+  const { api } = fakeSettingsApi(["igdb", "yahoo", "rakuten"]);
+  const load = deferred<SourceId[]>();
+  api.fetchSourcePriority.mockReturnValueOnce(load.promise);
+  renderCard(api);
+  expect(await screen.findByLabelText("読み込み中")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "楽天ブックスを下へ" })).not.toBeInTheDocument();
+  load.resolve(["igdb", "yahoo", "rakuten"]);
+  expect(await screen.findByRole("button", { name: "楽天ブックスを上へ" })).toBeEnabled();
+  expect(api.saveSourcePriority).not.toHaveBeenCalled();
+});

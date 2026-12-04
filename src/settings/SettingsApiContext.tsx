@@ -69,30 +69,35 @@ export function useSaveSourcePriority() {
   });
 }
 
-const REORDER_PLATFORMS = ["settings", "reorderPlatforms"];
+const PLATFORM_MUTATIONS = ["settings", "platforms"];
 
-// 機種の追加・編集・並べ替え。どれも終わったら所持品を読み直し、一覧のバッジや絞り込みにすぐ効かせる
+// 機種の追加・編集・並べ替え。3つとも1つずつ順に送る（並べ替えの保存中に追加が先に確定すると、
+// 並べ替えの ID がそろわず拒否されるため）。所持品の読み直しは最後の1つが終わってからにし、
+// まだ送っていない並べ替えを画面から消さない。読み直すと一覧のバッジや絞り込みにもすぐ効く
 export function usePlatformMutations() {
   const api = useSettingsApi();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const collectionKey = ["collection", session?.user.id];
-  const refetchCollection = () => queryClient.invalidateQueries({ queryKey: ["collection"] });
+  const common = {
+    mutationKey: PLATFORM_MUTATIONS,
+    scope: { id: "platforms" },
+    onSettled: () => refetchWhenLast(queryClient, PLATFORM_MUTATIONS, ["collection"]),
+  };
 
   const add = useMutation({
+    ...common,
     mutationFn: ({ input, sortOrder }: { input: PlatformInput; sortOrder: number }) =>
       api.addPlatform(input, sortOrder),
-    onSettled: refetchCollection,
   });
   const update = useMutation({
+    ...common,
     mutationFn: ({ id, input }: { id: string; input: PlatformInput }) =>
       api.updatePlatform(id, input),
-    onSettled: refetchCollection,
   });
-  // 画面を先に並べ替え、保存は1つずつ順に送る（最後に動かした順が残る）
+  // 画面を先に並べ替える（最後に動かした順が残る）
   const reorder = useMutation({
-    mutationKey: REORDER_PLATFORMS,
-    scope: { id: "platform-order" },
+    ...common,
     mutationFn: (ids: string[]) => api.reorderPlatforms(ids),
     onMutate: async (ids) => {
       await queryClient.cancelQueries({ queryKey: collectionKey });
@@ -108,7 +113,6 @@ export function usePlatformMutations() {
     onError: (e) => {
       toast.error(errorText(e));
     },
-    onSettled: () => refetchWhenLast(queryClient, REORDER_PLATFORMS, ["collection"]),
   });
   return { add, update, reorder };
 }

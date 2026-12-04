@@ -28,6 +28,9 @@ export function SourcePriorityCard() {
     >
       {query.isError ? (
         <LoadError onRetry={() => query.refetch()} />
+      ) : !query.data ? (
+        // 読み込む前に動かすと、保存済みの順を初期の順で上書きしてしまうので、並びを出さない
+        <ListSkeleton rows={3} />
       ) : (
         <SortableList
           label={LIST_LABEL}
@@ -71,6 +74,17 @@ export function SourcePriorityCard() {
         </span>
       </div>
     </SettingsCard>
+  );
+}
+
+export function ListSkeleton({ rows }: { rows: number }) {
+  return (
+    <div
+      aria-busy="true"
+      aria-label="読み込み中"
+      style={{ height: rows * 56 + 2 }}
+      className="animate-pulse rounded-xl border bg-muted motion-reduce:animate-none"
+    />
   );
 }
 

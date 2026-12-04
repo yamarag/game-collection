@@ -10,7 +10,7 @@ import { moveItem } from "@/settings/reorder";
 import { usePlatformMutations } from "@/settings/SettingsApiContext";
 import { PlatformDialog } from "./PlatformDialog";
 import { SettingsCard } from "./SettingsCard";
-import { LoadError } from "./SourcePriorityCard";
+import { ListSkeleton, LoadError } from "./SourcePriorityCard";
 
 type DialogState = { mode: "add" } | { mode: "edit"; platform: Platform };
 
@@ -50,11 +50,7 @@ export function PlatformsCard() {
       {query.isError ? (
         <LoadError onRetry={() => query.refetch()} />
       ) : !query.data ? (
-        <div
-          aria-busy="true"
-          aria-label="読み込み中"
-          className="h-40 animate-pulse rounded-xl bg-muted motion-reduce:animate-none"
-        />
+        <ListSkeleton rows={6} />
       ) : (
         <SortableList
           label="機種"
