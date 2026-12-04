@@ -164,8 +164,13 @@ test("アンマウントすると監視を止める", async () => {
   const removeSpy = vi.spyOn(window, "removeEventListener");
   const { unmount } = renderApp("/", fakeSession());
   await screen.findByRole("heading", { name: "コレクション" });
-  const added = addSpy.mock.calls.map((c) => c[0]);
-  expect(added).toEqual(expect.arrayContaining(["pointerdown", "keydown", "wheel", "touchstart"]));
+  // 見出しが見えても、監視（IdleWatcher の effect）はまだ始まっていないことがある（#12）ので、
+  // 操作の監視が登録されるのを待つ
+  await waitFor(() =>
+    expect(addSpy.mock.calls.map((c) => c[0])).toEqual(
+      expect.arrayContaining(["pointerdown", "keydown", "wheel", "touchstart"]),
+    ),
+  );
   unmount();
   const removed = removeSpy.mock.calls.map((c) => c[0]);
   for (const type of ["pointerdown", "keydown", "wheel", "touchstart"])
