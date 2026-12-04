@@ -14,6 +14,7 @@ import { AppShell } from "@/routes/AppShell";
 import ConsolePage from "@/routes/ConsolePage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
+import RegisterPage from "@/routes/RegisterPage";
 import WorkPage from "@/routes/WorkPage";
 
 export function AppRoutes() {
@@ -34,6 +35,14 @@ export function AppRoutes() {
           element={
             <AppShell>
               <WorkPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <AppShell>
+              <RegisterPage />
             </AppShell>
           }
         />
