@@ -6,7 +6,10 @@ import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { collection, work } from "@/collection/testHelpers";
-import type { ConsoleModel } from "@/collection/types";
+import type { Collection, ConsoleModel } from "@/collection/types";
+import type { RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { fakeSigningRelay } from "@/test/fakeRelay";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 import ListPage from "./ListPage";
 
@@ -54,23 +57,29 @@ function LocationProbe() {
   );
 }
 
-function renderList(path = "/", fetchCollection: CollectionApi["fetchCollection"] | null = null) {
+function renderList(
+  path = "/",
+  fetchCollection: CollectionApi["fetchCollection"] | null = null,
+  { data = sample, relay = null }: { data?: Collection; relay?: RelayApi | null } = {},
+) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  if (!fetchCollection) queryClient.setQueryData(["collection", "user-1"], sample);
+  if (!fetchCollection) queryClient.setQueryData(["collection", "user-1"], data);
   const api = {
-    fetchCollection: vi.fn(fetchCollection ?? (async () => sample)),
+    fetchCollection: vi.fn(fetchCollection ?? (async () => data)),
   } as unknown as CollectionApi;
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
-          <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              <Route path="/" element={<ListPage />} />
-              <Route path="/works/:id" element={<p>作品の詳細</p>} />
-            </Routes>
-            <LocationProbe />
-          </MemoryRouter>
+          <RelayApiProvider api={relay}>
+            <MemoryRouter initialEntries={[path]}>
+              <Routes>
+                <Route path="/" element={<ListPage />} />
+                <Route path="/works/:id" element={<p>作品の詳細</p>} />
+              </Routes>
+              <LocationProbe />
+            </MemoryRouter>
+          </RelayApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
     </QueryClientProvider>,
@@ -263,4 +272,24 @@ test("画面の更新を待たずに続けて選んでも、前に選んだ条�
   } finally {
     env.IS_REACT_ACT_ENVIRONMENT = true;
   }
+});
+
+test("棚の作品に代表画像があれば小さい画像を出し、なければ機種の色の表紙を出す", async () => {
+  const relay = fakeSigningRelay();
+  const [w1, ...rest] = sample.works;
+  renderList("/", null, {
+    data: { ...sample, works: [{ ...w1!, coverImageKey: "cover-1" }, ...rest] },
+    relay,
+  });
+  const shelf = await screen.findByRole("list", { name: "棚" });
+  const item = within(shelf).getByRole("link", { name: /ドラゴンの冒険/ });
+  await waitFor(() =>
+    expect(item.querySelector("img")).toHaveAttribute("src", "https://r2.test/t/cover-1"),
+  );
+  expect(relay.signImages).toHaveBeenCalledWith(["cover-1"]);
+  expect(
+    within(shelf)
+      .getByRole("link", { name: /あおぞらパズル/ })
+      .querySelector("img"),
+  ).toBeNull();
 });

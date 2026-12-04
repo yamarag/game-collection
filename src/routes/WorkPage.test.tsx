@@ -9,6 +9,9 @@ import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { platforms } from "@/collection/testHelpers";
 import type { Collection, Copy } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
+import type { RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { fakeSigningRelay } from "@/test/fakeRelay";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 import WorkPage from "./WorkPage";
 
@@ -119,7 +122,13 @@ function renderWork(
     collection = sample,
     api = fakeApi({ fetchCollection: vi.fn(async () => collection) }),
     listSearch,
-  }: { api?: CollectionApi; listSearch?: string; collection?: Collection } = {},
+    relay = null,
+  }: {
+    api?: CollectionApi;
+    listSearch?: string;
+    collection?: Collection;
+    relay?: RelayApi | null;
+  } = {},
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   queryClient.setQueryData(["collection", "user-1"], collection);
@@ -127,20 +136,22 @@ function renderWork(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
-          <MemoryRouter
-            initialEntries={[
-              {
-                pathname: `/works/${workId}`,
-                state: listSearch === undefined ? null : { listSearch },
-              },
-            ]}
-          >
-            <Routes>
-              <Route path="/" element={<p>一覧</p>} />
-              <Route path="/works/:workId" element={<WorkPage />} />
-            </Routes>
-            <LocationProbe />
-          </MemoryRouter>
+          <RelayApiProvider api={relay}>
+            <MemoryRouter
+              initialEntries={[
+                {
+                  pathname: `/works/${workId}`,
+                  state: listSearch === undefined ? null : { listSearch },
+                },
+              ]}
+            >
+              <Routes>
+                <Route path="/" element={<p>一覧</p>} />
+                <Route path="/works/:workId" element={<WorkPage />} />
+              </Routes>
+              <LocationProbe />
+            </MemoryRouter>
+          </RelayApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
       <Toaster />
@@ -480,4 +491,47 @@ test("1本の編集ダイアログは画面の高さを超えず、中でスク�
   const dialog = screen.getByRole("dialog", { name: "この1本を編集" });
   // 長いメモで高くなっても、保存ボタンまでスクロールで届くようにする
   expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+});
+
+test("表紙に版の画像を出し、1本の行に写真を並べて、押すと元画像を出す", async () => {
+  const relay = fakeSigningRelay();
+  const [w1, ...rest] = sample.works;
+  const [e1, e2] = w1!.editions;
+  const withImages: Collection = {
+    ...sample,
+    works: [
+      {
+        ...w1!,
+        editions: [
+          {
+            ...e1!,
+            imageKey: "cover-e1",
+            copies: [
+              { ...e1!.copies[0]!, photos: [{ id: "ph1", imageKey: "photo-1" }] },
+              e1!.copies[1]!,
+            ],
+          },
+          e2!,
+        ],
+      },
+      ...rest,
+    ],
+  };
+  renderWork("w1", { collection: withImages, relay });
+  const header = (await screen.findByRole("heading", { level: 2, name: "星のレーサー" }))
+    .parentElement!.parentElement!;
+  await waitFor(() =>
+    expect(header.querySelector("img")).toHaveAttribute("src", "https://r2.test/cover-e1"),
+  );
+  const row = screen.getByText("初回特典つき").closest("li")!;
+  expect(within(row).getByRole("img", { name: "写真1" })).toHaveAttribute(
+    "src",
+    "https://r2.test/t/photo-1",
+  );
+  await userEvent.click(within(row).getByRole("button", { name: "写真1を大きく見る" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("img", { name: "写真1" })).toHaveAttribute(
+    "src",
+    "https://r2.test/photo-1",
+  );
 });

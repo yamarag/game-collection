@@ -3,6 +3,7 @@ import { CoverArt } from "@/components/collection/CoverArt";
 import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import type { ShelfItem } from "@/collection/shelf";
 import type { Platform } from "@/collection/types";
+import type { ImageUrls } from "@/images/useImageUrls";
 
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-x-[22px] gap-y-7 pt-2.5";
 
@@ -10,10 +11,12 @@ export function Shelf({
   items,
   platformById,
   listSearch,
+  imageUrls,
 }: {
   items: ShelfItem[];
   platformById: ReadonlyMap<string, Platform>;
   listSearch: string;
+  imageUrls: ImageUrls;
 }) {
   if (items.length === 0) {
     return <p className="py-15 text-center text-muted-foreground">条件に合うものはありません</p>;
@@ -32,7 +35,11 @@ export function Shelf({
             >
               {cover && (
                 <div className="transition-transform duration-150 group-hover:-translate-y-[3px] motion-reduce:transition-none">
-                  <CoverArt title={item.title} platform={cover} />
+                  <CoverArt
+                    title={item.title}
+                    platform={cover}
+                    imageUrl={item.imageKey ? imageUrls.get(item.imageKey)?.thumb : undefined}
+                  />
                 </div>
               )}
               <div className="mt-2.5 flex flex-wrap items-center gap-1">

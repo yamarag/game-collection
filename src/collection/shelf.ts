@@ -1,4 +1,4 @@
-import type { Collection, ConsoleModel, Platform } from "./types";
+import type { Collection, ConsoleModel, Platform, Work } from "./types";
 import type { Condition } from "@/lib/condition";
 
 export type ListSort = "title" | "newest";
@@ -31,6 +31,11 @@ function latest(dates: string[]): string {
   return dates.reduce((a, b) => (a >= b ? a : b));
 }
 
+/** 作品の表紙にする画像：作品の代表画像、なければ画像のある最初の版 */
+export function workImageKey(work: Work): string | null {
+  return work.coverImageKey ?? work.editions.find((e) => e.imageKey)?.imageKey ?? null;
+}
+
 export function toShelfItems(collection: Collection): ShelfItem[] {
   const order = new Map(collection.platforms.map((p) => [p.id, p.sortOrder]));
   const rank = (id: string) => order.get(id) ?? Number.MAX_SAFE_INTEGER;
@@ -61,7 +66,7 @@ export function toShelfItems(collection: Collection): ShelfItem[] {
       count: units.length,
       latestAt: latest(dates),
       units,
-      imageKey: work.coverImageKey ?? work.editions.find((e) => e.imageKey)?.imageKey ?? null,
+      imageKey: workImageKey(work),
     });
   }
 
