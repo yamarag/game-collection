@@ -6,6 +6,7 @@ import { emptyFilters, facetCounts, matchesFilters, type Filters } from "@/colle
 import { parseListParams, toListParams } from "@/collection/listParams";
 import { sortShelfItems, toShelfItems, type ListSort } from "@/collection/shelf";
 import type { Platform } from "@/collection/types";
+import { useImageUrls } from "@/images/useImageUrls";
 import { ActiveFilters } from "./list/ActiveFilters";
 import { FilterSidebar } from "./list/FilterSidebar";
 import type { FilterGroup } from "./list/labels";
@@ -72,6 +73,8 @@ export default function ListPage() {
     [items, filters, sort],
   );
   const counts = useMemo(() => facetCounts(items, filters), [items, filters]);
+  // 絞り込みを変えるたびに頼み直さないよう、持っているもの全部の画像の URL をまとめて得る
+  const imageUrls = useImageUrls(useMemo(() => items.map((i) => i.imageKey), [items]));
   const platformById = useMemo(() => new Map(platforms.map((p) => [p.id, p])), [platforms]);
   const sidebarPlatforms = useMemo(
     () =>
@@ -112,7 +115,12 @@ export default function ListPage() {
           onClear={() => setFilters((current) => ({ ...emptyFilters(), q: current.q }))}
         />
         {collection ? (
-          <Shelf items={visible} platformById={platformById} listSearch={location.search} />
+          <Shelf
+            items={visible}
+            platformById={platformById}
+            listSearch={location.search}
+            imageUrls={imageUrls}
+          />
         ) : query.isError ? (
           <div className="py-15 text-center">
             <p className="text-muted-foreground">読み込めませんでした</p>

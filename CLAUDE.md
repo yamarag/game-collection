@@ -49,7 +49,7 @@
 ## 秘密情報
 
 - 秘密情報はコミットしない。`.env.local`、`.env.*.local`、`relay/.dev.vars` は `.gitignore` に入れてある。ひな形は `.env.example`
-- 画面側（`VITE_` で始まる変数）に置いてよいのは `VITE_SUPABASE_URL` と `VITE_SUPABASE_PUBLISHABLE_KEY` だけ。`SUPABASE_SECRET_KEY` は画面側に入れない
+- 画面側（`VITE_` で始まる変数）に置いてよいのは `VITE_SUPABASE_URL`、`VITE_SUPABASE_PUBLISHABLE_KEY`、`VITE_RELAY_URL`（中継役の URL。秘密ではない）だけ。`SUPABASE_SECRET_KEY` や取得元のキーは画面側に入れない
 - 持ち主のパスワードを代わりに入力しない
 
 ## git

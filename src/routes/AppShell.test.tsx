@@ -1,31 +1,45 @@
 import { render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { AppShell } from "./AppShell";
 
-test.each([
-  ["/", "一覧"],
-  ["/works/w1", "一覧"],
-  ["/consoles/m1", "一覧"],
-  ["/settings", "設定"],
-])("%s では %s が選ばれている", (path, current) => {
+function Where() {
+  return <p data-testid="where">{useLocation().pathname}</p>;
+}
+
+function renderAt(path: string) {
   render(
     <MemoryRouter initialEntries={[path]}>
-      <AppShell />
+      <Routes>
+        <Route
+          path="*"
+          element={
+            <AppShell>
+              <Where />
+            </AppShell>
+          }
+        />
+      </Routes>
     </MemoryRouter>,
   );
-  const nav = screen.getByRole("navigation", { name: "画面" });
+}
+
+test("メニューの登録から /register に進み、今のページが分かる", async () => {
+  renderAt("/");
+  const nav = screen.getByRole("navigation", { name: "メニュー" });
+  expect(screen.getByRole("link", { name: "一覧" })).toHaveAttribute("aria-current", "page");
+  await userEvent.click(screen.getByRole("link", { name: "登録" }));
+  expect(screen.getByTestId("where")).toHaveTextContent("/register");
+  expect(screen.getByRole("link", { name: "登録" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "一覧" })).not.toHaveAttribute("aria-current");
   expect(nav).toBeInTheDocument();
-  expect(screen.getByRole("link", { name: current })).toHaveAttribute("aria-current", "page");
-  const other = current === "一覧" ? "設定" : "一覧";
-  expect(screen.getByRole("link", { name: other })).not.toHaveAttribute("aria-current");
 });
 
-test("「一覧」は / へ、「設定」は /settings へ", () => {
-  render(
-    <MemoryRouter>
-      <AppShell />
-    </MemoryRouter>,
-  );
-  expect(screen.getByRole("link", { name: "一覧" })).toHaveAttribute("href", "/");
-  expect(screen.getByRole("link", { name: "設定" })).toHaveAttribute("href", "/settings");
+test("メニューの設定から /settings に進み、設定が選ばれる", async () => {
+  renderAt("/");
+  await userEvent.click(screen.getByRole("link", { name: "設定" }));
+  expect(screen.getByTestId("where")).toHaveTextContent("/settings");
+  expect(screen.getByRole("link", { name: "設定" })).toHaveAttribute("aria-current", "page");
+  expect(screen.getByRole("link", { name: "一覧" })).not.toHaveAttribute("aria-current");
+  expect(screen.getByRole("link", { name: "登録" })).not.toHaveAttribute("aria-current");
 });

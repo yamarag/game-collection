@@ -8,10 +8,13 @@ import { createCollectionApi, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { Toaster } from "@/components/ui/sonner";
 import { createQueryClient } from "@/lib/queryClient";
+import type { RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
 import { AppShell } from "@/routes/AppShell";
 import ConsolePage from "@/routes/ConsolePage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
+import RegisterPage from "@/routes/RegisterPage";
 import SettingsPage from "@/routes/SettingsPage";
 import WorkPage from "@/routes/WorkPage";
 import { createSettingsApi, type SettingsApi } from "@/settings/api";
@@ -35,6 +38,14 @@ export function AppRoutes() {
           element={
             <AppShell>
               <WorkPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/register"
+          element={
+            <AppShell>
+              <RegisterPage />
             </AppShell>
           }
         />
@@ -72,10 +83,13 @@ function ClearCacheOnLogout({ children }: { children: ReactNode }) {
 export default function App({
   client,
   api,
+  relay,
   settingsApi,
 }: {
   client: SupabaseClient;
   api?: CollectionApi;
+  /** 中継役。URL が設定されていなければ null（main.tsx で作る） */
+  relay?: RelayApi | null;
   settingsApi?: SettingsApi;
 }) {
   const queryClient = useMemo(() => createQueryClient(), []);
@@ -86,11 +100,13 @@ export default function App({
       <AuthProvider client={client}>
         <ClearCacheOnLogout>
           <CollectionApiProvider api={collectionApi}>
-            <SettingsApiProvider api={settings}>
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
-            </SettingsApiProvider>
+            <RelayApiProvider api={relay ?? null}>
+              <SettingsApiProvider api={settings}>
+                <BrowserRouter>
+                  <AppRoutes />
+                </BrowserRouter>
+              </SettingsApiProvider>
+            </RelayApiProvider>
           </CollectionApiProvider>
         </ClearCacheOnLogout>
       </AuthProvider>

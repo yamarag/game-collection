@@ -13,6 +13,10 @@ export type Platform = {
   sortOrder: number;
 };
 
+// 状態の写真。画像そのものは中継役の R2 にあり、imageKey で署名URLを頼む
+export type Photo = { id: string; imageKey: string };
+
+// 画像の項目は fetchCollection が必ず埋める。テストの見本で省けるよう任意にしている
 export type Copy = {
   id: string;
   editionId: string;
@@ -22,6 +26,7 @@ export type Copy = {
   hasManual: boolean | null;
   memo: string;
   createdAt: string;
+  photos?: Photo[];
 };
 
 export type Edition = {
@@ -30,12 +35,16 @@ export type Edition = {
   platformId: string;
   editionName: string | null;
   jan: string | null;
+  imageKey?: string | null;
+  source?: string | null;
+  sourceRef?: string | null;
   copies: Copy[];
 };
 
 export type Work = {
   id: string;
   title: string;
+  coverImageKey?: string | null;
   createdAt: string;
   editions: Edition[];
 };
@@ -49,6 +58,7 @@ export type ConsoleUnit = {
   hasAccessories: boolean;
   memo: string;
   createdAt: string;
+  photos?: Photo[];
 };
 
 export type ConsoleModel = {
@@ -57,6 +67,7 @@ export type ConsoleModel = {
   modelNumber: string | null;
   colorEdition: string | null;
   jan: string | null;
+  imageKey?: string | null;
   units: ConsoleUnit[];
 };
 

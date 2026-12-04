@@ -6,8 +6,10 @@ import { consoleTitle } from "@/collection/shelf";
 import type { ConsoleModel, ConsoleUnit, Platform } from "@/collection/types";
 import { ConditionMeter } from "@/components/collection/ConditionMeter";
 import { CoverArt } from "@/components/collection/CoverArt";
+import { PhotoStrip } from "@/components/collection/PhotoStrip";
 import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import { Button } from "@/components/ui/button";
+import { useImageUrls, type ImageUrls } from "@/images/useImageUrls";
 import { ConsoleModelDialog } from "./detail/ConsoleModelDialog";
 import { DeleteDialog } from "./detail/DeleteDialog";
 import {
@@ -58,6 +60,16 @@ export default function ConsolePage() {
   );
   const deleteUnit = useCollectionMutation((api, unitId: string) => api.deleteConsoleUnit(unitId));
 
+  const shownModel = collection?.consoleModels.find((m) => m.id === modelId);
+  const imageUrls = useImageUrls(
+    shownModel
+      ? [
+          shownModel.imageKey,
+          ...shownModel.units.flatMap((u) => (u.photos ?? []).map((p) => p.imageKey)),
+        ]
+      : [],
+  );
+
   if (!collection) {
     return (
       <DetailPage backTo={backTo}>
@@ -98,6 +110,7 @@ export default function ConsolePage() {
         model={model}
         platform={platform}
         title={title}
+        imageUrls={imageUrls}
         onEditModel={() => openDialog({ type: "model" })}
         onAddUnit={() => openDialog({ type: "addUnit" })}
       />
@@ -106,6 +119,7 @@ export default function ConsolePage() {
           <UnitRow
             key={unit.id}
             unit={unit}
+            imageUrls={imageUrls}
             onEdit={() => openDialog({ type: "editUnit", unit })}
             onDelete={() => confirmDelete(unit)}
           />
@@ -168,18 +182,25 @@ function ConsoleHeader({
   model,
   platform,
   title,
+  imageUrls,
   onEditModel,
   onAddUnit,
 }: {
   model: ConsoleModel;
   platform: Platform;
   title: string;
+  imageUrls: ImageUrls;
   onEditModel: () => void;
   onAddUnit: () => void;
 }) {
   return (
     <div className="mt-2.5 mb-[30px] flex items-end gap-7 max-[760px]:flex-col max-[760px]:items-start">
-      <CoverArt title={title} platform={platform} size="detail" />
+      <CoverArt
+        title={title}
+        platform={platform}
+        size="detail"
+        imageUrl={model.imageKey ? imageUrls.get(model.imageKey)?.original : undefined}
+      />
       <div className="min-w-0">
         <h2 className="mb-2.5 text-[32px] leading-[1.15] font-medium text-balance">{title}</h2>
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -209,10 +230,12 @@ function ConsoleHeader({
 
 function UnitRow({
   unit,
+  imageUrls,
   onEdit,
   onDelete,
 }: {
   unit: ConsoleUnit;
+  imageUrls: ImageUrls;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -243,6 +266,11 @@ function UnitRow({
         <span className="col-start-2 text-sm break-words max-[760px]:order-4 max-[760px]:col-span-full max-[760px]:col-start-1">
           {unit.memo}
         </span>
+      )}
+      {unit.photos && unit.photos.length > 0 && (
+        <div className="col-span-full max-[760px]:order-5">
+          <PhotoStrip photos={unit.photos} urls={imageUrls} />
+        </div>
       )}
     </li>
   );

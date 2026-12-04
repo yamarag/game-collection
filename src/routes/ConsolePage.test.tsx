@@ -9,6 +9,9 @@ import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { platforms } from "@/collection/testHelpers";
 import type { Collection, ConsoleUnit } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
+import type { RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { fakeSigningRelay } from "@/test/fakeRelay";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 import ConsolePage from "./ConsolePage";
 
@@ -79,28 +82,35 @@ function fakeApi(overrides: Partial<CollectionApi> = {}) {
 
 function renderConsole(
   modelId: string,
-  { api = fakeApi(), listSearch }: { api?: CollectionApi; listSearch?: string } = {},
+  {
+    data = sample,
+    api = fakeApi({ fetchCollection: vi.fn(async () => data) }),
+    listSearch,
+    relay = null,
+  }: { api?: CollectionApi; listSearch?: string; data?: Collection; relay?: RelayApi | null } = {},
 ) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  queryClient.setQueryData(["collection", "user-1"], sample);
+  queryClient.setQueryData(["collection", "user-1"], data);
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
-          <MemoryRouter
-            initialEntries={[
-              {
-                pathname: `/consoles/${modelId}`,
-                state: listSearch === undefined ? null : { listSearch },
-              },
-            ]}
-          >
-            <Routes>
-              <Route path="/" element={<p>一覧</p>} />
-              <Route path="/consoles/:modelId" element={<ConsolePage />} />
-            </Routes>
-            <LocationProbe />
-          </MemoryRouter>
+          <RelayApiProvider api={relay}>
+            <MemoryRouter
+              initialEntries={[
+                {
+                  pathname: `/consoles/${modelId}`,
+                  state: listSearch === undefined ? null : { listSearch },
+                },
+              ]}
+            >
+              <Routes>
+                <Route path="/" element={<p>一覧</p>} />
+                <Route path="/consoles/:modelId" element={<ConsolePage />} />
+              </Routes>
+              <LocationProbe />
+            </MemoryRouter>
+          </RelayApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
       <Toaster />
@@ -285,4 +295,36 @@ test("1台の編集ダイアログは画面の高さを超えず、中でスク�
   const dialog = screen.getByRole("dialog", { name: "この1台を編集" });
   // 長いメモで高くなっても、保存ボタンまでスクロールで届くようにする
   expect(dialog).toHaveClass("max-h-[calc(100dvh-2rem)]", "overflow-y-auto");
+});
+
+test("ゲーム機の詳細に機種の情報の画像と1台ごとの写真を出す", async () => {
+  const relay = fakeSigningRelay();
+  const [m1, m2] = sample.consoleModels;
+  renderConsole("m1", {
+    relay,
+    data: {
+      ...sample,
+      consoleModels: [
+        {
+          ...m1!,
+          imageKey: "model-1",
+          units: [
+            { ...m1!.units[0]!, photos: [{ id: "ph1", imageKey: "unit-photo-1" }] },
+            m1!.units[1]!,
+          ],
+        },
+        m2!,
+      ],
+    },
+  });
+  const heading = await screen.findByRole("heading", { level: 2 });
+  const header = heading.parentElement!.parentElement!;
+  await waitFor(() =>
+    expect(header.querySelector("img")).toHaveAttribute("src", "https://r2.test/model-1"),
+  );
+  const row = screen.getByText("付属品はそろっている").closest("li")!;
+  expect(within(row).getByRole("img", { name: "写真1" })).toHaveAttribute(
+    "src",
+    "https://r2.test/t/unit-photo-1",
+  );
 });
