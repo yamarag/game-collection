@@ -1,6 +1,12 @@
 import { collection, platforms, work } from "@/collection/testHelpers";
 import type { Collection, ConsoleModel } from "@/collection/types";
-import { cleanWorkTitle, matchPlatform, registrationTargets, titleSimilarity } from "./matching";
+import {
+  cleanWorkTitle,
+  consoleColorEdition,
+  matchPlatform,
+  registrationTargets,
+  titleSimilarity,
+} from "./matching";
 
 test.each([
   [
@@ -155,4 +161,14 @@ test("ゲーム機は同じ JAN の機種の情報を候補に出す", () => {
   expect(registrationTargets(c, { kind: "console", jan: null, title: "Nintendo Switch" })).toEqual(
     [],
   );
+});
+
+test.each([
+  ["Nintendo Switch（有機ELモデル） ホワイト", ["Nintendo Switch"], "（有機ELモデル） ホワイト"],
+  ["PlayStation 5 デジタル・エディション", ["PlayStation 5", "PS5"], "デジタル・エディション"],
+  ["nintendo switch lite ターコイズ", ["Nintendo Switch"], "lite ターコイズ"],
+  ["Nintendo Switch", ["Nintendo Switch"], ""],
+  ["ゲームボーイ", [null], "ゲームボーイ"],
+])("consoleColorEdition(%s)", (title, words, expected) => {
+  expect(consoleColorEdition(title, words)).toBe(expected);
 });

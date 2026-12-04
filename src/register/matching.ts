@@ -52,6 +52,20 @@ export function cleanWorkTitle(title: string): string {
   return result === "" ? tidy(title) : result;
 }
 
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * ゲーム機の商品名から、色・エディションの初期値を作る。機種の語（機種マスターの名前など）を除いた残り。
+ * 何も残らなければ空
+ */
+export function consoleColorEdition(title: string, words: (string | null | undefined)[]): string {
+  let result = cleanWorkTitle(title);
+  for (const word of words) {
+    if (word) result = result.replace(new RegExp(escapeRegExp(word), "gi"), " ");
+  }
+  return tidy(result);
+}
+
 /** 候補の機種を、利用者の機種マスターの機種に対応づける。合わなければ null */
 export function matchPlatform(
   platforms: Platform[],

@@ -19,6 +19,15 @@ vi.mock("@/register/barcodeReader", () => ({
   createBarcodeReader: async () => ({ detect: async () => ["4902370548495"] }),
 }));
 
+// jsdom には画像の縮小がないので、縮小は偽物にする
+vi.mock("@/images/resize", async (orig) => ({
+  ...(await orig<typeof import("@/images/resize")>()),
+  prepareImage: async () => ({
+    original: new Blob(["o"], { type: "image/jpeg" }),
+    thumb: new Blob(["t"], { type: "image/jpeg" }),
+  }),
+}));
+
 const empty: Collection = { platforms, works: [], consoleModels: [], wishlistEditionIds: [] };
 
 const found: LookupResponse = {
@@ -186,6 +195,67 @@ test("候補から戻ると探す段に戻る", async () => {
   await screen.findByRole("list", { name: "候補" });
   await user.click(screen.getByRole("button", { name: "探し直す" }));
   expect(await screen.findByLabelText("JAN（バーコードの数字）")).toBeInTheDocument();
+});
+
+async function registerFirstCandidate(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "これを登録" }));
+  await user.click(await screen.findByRole("radio", { name: "4 良い" }));
+  await user.click(screen.getByRole("button", { name: "保存" }));
+}
+
+test("保存すると番号の欄に戻り、入力は空になる", async () => {
+  const { api } = renderPage();
+  const user = await searchJan("4902370548495");
+  await registerFirstCandidate(user);
+  expect(await screen.findByLabelText("JAN（バーコードの数字）")).toHaveValue("");
+  expect(api.registerSoftware).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("登録しました")).toBeInTheDocument();
+  // 次の登録の候補のために、持っているものを読み直している
+  expect(api.fetchCollection).toHaveBeenCalledTimes(2);
+});
+
+test("同じ JAN を続けて登録すると、2本目では1本目の版への追加が候補に出る", async () => {
+  const api = fakeApi();
+  const registered: Collection = {
+    ...empty,
+    works: [
+      {
+        id: "w-new",
+        title: "星降る丘",
+        createdAt: "2026-12-04T00:00:00Z",
+        editions: [
+          {
+            id: "e-new",
+            workId: "w-new",
+            platformId: "sw",
+            editionName: null,
+            jan: "4902370548495",
+            copies: [
+              {
+                id: "c1",
+                editionId: "e-new",
+                format: "package",
+                condition: 4,
+                hasBox: false,
+                hasManual: false,
+                memo: "",
+                createdAt: "2026-12-04T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  api.fetchCollection.mockResolvedValueOnce(empty).mockResolvedValue(registered);
+  renderPage({ api });
+  const user = await searchJan("4902370548495");
+  await registerFirstCandidate(user);
+  await user.type(await screen.findByLabelText("JAN（バーコードの数字）"), "4902370548495{Enter}");
+  await user.click(await screen.findByRole("button", { name: "これを登録" }));
+  expect(
+    await screen.findByRole("radio", { name: "「星降る丘」Nintendo Switchに2本目として追加" }),
+  ).toBeInTheDocument();
 });
 
 describe("カメラ", () => {
