@@ -19,6 +19,8 @@ export type ShelfItem = {
   count: number;
   latestAt: string;
   units: FilterUnit[];
+  /** 棚に出す画像。ソフトは作品の代表画像、なければ画像がある最初の版の画像 */
+  imageKey: string | null;
 };
 
 export function consoleTitle(model: ConsoleModel, platform: Platform): string {
@@ -59,6 +61,7 @@ export function toShelfItems(collection: Collection): ShelfItem[] {
       count: units.length,
       latestAt: latest(dates),
       units,
+      imageKey: work.coverImageKey ?? work.editions.find((e) => e.imageKey)?.imageKey ?? null,
     });
   }
 
@@ -80,6 +83,7 @@ export function toShelfItems(collection: Collection): ShelfItem[] {
         hasBox: u.hasBox,
         hasManual: u.hasManual,
       })),
+      imageKey: model.imageKey ?? null,
     });
   }
   return items;

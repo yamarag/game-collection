@@ -1,9 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { SourceId } from "../../relay/src/api-types";
 import type {
   Collection,
   Condition,
   ConsoleModel,
   Edition,
+  Photo,
   Platform,
   PlatformColor,
   Work,
@@ -27,6 +29,29 @@ export type ConsoleModelInput = {
   jan: string | null;
 };
 
+type ImageRef = string | null;
+type SourceFields = { imageKey: ImageRef; source: SourceId | "manual"; sourceRef: string | null };
+export type NewEdition = EditionInput & SourceFields;
+export type NewConsoleModel = ConsoleModelInput & SourceFields;
+
+export type SoftwareRegistration = {
+  target:
+    | { kind: "edition"; editionId: string }
+    | { kind: "work"; workId: string; edition: NewEdition }
+    | { kind: "new"; title: string; edition: NewEdition };
+  copy: CopyInput;
+  photoKeys: string[];
+};
+
+export type ConsoleRegistration = {
+  target: { kind: "model"; modelId: string } | { kind: "new"; model: NewConsoleModel };
+  unit: UnitInput;
+  photoKeys: string[];
+};
+
+export const DEFAULT_SOURCE_PRIORITY: SourceId[] = ["rakuten", "yahoo", "igdb"];
+const SOURCE_IDS = new Set<string>(DEFAULT_SOURCE_PRIORITY);
+
 export interface CollectionApi {
   fetchCollection(): Promise<Collection>;
   updateWorkTitle(workId: string, title: string): Promise<void>;
@@ -40,6 +65,10 @@ export interface CollectionApi {
   addConsoleUnit(modelId: string, input: UnitInput): Promise<void>;
   updateConsoleUnit(unitId: string, input: UnitInput): Promise<void>;
   deleteConsoleUnit(unitId: string): Promise<"unit" | "model">;
+  registerSoftware(input: SoftwareRegistration): Promise<{ workId: string; editionId: string }>;
+  registerConsole(input: ConsoleRegistration): Promise<{ modelId: string }>;
+  /** user_settings.source_priority。行がなければ既定の順。知らない名前と重複は除く */
+  fetchSourcePriority(): Promise<SourceId[]>;
 }
 
 type DbError = { message: string; code?: string } | null;
@@ -95,6 +124,10 @@ const toUnitRow = (i: UnitInput) => ({
 });
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- 行の型は Supabase の生成型がないので、ここで camelCase に直す */
+const toPhotos = (rows: any[] | null | undefined): Photo[] =>
+  [...(rows ?? [])]
+    .sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0))
+    .map((r) => ({ id: r.id, imageKey: r.image_key }));
 const toCopy = (r: any) => ({
   id: r.id,
   editionId: r.edition_id,
@@ -104,6 +137,7 @@ const toCopy = (r: any) => ({
   hasManual: r.has_manual,
   memo: r.memo,
   createdAt: r.created_at,
+  photos: toPhotos(r.photos),
 });
 const toEdition = (r: any): Edition => ({
   id: r.id,
@@ -111,11 +145,15 @@ const toEdition = (r: any): Edition => ({
   platformId: r.platform_id,
   editionName: r.edition_name,
   jan: r.jan,
+  imageKey: r.image_key ?? null,
+  source: r.source ?? null,
+  sourceRef: r.source_ref ?? null,
   copies: (r.copies ?? []).map(toCopy),
 });
 const toWork = (r: any): Work => ({
   id: r.id,
   title: r.title,
+  coverImageKey: r.cover_image_key ?? null,
   createdAt: r.created_at,
   editions: (r.editions ?? []).map(toEdition),
 });
@@ -128,6 +166,7 @@ const toUnit = (r: any) => ({
   hasAccessories: r.has_accessories,
   memo: r.memo,
   createdAt: r.created_at,
+  photos: toPhotos(r.photos),
 });
 const toModel = (r: any): ConsoleModel => ({
   id: r.id,
@@ -135,6 +174,7 @@ const toModel = (r: any): ConsoleModel => ({
   modelNumber: r.model_number,
   colorEdition: r.color_edition,
   jan: r.jan,
+  imageKey: r.image_key ?? null,
   units: (r.console_units ?? []).map(toUnit),
 });
 const toPlatform = (r: any): Platform => ({
@@ -146,9 +186,9 @@ const toPlatform = (r: any): Platform => ({
 });
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-const COPY_COLUMNS = "id, edition_id, format, condition, has_box, has_manual, memo, created_at";
-const UNIT_COLUMNS =
-  "id, console_model_id, condition, has_box, has_manual, has_accessories, memo, created_at";
+const PHOTO_COLUMNS = "photos(id, image_key, created_at)";
+const COPY_COLUMNS = `id, edition_id, format, condition, has_box, has_manual, memo, created_at, ${PHOTO_COLUMNS}`;
+const UNIT_COLUMNS = `id, console_model_id, condition, has_box, has_manual, has_accessories, memo, created_at, ${PHOTO_COLUMNS}`;
 
 // supabase/config.jsonc の api.max_rows と同じ。これを超える行は1回の読み込みでは返らない
 const PAGE = 1000;
@@ -196,7 +236,7 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
           client
             .from("works")
             .select(
-              `id, title, created_at, editions(id, work_id, platform_id, edition_name, jan, copies(${COPY_COLUMNS}))`,
+              `id, title, cover_image_key, created_at, editions(id, work_id, platform_id, edition_name, jan, image_key, source, source_ref, copies(${COPY_COLUMNS}))`,
             )
             .order("id")
             .range(from, to),
@@ -205,7 +245,7 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
           client
             .from("console_models")
             .select(
-              `id, platform_id, model_number, color_edition, jan, console_units(${UNIT_COLUMNS})`,
+              `id, platform_id, model_number, color_edition, jan, image_key, console_units(${UNIT_COLUMNS})`,
             )
             .order("id")
             .range(from, to),
@@ -248,5 +288,57 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
       insert("console_units", { console_model_id: modelId, ...toUnitRow(input) }),
     updateConsoleUnit: (unitId, input) => update("console_units", unitId, toUnitRow(input)),
     deleteConsoleUnit: (unitId) => rpc("delete_console_unit", { p_unit_id: unitId }, deleteFailed),
+    async registerSoftware({ target, copy, photoKeys }) {
+      const row = toCopyRow(copy);
+      const edition = target.kind === "edition" ? null : target.edition;
+      const result = await rpc<{ work_id: string; edition_id: string }>("register_software", {
+        p_work_id: target.kind === "work" ? target.workId : null,
+        p_title: target.kind === "new" ? target.title : null,
+        p_edition_id: target.kind === "edition" ? target.editionId : null,
+        p_platform_id: edition?.platformId ?? null,
+        p_edition_name: edition?.editionName ?? null,
+        p_jan: edition?.jan ?? null,
+        p_image_key: edition?.imageKey ?? null,
+        p_source: edition?.source ?? null,
+        p_source_ref: edition?.sourceRef ?? null,
+        p_format: row.format,
+        p_condition: row.condition,
+        p_has_box: row.has_box,
+        p_has_manual: row.has_manual,
+        p_memo: row.memo,
+        p_photo_keys: photoKeys,
+      });
+      return { workId: result.work_id, editionId: result.edition_id };
+    },
+    async registerConsole({ target, unit, photoKeys }) {
+      const model = target.kind === "new" ? target.model : null;
+      const result = await rpc<{ model_id: string }>("register_console", {
+        p_model_id: target.kind === "model" ? target.modelId : null,
+        p_platform_id: model?.platformId ?? null,
+        p_model_number: model?.modelNumber ?? null,
+        p_color_edition: model?.colorEdition ?? null,
+        p_jan: model?.jan ?? null,
+        p_image_key: model?.imageKey ?? null,
+        p_source: model?.source ?? null,
+        p_source_ref: model?.sourceRef ?? null,
+        p_condition: unit.condition,
+        p_has_box: unit.hasBox,
+        p_has_manual: unit.hasManual,
+        p_has_accessories: unit.hasAccessories,
+        p_memo: unit.memo,
+        p_photo_keys: photoKeys,
+      });
+      return { modelId: result.model_id };
+    },
+    async fetchSourcePriority() {
+      const { data, error } = await client
+        .from("user_settings")
+        .select("source_priority")
+        .maybeSingle();
+      check(error, loadFailed);
+      const saved = (data?.source_priority ?? DEFAULT_SOURCE_PRIORITY) as string[];
+      const order = [...new Set(saved)].filter((s): s is SourceId => SOURCE_IDS.has(s));
+      return order.length > 0 ? order : DEFAULT_SOURCE_PRIORITY;
+    },
   };
 }
