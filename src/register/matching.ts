@@ -1,0 +1,200 @@
+// 取得元の候補を、手元のコレクションに合わせる：機種の対応づけ、作品のタイトル、登録先の候補
+import { normalizeForSearch } from "@/collection/search";
+import type { Collection, Platform } from "@/collection/types";
+
+// 商品名に付く機種の語（長いものから照合する）
+const PLATFORM_WORDS = [
+  "Nintendo Switch 2",
+  "Nintendo Switch2",
+  "Nintendo Switch",
+  "Switch 2",
+  "Switch2",
+  "Switch",
+  "PlayStation Vita",
+  "PlayStation 5",
+  "PlayStation 4",
+  "PlayStation 3",
+  "PS Vita",
+  "PSVita",
+  "PS5",
+  "PS4",
+  "PS3",
+  "3DS",
+  "Xbox Series X\\|S",
+  "Xbox Series X",
+  "Xbox One",
+  "Wii U",
+  "WiiU",
+  "Wii",
+  "Steam",
+].join("|");
+
+const OPEN = "[\\(（【\\[［]";
+const CLOSE = "[\\)）】\\]］]";
+const PLATFORM_PATTERNS = [
+  // 【PS5】、(Nintendo Switch)、（Switch版）
+  new RegExp(`\\s*${OPEN}\\s*(?:${PLATFORM_WORDS})\\s*(?:版|ソフト)?\\s*${CLOSE}\\s*`, "gi"),
+  // 末尾の -Switch、／PS4
+  new RegExp(`\\s*[-－―–/／|｜]\\s*(?:${PLATFORM_WORDS})\\s*(?:版)?\\s*$`, "i"),
+  // Switch2版（英数字の語の途中は除く）
+  new RegExp(`(?<![A-Za-z0-9])\\s*(?:${PLATFORM_WORDS})\\s*版`, "gi"),
+  // for Nintendo Switch
+  new RegExp(`\\s+for\\s+(?:${PLATFORM_WORDS})(?![A-Za-z0-9])`, "gi"),
+];
+
+const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
+
+/** 取得元の商品名から機種の語を除き、作品のタイトルにする。全部消えたら元の文字列 */
+export function cleanWorkTitle(title: string): string {
+  let result = title;
+  for (const pattern of PLATFORM_PATTERNS) result = result.replace(pattern, " ");
+  result = tidy(result);
+  return result === "" ? tidy(title) : result;
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * ゲーム機の商品名から、色・エディションの初期値を作る。機種の語（機種マスターの名前など）を除いた残り。
+ * 何も残らなければ空
+ */
+export function consoleColorEdition(title: string, words: (string | null | undefined)[]): string {
+  let result = cleanWorkTitle(title);
+  for (const word of words) {
+    if (word) result = result.replace(new RegExp(escapeRegExp(word), "gi"), " ");
+  }
+  return tidy(result);
+}
+
+/** 候補の機種を、利用者の機種マスターの機種に対応づける。合わなければ null */
+export function matchPlatform(
+  platforms: Platform[],
+  candidate: { platformName: string | null; rawPlatform: string | null },
+): string | null {
+  if (candidate.platformName) {
+    const byName = platforms.find((p) => p.name === candidate.platformName);
+    if (byName) return byName.id;
+  }
+  if (candidate.rawPlatform) {
+    const raw = normalizeForSearch(candidate.rawPlatform);
+    const byRaw = platforms.find(
+      (p) => normalizeForSearch(p.name) === raw || normalizeForSearch(p.shortLabel) === raw,
+    );
+    if (byRaw) return byRaw.id;
+  }
+  return null;
+}
+
+const EDITION_WORDS =
+  /初回生産限定版|初回限定版|数量限定版|限定版|通常版|特装版|豪華版|廉価版|新価格版|ベスト版|コレクターズエディション|デラックスエディション|the best|best price/gi;
+
+// 比べるための形：機種の語・かっこ書き・版の語を除き、かなと全角半角をそろえ、記号を除く
+function titleKey(title: string): string {
+  const cleaned = cleanWorkTitle(title)
+    .replace(new RegExp(`${OPEN}[^\\)）】\\]］]*${CLOSE}`, "g"), " ")
+    .replace(EDITION_WORDS, " ");
+  return normalizeForSearch(cleaned).replace(/[・:：\-－―~〜!！?？'’"”.,、。/／]/g, "");
+}
+
+function bigrams(text: string): string[] {
+  const result: string[] = [];
+  for (let i = 0; i < text.length - 1; i++) result.push(text.slice(i, i + 2));
+  return result;
+}
+
+/**
+ * タイトルの似かた（0〜1）。比べる形で片方がもう片方を含めば1（短い方が3文字以上で、
+ * 長い方の半分以上の長さのとき）。それ以外は2文字ずつの組の一致度（Dice 係数）
+ */
+export function titleSimilarity(a: string, b: string): number {
+  const ka = titleKey(a);
+  const kb = titleKey(b);
+  if (ka === "" || kb === "") return 0;
+  if (ka === kb) return 1;
+  const [short, long] = ka.length <= kb.length ? [ka, kb] : [kb, ka];
+  if (short.length >= 3 && short.length * 2 >= long.length && long.includes(short)) return 1;
+  const ga = bigrams(ka);
+  const gb = bigrams(kb);
+  if (ga.length === 0 || gb.length === 0) return 0;
+  const rest = [...gb];
+  let hits = 0;
+  for (const g of ga) {
+    const i = rest.indexOf(g);
+    if (i >= 0) {
+      hits++;
+      rest.splice(i, 1);
+    }
+  }
+  return (2 * hits) / (ga.length + gb.length);
+}
+
+const SIMILAR_MIN = 0.6;
+const SIMILAR_MAX = 3;
+
+export type RegistrationTarget =
+  | {
+      kind: "edition";
+      editionId: string;
+      workTitle: string;
+      platformId: string;
+      copies: number;
+      wishlisted: boolean;
+    }
+  | { kind: "work"; workId: string; title: string; score: number }
+  | { kind: "model"; modelId: string; platformId: string; units: number };
+
+/**
+ * 登録先の候補。ソフトは同じ JAN の版（購入予定にだけある版も）→ 似たタイトルの作品（3件まで）。
+ * ゲーム機は同じ JAN の機種の情報。自動ではまとめず、画面で利用者が選ぶ
+ */
+export function registrationTargets(
+  collection: Collection,
+  input: { kind: "soft" | "console"; jan: string | null; title: string },
+): RegistrationTarget[] {
+  if (input.kind === "console") {
+    if (!input.jan) return [];
+    return collection.consoleModels
+      .filter((m) => m.jan === input.jan)
+      .map((m) => ({
+        kind: "model",
+        modelId: m.id,
+        platformId: m.platformId,
+        units: m.units.length,
+      }));
+  }
+
+  const wishlist = new Set(collection.wishlistEditionIds);
+  const sameEditions: RegistrationTarget[] = [];
+  const worksWithSame = new Set<string>();
+  if (input.jan) {
+    for (const work of collection.works) {
+      for (const edition of work.editions) {
+        if (edition.jan !== input.jan) continue;
+        worksWithSame.add(work.id);
+        sameEditions.push({
+          kind: "edition",
+          editionId: edition.id,
+          workTitle: work.title,
+          platformId: edition.platformId,
+          copies: edition.copies.length,
+          wishlisted: wishlist.has(edition.id),
+        });
+      }
+    }
+  }
+
+  const similar = collection.works
+    .filter((w) => !worksWithSame.has(w.id))
+    .map((w) => ({ work: w, score: titleSimilarity(input.title, w.title) }))
+    .filter((s) => s.score >= SIMILAR_MIN)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, SIMILAR_MAX)
+    .map(({ work, score }): RegistrationTarget => ({
+      kind: "work",
+      workId: work.id,
+      title: work.title,
+      score,
+    }));
+
+  return [...sameEditions, ...similar];
+}

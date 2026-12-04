@@ -41,6 +41,7 @@ supabase status -o env
 - `VITE_SUPABASE_URL`、`SUPABASE_URL`：`API_URL`
 - `VITE_SUPABASE_PUBLISHABLE_KEY`：`ANON_KEY`（または `PUBLISHABLE_KEY`）
 - `SUPABASE_SECRET_KEY`：`SERVICE_ROLE_KEY`（または `SECRET_KEY`）。手元のスクリプト専用で、画面側には入れない
+- `VITE_RELAY_URL`：中継役の URL。手元で中継役を動かすなら `http://localhost:8787`（下の「中継役」）。空でも動くが、登録画面で取得元を探せず、画像も付けられない
 
 ### 4. アカウントを作る
 
@@ -75,6 +76,8 @@ bun run tauri dev    # デスクトップアプリとして開く
 cp relay/.dev.vars.example relay/.dev.vars   # 値を入れる。relay/.dev.vars はコミットしない
 bun run --cwd relay dev                      # http://localhost:8787
 ```
+
+画面から使うときは、`.env.local` の `VITE_RELAY_URL` を `http://localhost:8787` にする。
 
 `relay/.dev.vars` に入れるもの（見本のコメントにも書いてある）：
 

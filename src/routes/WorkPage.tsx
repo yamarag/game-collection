@@ -3,11 +3,14 @@ import { useLocation, useNavigate, useParams, type To } from "react-router";
 import type { CopyInput, EditionInput } from "@/collection/api";
 import { useCollection, useCollectionMutation } from "@/collection/CollectionApiContext";
 import { deleteImpact } from "@/collection/deleteImpact";
+import { workImageKey } from "@/collection/shelf";
 import type { Copy, Edition, Platform, Work } from "@/collection/types";
 import { ConditionMeter } from "@/components/collection/ConditionMeter";
 import { CoverArt } from "@/components/collection/CoverArt";
+import { PhotoStrip } from "@/components/collection/PhotoStrip";
 import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import { Button } from "@/components/ui/button";
+import { useImageUrls, type ImageUrls } from "@/images/useImageUrls";
 import { CopyDialog } from "./detail/CopyDialog";
 import { DeleteDialog } from "./detail/DeleteDialog";
 import {
@@ -82,6 +85,18 @@ export default function WorkPage() {
   );
   const deleteCopy = useCollectionMutation((api, copyId: string) => api.deleteCopy(copyId));
 
+  const shownWork = collection?.works.find((w) => w.id === workId);
+  const imageUrls = useImageUrls(
+    shownWork
+      ? [
+          workImageKey(shownWork),
+          ...shownWork.editions.flatMap((e) =>
+            e.copies.flatMap((c) => (c.photos ?? []).map((p) => p.imageKey)),
+          ),
+        ]
+      : [],
+  );
+
   if (!collection) {
     return (
       <DetailPage backTo={backTo}>
@@ -131,6 +146,7 @@ export default function WorkPage() {
         work={work}
         platforms={platforms}
         total={total}
+        imageUrls={imageUrls}
         onEditTitle={() => openDialog({ type: "title" })}
         onAddEdition={() => openDialog({ type: "addEdition" })}
       />
@@ -141,6 +157,7 @@ export default function WorkPage() {
             key={edition.id}
             edition={edition}
             platform={platform}
+            imageUrls={imageUrls}
             onAddCopy={() => openDialog({ type: "addCopy", editionId: edition.id })}
             onEditEdition={() => openDialog({ type: "editEdition", edition })}
             onMoveEdition={() =>
@@ -260,18 +277,27 @@ function WorkHeader({
   work,
   platforms,
   total,
+  imageUrls,
   onEditTitle,
   onAddEdition,
 }: {
   work: Work;
   platforms: Platform[];
   total: number;
+  imageUrls: ImageUrls;
   onEditTitle: () => void;
   onAddEdition: () => void;
 }) {
   return (
     <div className="mt-2.5 mb-[30px] flex items-end gap-7 max-[760px]:flex-col max-[760px]:items-start">
-      {platforms[0] && <CoverArt title={work.title} platform={platforms[0]} size="detail" />}
+      {platforms[0] && (
+        <CoverArt
+          title={work.title}
+          platform={platforms[0]}
+          size="detail"
+          imageUrl={imageUrls.get(workImageKey(work) ?? "")?.original}
+        />
+      )}
       <div className="min-w-0">
         <h2 className="mb-2.5 text-[32px] leading-[1.15] font-medium text-balance">{work.title}</h2>
         <div className="flex flex-wrap items-center gap-1">
@@ -296,6 +322,7 @@ function WorkHeader({
 function EditionSection({
   edition,
   platform,
+  imageUrls,
   onAddCopy,
   onEditEdition,
   onMoveEdition,
@@ -304,6 +331,7 @@ function EditionSection({
 }: {
   edition: Edition;
   platform: Platform | undefined;
+  imageUrls: ImageUrls;
   onAddCopy: () => void;
   onEditEdition: () => void;
   onMoveEdition: () => void;
@@ -344,6 +372,7 @@ function EditionSection({
           <CopyRow
             key={copy.id}
             copy={copy}
+            imageUrls={imageUrls}
             onEdit={() => onEditCopy(copy)}
             onDelete={() => onDeleteCopy(copy)}
           />
@@ -355,10 +384,12 @@ function EditionSection({
 
 function CopyRow({
   copy,
+  imageUrls,
   onEdit,
   onDelete,
 }: {
   copy: Copy;
+  imageUrls: ImageUrls;
   onEdit: () => void;
   onDelete: () => void;
 }) {
@@ -400,6 +431,11 @@ function CopyRow({
         <span className="col-start-3 text-sm break-words max-[760px]:col-span-full max-[760px]:col-start-1">
           {copy.memo}
         </span>
+      )}
+      {copy.photos && copy.photos.length > 0 && (
+        <div className="col-span-full">
+          <PhotoStrip photos={copy.photos} urls={imageUrls} />
+        </div>
       )}
     </li>
   );

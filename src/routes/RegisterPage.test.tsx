@@ -1,0 +1,334 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import type { LookupResponse } from "../../relay/src/api-types";
+import { AuthProvider } from "@/auth/AuthProvider";
+import type { CollectionApi } from "@/collection/api";
+import { CollectionApiProvider } from "@/collection/CollectionApiContext";
+import { platforms } from "@/collection/testHelpers";
+import type { Collection } from "@/collection/types";
+import { Toaster } from "@/components/ui/sonner";
+import { RelayError, type RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
+import RegisterPage from "./RegisterPage";
+
+// カメラの読み取りは偽物にする（wasm を読まない）
+vi.mock("@/register/barcodeReader", () => ({
+  createBarcodeReader: async () => ({ detect: async () => ["4902370548495"] }),
+}));
+
+// jsdom には画像の縮小がないので、縮小は偽物にする
+vi.mock("@/images/resize", async (orig) => ({
+  ...(await orig<typeof import("@/images/resize")>()),
+  prepareImage: async () => ({
+    original: new Blob(["o"], { type: "image/jpeg" }),
+    thumb: new Blob(["t"], { type: "image/jpeg" }),
+  }),
+}));
+
+const empty: Collection = { platforms, works: [], consoleModels: [], wishlistEditionIds: [] };
+
+const found: LookupResponse = {
+  candidates: [
+    {
+      source: "yahoo",
+      sourceRef: "shop_123",
+      title: "星降る丘 -Switch",
+      rawTitle: "【新品】星降る丘 -Switch",
+      platformName: "Nintendo Switch",
+      rawPlatform: null,
+      jan: "4902370548495",
+      imageUrl: "https://item-shopping.c.yimg.jp/i/a.jpg",
+      itemUrl: "https://store.shopping.yahoo.co.jp/x",
+    },
+  ],
+  attempts: [
+    { source: "rakuten", status: "empty" },
+    { source: "yahoo", status: "found" },
+  ],
+};
+
+function fakeApi(collection: Collection = empty) {
+  return {
+    fetchCollection: vi.fn(async () => collection),
+    fetchSourcePriority: vi.fn(async () => ["yahoo", "rakuten", "igdb"]),
+    registerSoftware: vi.fn(async () => ({ workId: "w-new", editionId: "e-new" })),
+    registerConsole: vi.fn(async () => ({ modelId: "m-new" })),
+  } as unknown as CollectionApi & {
+    fetchCollection: ReturnType<typeof vi.fn>;
+    fetchSourcePriority: ReturnType<typeof vi.fn>;
+    registerSoftware: ReturnType<typeof vi.fn>;
+    registerConsole: ReturnType<typeof vi.fn>;
+  };
+}
+
+function fakeRelay(lookup: RelayApi["lookup"] = async () => found) {
+  return {
+    lookup: vi.fn(lookup),
+    fetchImage: vi.fn(async () => new Blob(["img"], { type: "image/jpeg" })),
+    uploadImage: vi.fn(async () => "key"),
+    signImages: vi.fn(async () => ({ expiresAt: "2099-01-01T00:00:00Z", urls: {} })),
+  };
+}
+
+function renderPage({
+  api = fakeApi(),
+  relay = fakeRelay() as RelayApi | null,
+}: { api?: ReturnType<typeof fakeApi>; relay?: RelayApi | null } = {}) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider client={createFakeClient(fakeSession()).client}>
+        <CollectionApiProvider api={api}>
+          <RelayApiProvider api={relay}>
+            <MemoryRouter initialEntries={["/register"]}>
+              <RegisterPage />
+            </MemoryRouter>
+          </RelayApiProvider>
+        </CollectionApiProvider>
+      </AuthProvider>
+      <Toaster />
+    </QueryClientProvider>,
+  );
+  return { api, relay, queryClient };
+}
+
+async function searchJan(text: string) {
+  const user = userEvent.setup();
+  const input = await screen.findByLabelText("JAN（バーコードの数字）");
+  await user.type(input, `${text}{Enter}`);
+  return user;
+}
+
+test("番号を入れて Enter で、優先順の sources と直した JAN で探す", async () => {
+  const { api, relay } = renderPage();
+  await waitFor(() => expect(api.fetchSourcePriority).toHaveBeenCalled());
+  await searchJan("４９０２３７０５４８４９５");
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      jan: "4902370548495",
+      sources: ["yahoo", "rakuten", "igdb"],
+    }),
+  );
+});
+
+test("取得元の順を読み込む前に探したら、読み込んでからその順で探す", async () => {
+  const api = fakeApi();
+  let resolve: (v: string[]) => void = () => {};
+  api.fetchSourcePriority.mockImplementation(() => new Promise((r) => (resolve = r)));
+  const { relay } = renderPage({ api });
+  await searchJan("4902370548495");
+  expect(relay!.lookup).not.toHaveBeenCalled();
+  resolve(["igdb", "yahoo", "rakuten"]);
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      jan: "4902370548495",
+      sources: ["igdb", "yahoo", "rakuten"],
+    }),
+  );
+});
+
+test("取得元の順を読めなければ、既定の順で探す", async () => {
+  const api = fakeApi();
+  api.fetchSourcePriority.mockRejectedValue(new Error("network"));
+  const { relay } = renderPage({ api });
+  await searchJan("4902370548495");
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      jan: "4902370548495",
+      sources: ["rakuten", "yahoo", "igdb"],
+    }),
+  );
+});
+
+test("JAN の桁が違うと探さずに理由を出す", async () => {
+  const { relay } = renderPage();
+  await searchJan("12345");
+  expect(screen.getByText("JANは8桁か13桁の数字で入れてください")).toBeInTheDocument();
+  expect(relay!.lookup).not.toHaveBeenCalled();
+});
+
+test("候補と、取得元ごとの結果と、クレジットを出す", async () => {
+  renderPage();
+  await searchJan("4902370548495");
+  const list = await screen.findByRole("list", { name: "候補" });
+  expect(within(list).getByText("星降る丘 -Switch")).toBeInTheDocument();
+  expect(within(list).getByText(/Yahoo!/)).toBeInTheDocument();
+  // 画像はタイトルの隣の飾りなので alt は空。取得元へ参照元を送らない
+  expect(list.querySelector("img")).toHaveAttribute("referrerpolicy", "no-referrer");
+  expect(screen.getByText("楽天：見つかりませんでした")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Webサービス by Yahoo! JAPAN" })).toHaveAttribute(
+    "href",
+    "https://developer.yahoo.co.jp/sitemap/",
+  );
+  expect(screen.getByRole("link", { name: "Supported by Rakuten Developers" })).toBeInTheDocument();
+});
+
+test("他の取得元で探すと、その取得元だけで探し直す。JAN では IGDB を押せない", async () => {
+  const { relay } = renderPage();
+  const user = await searchJan("4902370548495");
+  const others = await screen.findByRole("group", { name: "他の取得元で探す" });
+  expect(within(others).getByRole("button", { name: "IGDB" })).toBeDisabled();
+  await user.click(within(others).getByRole("button", { name: "楽天" }));
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenLastCalledWith({ jan: "4902370548495", sources: ["rakuten"] }),
+  );
+});
+
+test("タイトルと機種で探す", async () => {
+  const { relay } = renderPage();
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("radio", { name: "タイトル" }));
+  await user.type(screen.getByLabelText("タイトル"), "星降る丘");
+  await user.click(screen.getByRole("combobox", { name: "機種（任意）" }));
+  await user.click(await screen.findByRole("option", { name: "Nintendo Switch" }));
+  await user.click(screen.getByRole("button", { name: "探す" }));
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      title: "星降る丘",
+      platform: "Nintendo Switch",
+      sources: ["yahoo", "rakuten", "igdb"],
+    }),
+  );
+});
+
+test("中継役がないと手入力だけを出し、理由を出す", async () => {
+  renderPage({ relay: null });
+  expect(
+    await screen.findByText(
+      "中継役のURL（VITE_RELAY_URL）が設定されていないので、取得元で探せません",
+    ),
+  ).toBeInTheDocument();
+  expect(screen.queryByLabelText("JAN（バーコードの数字）")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "手入力で登録する" }));
+  expect(await screen.findByRole("heading", { name: "登録する内容" })).toBeInTheDocument();
+});
+
+test("中継役が 503 を返したらメッセージを出し、手入力にできる", async () => {
+  renderPage({
+    relay: fakeRelay(async () => {
+      throw new RelayError("auth_unavailable", "ログインを確かめられませんでした", 503);
+    }),
+  });
+  const user = await searchJan("4902370548495");
+  expect(await screen.findByRole("alert")).toHaveTextContent("ログインを確かめられませんでした");
+  await user.click(screen.getByRole("button", { name: "手入力にする" }));
+  expect(await screen.findByRole("heading", { name: "登録する内容" })).toBeInTheDocument();
+});
+
+test("候補から手入力にすると、探した JAN を入れておく", async () => {
+  renderPage({ relay: fakeRelay(async () => ({ candidates: [], attempts: [] })) });
+  const user = await searchJan("4902370548495");
+  await user.click(await screen.findByRole("button", { name: "手入力にする" }));
+  expect(await screen.findByLabelText("JAN")).toHaveValue("4902370548495");
+});
+
+test("タイトルで探してから手入力にすると、タイトルと機種を入れておく", async () => {
+  renderPage({ relay: fakeRelay(async () => ({ candidates: [], attempts: [] })) });
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("radio", { name: "タイトル" }));
+  await user.type(screen.getByLabelText("タイトル"), "星降る丘");
+  await user.click(screen.getByRole("combobox", { name: "機種（任意）" }));
+  await user.click(await screen.findByRole("option", { name: "Nintendo Switch" }));
+  await user.click(screen.getByRole("button", { name: "探す" }));
+  await user.click(await screen.findByRole("button", { name: "手入力にする" }));
+  expect(await screen.findByLabelText("タイトル")).toHaveValue("星降る丘");
+  expect(screen.getByRole("combobox", { name: "機種" })).toHaveTextContent("Nintendo Switch");
+  expect(screen.getByLabelText("JAN")).toHaveValue("");
+});
+
+test("候補から戻ると探す段に戻る", async () => {
+  renderPage();
+  const user = await searchJan("4902370548495");
+  await screen.findByRole("list", { name: "候補" });
+  await user.click(screen.getByRole("button", { name: "探し直す" }));
+  expect(await screen.findByLabelText("JAN（バーコードの数字）")).toBeInTheDocument();
+});
+
+async function registerFirstCandidate(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "これを登録" }));
+  await user.click(await screen.findByRole("radio", { name: "4 良い" }));
+  await user.click(screen.getByRole("button", { name: "保存" }));
+}
+
+test("保存すると番号の欄に戻り、入力は空になる", async () => {
+  const { api } = renderPage();
+  const user = await searchJan("4902370548495");
+  await registerFirstCandidate(user);
+  expect(await screen.findByLabelText("JAN（バーコードの数字）")).toHaveValue("");
+  expect(api.registerSoftware).toHaveBeenCalledTimes(1);
+  expect(await screen.findByText("登録しました")).toBeInTheDocument();
+  // 次の登録の候補のために、持っているものを読み直している
+  expect(api.fetchCollection).toHaveBeenCalledTimes(2);
+});
+
+test("同じ JAN を続けて登録すると、2本目では1本目の版への追加が候補に出る", async () => {
+  const api = fakeApi();
+  const registered: Collection = {
+    ...empty,
+    works: [
+      {
+        id: "w-new",
+        title: "星降る丘",
+        createdAt: "2026-12-04T00:00:00Z",
+        editions: [
+          {
+            id: "e-new",
+            workId: "w-new",
+            platformId: "sw",
+            editionName: null,
+            jan: "4902370548495",
+            copies: [
+              {
+                id: "c1",
+                editionId: "e-new",
+                format: "package",
+                condition: 4,
+                hasBox: false,
+                hasManual: false,
+                memo: "",
+                createdAt: "2026-12-04T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  api.fetchCollection.mockResolvedValueOnce(empty).mockResolvedValue(registered);
+  renderPage({ api });
+  const user = await searchJan("4902370548495");
+  await registerFirstCandidate(user);
+  await user.type(await screen.findByLabelText("JAN（バーコードの数字）"), "4902370548495{Enter}");
+  await user.click(await screen.findByRole("button", { name: "これを登録" }));
+  expect(
+    await screen.findByRole("radio", { name: "「星降る丘」Nintendo Switchに2本目として追加" }),
+  ).toBeInTheDocument();
+});
+
+describe("カメラ", () => {
+  beforeEach(() => {
+    HTMLMediaElement.prototype.play = vi.fn(async () => {});
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop: vi.fn() }] })) },
+    });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "mediaDevices");
+  });
+
+  test("カメラで読めた JAN で探す", async () => {
+    const { relay } = renderPage();
+    await userEvent.click(await screen.findByRole("radio", { name: "カメラ" }));
+    await waitFor(
+      () =>
+        expect(relay!.lookup).toHaveBeenCalledWith(
+          expect.objectContaining({ jan: "4902370548495" }),
+        ),
+      { timeout: 2000 },
+    );
+  });
+});

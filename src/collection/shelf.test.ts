@@ -120,3 +120,50 @@ describe("sortShelfItems", () => {
     expect(list.map((i) => i.id)).toEqual(before);
   });
 });
+
+test("imageKey は作品の代表画像、なければ画像がある最初の版の画像", () => {
+  const withCover = {
+    ...work("w1", "代表あり", [{ pf: "sw", copies: 1 }]),
+    coverImageKey: "cover",
+  };
+  const base = work("w2", "版だけ", [
+    { pf: "sw", copies: 1 },
+    { pf: "ps4", copies: 1 },
+  ]);
+  const editionOnly = {
+    ...base,
+    editions: base.editions.map((e, i) => ({ ...e, imageKey: i === 1 ? "ed-img" : null })),
+  };
+  const none = work("w3", "なし", [{ pf: "sw", copies: 1 }]);
+  const items = toShelfItems(collection([withCover, editionOnly, none]));
+  expect(Object.fromEntries(items.map((i) => [i.id, i.imageKey]))).toEqual({
+    w1: "cover",
+    w2: "ed-img",
+    w3: null,
+  });
+});
+
+test("ゲーム機の imageKey は機種の情報の画像", () => {
+  const model = {
+    id: "m1",
+    platformId: "sw",
+    modelNumber: null,
+    colorEdition: null,
+    jan: null,
+    imageKey: "model-img",
+    units: [
+      {
+        id: "u1",
+        consoleModelId: "m1",
+        condition: 3 as const,
+        hasBox: true,
+        hasManual: true,
+        hasAccessories: true,
+        memo: "",
+        createdAt: "2026-01-01T00:00:00Z",
+      },
+    ],
+  };
+  const [item] = toShelfItems(collection([], [model]));
+  expect(item.imageKey).toBe("model-img");
+});
