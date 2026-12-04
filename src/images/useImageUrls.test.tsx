@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
@@ -10,8 +10,11 @@ import { useImageUrls } from "./useImageUrls";
 
 const fakeRelay = fakeSigningRelay;
 
+// アプリと同じく、画面に戻ったときの読み直しは既定で切っておく
 function wrapper(relay: RelayApi | null) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  });
   return ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
@@ -58,4 +61,33 @@ test("頼むのに失敗したら空", async () => {
   const { result } = renderHook(() => useImageUrls(["k1"]), { wrapper: wrapper(relay) });
   await waitFor(() => expect(relay.signImages).toHaveBeenCalled());
   expect(result.current.size).toBe(0);
+});
+
+test("キーが増えても、新しい URL が届くまで前の URL を出し続ける", async () => {
+  const relay = fakeRelay();
+  const { result, rerender } = renderHook(({ keys }) => useImageUrls(keys), {
+    wrapper: wrapper(relay),
+    initialProps: { keys: ["k1"] },
+  });
+  await waitFor(() => expect(result.current.size).toBe(1));
+  relay.signImages.mockImplementationOnce(() => new Promise(() => {}));
+  rerender({ keys: ["k1", "k2"] });
+  expect(result.current.get("k1")).toBeDefined();
+});
+
+test("期限が近い URL は、画面に戻ったときに取り直す", async () => {
+  const relay = fakeRelay();
+  // 期限まで1分（取り直しの目安の5分前を過ぎている）
+  relay.signImages.mockImplementation(async (keys: string[]) => ({
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    urls: Object.fromEntries(keys.map((k) => [k, { original: `o/${k}`, thumb: `t/${k}` }])),
+  }));
+  const { result } = renderHook(() => useImageUrls(["k1"]), { wrapper: wrapper(relay) });
+  await waitFor(() => expect(result.current.size).toBe(1));
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  await waitFor(() => expect(relay.signImages).toHaveBeenCalledTimes(2));
+  focusManager.setFocused(undefined);
 });

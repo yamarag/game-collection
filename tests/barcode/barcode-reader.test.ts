@@ -32,3 +32,9 @@ test("バーコードのない画像では空", async () => {
   const blank = readFileSync("src-tauri/icons/32x32.png");
   expect(await reader.detect(new Blob([blank], { type: "image/png" }))).toEqual([]);
 });
+
+test("読み取りの仕組み（wasm）を読み込めなければ失敗を返し、次はやり直せる", async () => {
+  await expect(createBarcodeReader({ wasmBinary: new ArrayBuffer(8) })).rejects.toThrow();
+  const reader = await createBarcodeReader({ wasmBinary });
+  expect(await reader.detect(new Blob([png], { type: "image/png" }))).toEqual(["4902370548495"]);
+});

@@ -295,3 +295,22 @@ test("登録先の候補が変わったら、前の選択を外して選び直�
   expect(screen.getByRole("radio", { name: "新しい作品として登録" })).not.toBeChecked();
   expect(save()).toBeDisabled();
 });
+
+test("候補から来たときは取得元のクレジットを出す", () => {
+  renderForm();
+  expect(screen.getByRole("link", { name: "Webサービス by Yahoo! JAPAN" })).toBeInTheDocument();
+});
+
+test("手入力では取得元のクレジットを出さない", () => {
+  renderForm({ cand: null });
+  expect(
+    screen.queryByRole("link", { name: "Webサービス by Yahoo! JAPAN" }),
+  ).not.toBeInTheDocument();
+});
+
+test("登録先の候補は、作品と版の欄の後に出す（入力中に欄が動かない）", () => {
+  renderForm({ data: collection([work("w2", "星降る丘", [{ pf: "ps4", copies: 1 }])]) });
+  const title = screen.getByLabelText("タイトル");
+  const targets = screen.getByRole("group", { name: "登録先" });
+  expect(title.compareDocumentPosition(targets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

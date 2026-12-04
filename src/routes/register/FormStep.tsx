@@ -16,6 +16,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ImageSource } from "@/images/upload";
 import { SOURCE_LABELS } from "@/register/labels";
+import { SourceCredits } from "@/register/SourceCredits";
 import {
   cleanWorkTitle,
   consoleColorEdition,
@@ -302,6 +303,40 @@ export function FormStep({
     />
   );
 
+  // 登録先の候補は入力中のタイトル・JAN から出し直すので、入力欄より後に置き、出ても欄が動かないようにする
+  const targetChoice = targets.length > 0 && (
+    <fieldset className="grid gap-2">
+      <legend className="mb-1.5 text-[13px] text-muted-foreground">登録先</legend>
+      {[
+        ...targets.map((t) => ({ key: targetKey(t), label: targetLabel(t, collection) })),
+        {
+          key: NEW,
+          label: kind === "soft" ? "新しい作品として登録" : "新しい機種の情報として登録",
+        },
+      ].map((option) => (
+        <label
+          key={option.key}
+          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-[15px] has-checked:border-selection has-checked:bg-selection-soft has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
+        >
+          <input
+            type="radio"
+            name="registration-target"
+            value={option.key}
+            checked={choiceKey === option.key}
+            onChange={() => setChoice({ key: option.key, among })}
+            className="size-4 accent-[var(--selection)]"
+          />
+          {option.label}
+        </label>
+      ))}
+      {target === null && (
+        <p className="text-sm text-muted-foreground">
+          すでに持っているものと同じかもしれません。どこに登録するか選んでください
+        </p>
+      )}
+    </fieldset>
+  );
+
   return (
     <div className="grid gap-5">
       <div className="grid gap-1">
@@ -337,39 +372,6 @@ export function FormStep({
         ))}
       </ToggleGroup>
 
-      {targets.length > 0 && (
-        <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-[13px] text-muted-foreground">登録先</legend>
-          {[
-            ...targets.map((t) => ({ key: targetKey(t), label: targetLabel(t, collection) })),
-            {
-              key: NEW,
-              label: kind === "soft" ? "新しい作品として登録" : "新しい機種の情報として登録",
-            },
-          ].map((option) => (
-            <label
-              key={option.key}
-              className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-[15px] has-checked:border-selection has-checked:bg-selection-soft has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-            >
-              <input
-                type="radio"
-                name="registration-target"
-                value={option.key}
-                checked={choiceKey === option.key}
-                onChange={() => setChoice({ key: option.key, among })}
-                className="size-4 accent-[var(--selection)]"
-              />
-              {option.label}
-            </label>
-          ))}
-          {target === null && (
-            <p className="text-sm text-muted-foreground">
-              すでに持っているものと同じかもしれません。どこに登録するか選んでください
-            </p>
-          )}
-        </fieldset>
-      )}
-
       {kind === "soft" ? (
         <>
           {showNewFields && (
@@ -388,6 +390,7 @@ export function FormStep({
               {coverPicker}
             </Section>
           )}
+          {targetChoice}
           <Section title="1本">
             <CopyFields value={copy} onChange={setCopy} />
           </Section>
@@ -403,6 +406,7 @@ export function FormStep({
               {coverPicker}
             </Section>
           )}
+          {targetChoice}
           <Section title="1台">
             <UnitFields value={unit} onChange={setUnit} />
           </Section>
@@ -440,6 +444,7 @@ export function FormStep({
           {pending ? "保存しています…" : "保存"}
         </Button>
       </div>
+      {candidate && <SourceCredits />}
     </div>
   );
 }

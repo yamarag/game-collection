@@ -40,17 +40,21 @@ export async function createBarcodeReader(
       return wrap(new native({ formats: FORMATS.filter((f) => supported.includes(f)) }));
     }
   }
-  const { BarcodeDetector, prepareZXingModule } = await import("barcode-detector/ponyfill");
-  if (opts.wasmBinary) {
-    prepareZXingModule({ overrides: { wasmBinary: opts.wasmBinary } });
-  } else {
-    const { default: wasmUrl } = await import("zxing-wasm/reader/zxing_reader.wasm?url");
-    prepareZXingModule({
-      overrides: {
+  const { BarcodeDetector, prepareZXingModule, purgeZXingModule } =
+    await import("barcode-detector/ponyfill");
+  const locate = opts.wasmBinary
+    ? { wasmBinary: opts.wasmBinary }
+    : await import("zxing-wasm/reader/zxing_reader.wasm?url").then(({ default: wasmUrl }) => ({
         locateFile: (path: string, prefix: string) =>
           path.endsWith(".wasm") ? wasmUrl : prefix + path,
-      },
-    });
+      }));
+  // ここで読み込んでおく。読み込めない（電波が弱いなど）ときは失敗を返し、画面は理由を出す。
+  // 失敗した読み込みは残すと次も失敗し続けるので、捨てて次にやり直せるようにする
+  try {
+    await prepareZXingModule({ overrides: locate, fireImmediately: true });
+  } catch (error) {
+    purgeZXingModule();
+    throw error;
   }
   return wrap(new BarcodeDetector({ formats: FORMATS as never[] }) as unknown as Detector);
 }

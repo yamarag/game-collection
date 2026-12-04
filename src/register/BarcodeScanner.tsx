@@ -4,9 +4,13 @@ import { getBackCameraStream } from "./camera";
 
 const INTERVAL_MS = 200;
 
-// 読み取りの仕組み（wasm）の準備は1回だけにする
+// 読み取りの仕組み（wasm）の準備は1回だけにする。失敗したら、次に開いたときにやり直す
 let sharedReader: Promise<BarcodeReader> | null = null;
-const defaultReader = () => (sharedReader ??= createBarcodeReader());
+const defaultReader = () =>
+  (sharedReader ??= createBarcodeReader().catch((error: unknown) => {
+    sharedReader = null;
+    throw error;
+  }));
 
 /**
  * 背面カメラの映像からバーコードを読む。読み違いを減らすため、同じ値を2回続けて読めたときだけ採用する。

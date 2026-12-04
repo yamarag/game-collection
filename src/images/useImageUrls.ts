@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthProvider";
 import { useRelayApi } from "@/relay/RelayApiContext";
 
@@ -42,6 +42,10 @@ export function useImageUrls(imageKeys: readonly (string | null | undefined)[]):
       };
     },
     staleTime: (q) => untilRefresh(q.state.data),
+    // 画面がしばらく裏にあると定期の取り直しが止まるので、戻ったときに期限が近ければ取り直す
+    refetchOnWindowFocus: true,
+    // 登録してキーが増えたときも、新しい URL が届くまで今の画像を出し続ける
+    placeholderData: keepPreviousData,
     refetchInterval: (q) =>
       q.state.data ? Math.max(untilRefresh(q.state.data), MIN_REFRESH_MS) : false,
   });
