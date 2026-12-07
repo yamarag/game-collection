@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
@@ -106,6 +106,7 @@ function renderPage({
                 <Route path="*" element={<p>ほかの画面</p>} />
               </Routes>
               <Where />
+              <Link to="/register">メニューの登録</Link>
             </MemoryRouter>
           </RelayApiProvider>
         </CollectionApiProvider>
@@ -425,6 +426,22 @@ describe("「買った」から登録", () => {
     expect(
       (await screen.findAllByText("登録しました。購入予定から外しました")).length,
     ).toBeGreaterThan(0);
+  });
+
+  test("保存せずにメニューの登録へ移ると、ふつうの登録に戻り、購入予定から外さない", async () => {
+    const { api } = renderPage({ api: fakeApi(wished), entry: "/register?wishlist=i1" });
+    await screen.findByRole("radio", {
+      name: "「星降る丘」Nintendo Switch（購入予定にある版）として登録",
+    });
+    await userEvent.click(screen.getByRole("link", { name: "メニューの登録" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/register$/);
+    expect(await screen.findByLabelText("JAN（バーコードの数字）")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("radio", {
+        name: "「星降る丘」Nintendo Switch（購入予定にある版）として登録",
+      }),
+    ).not.toBeInTheDocument();
+    expect(api.registerPurchase).not.toHaveBeenCalled();
   });
 
   test("購入予定が消されていたら理由を出す", async () => {

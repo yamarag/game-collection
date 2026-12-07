@@ -32,10 +32,19 @@ function readInitialQuery(params: URLSearchParams): LookupRequest | null {
   return title ? { title } : null;
 }
 
+type Purpose = "own" | "wish";
+
 /**
- * 登録画面。purpose が wish なら購入予定の追加（探す・候補は同じで、入力の段だけ購入予定用）
+ * 登録画面。purpose が wish なら購入予定の追加（探す・候補は同じで、入力の段だけ購入予定用）。
+ * ?wishlist= のあり・なしや purpose が変わったら作り直す。同じ部品が使い回されると、
+ * 「買った」から開いたまま上のメニューの「登録」へ移っても、購入予定から外す登録が残るため
  */
-export default function RegisterPage({ purpose = "own" }: { purpose?: "own" | "wish" }) {
+export default function RegisterPage({ purpose = "own" }: { purpose?: Purpose }) {
+  const [params] = useSearchParams();
+  return <RegisterScreen key={`${purpose}:${params.get("wishlist") ?? ""}`} purpose={purpose} />;
+}
+
+function RegisterScreen({ purpose }: { purpose: Purpose }) {
   const wish = purpose === "wish";
   const verb = wish ? "追加" : "登録";
   const navigate = useNavigate();
