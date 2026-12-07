@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   BACKUP_TABLES,
   danglingReferences,
+  duplicateKeys,
   IMAGE_COLUMNS,
   type BackupSnapshot,
   type Row,
@@ -114,13 +115,21 @@ export async function restoreSnapshot(
   if (!source || !owners.includes(source)) {
     throw new Error("戻す元の利用者の行がバックアップにありません");
   }
-  // 参照先のない行があると、戻す途中で外部キーに止められ、--replace なら消した後で止まる
+  // 戻す行を、戻す先に触れる前に確かめる。戻す途中で止まると、--replace なら消した後で止まる
   const sourceTables = Object.fromEntries(
     BACKUP_TABLES.map((table) => [
       table,
       (snapshot.tables[table] ?? []).filter((row) => row.owner_id === source),
     ]),
   );
+  // 主キーが重なる行があると、主キーの重複に止められる
+  const duplicates = duplicateKeys(sourceTables);
+  if (duplicates.length > 0) {
+    throw new Error(
+      `バックアップに主キーが重なる行があります（${duplicates.slice(0, 5).join(", ")}）。別の日のバックアップを使ってください`,
+    );
+  }
+  // 参照先のない行があると、外部キーに止められる
   const dangling = danglingReferences(sourceTables);
   if (dangling.length > 0) {
     throw new Error(

@@ -111,3 +111,28 @@ test("表の間で参照が合わないバックアップは、戻す先に触�
     /参照が合わない.*editions\.work_id=w9/,
   );
 });
+
+test("主キーが重なる行があるバックアップは、戻す先に触れる前に断る", async () => {
+  const snap = {
+    version: 1,
+    createdAt: "",
+    tables: {
+      platforms: [
+        { id: "p1", owner_id: "a" },
+        { id: "p1", owner_id: "a" },
+      ],
+      works: [],
+    },
+  } as unknown as BackupSnapshot;
+  const admin = new Proxy(
+    {},
+    {
+      get() {
+        throw new Error("戻す先に触れた");
+      },
+    },
+  ) as SupabaseClient;
+  await expect(restoreSnapshot(admin, snap, { targetOwnerId: "a", replace: true })).rejects.toThrow(
+    /主キーが重なる.*platforms\.id=p1/,
+  );
+});

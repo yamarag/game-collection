@@ -72,24 +72,50 @@ export function danglingReferences(tables: Partial<Record<TableName, Row[]>>): s
   return dangling;
 }
 
+/** 主キーが重なる行を「表.主キー=値」で返す（値ごとに1つ）。空なら、戻すときに主キーの重複で止まらない */
+export function duplicateKeys(tables: Partial<Record<TableName, Row[]>>): string[] {
+  const duplicates: string[] = [];
+  for (const table of BACKUP_TABLES) {
+    const key = primaryKeyOf(table);
+    const seen = new Set<unknown>();
+    const reported = new Set<unknown>();
+    for (const row of tables[table] ?? []) {
+      const value = row[key];
+      if (!seen.has(value)) {
+        seen.add(value);
+      } else if (!reported.has(value)) {
+        reported.add(value);
+        duplicates.push(`${table}.${key}=${String(value)}`);
+      }
+    }
+  }
+  return duplicates;
+}
+
 const SNAPSHOT_ATTEMPTS = 3;
 
 /**
  * 全表を読む。表は1つずつ読むので、読むあいだに行が足されたり消されたりすると、
- * 参照先のない行が入ることがある（戻すときに外部キーで止まる）。そのときは全表を読み直す
+ * 参照先のない行が入ることがある（戻すときに外部キーで止まる）。そのときは全表を読み直す。
+ * 主キーが重なる行（戻すときに主キーの重複で止まる）があるときも読み直す
  */
 export async function takeSnapshot(
   read: (table: TableName) => Promise<Row[]>,
   now: Date,
 ): Promise<BackupSnapshot> {
-  let dangling: string[] = [];
+  let problem = "";
   for (let attempt = 0; attempt < SNAPSHOT_ATTEMPTS; attempt++) {
     const tables = {} as Record<TableName, Row[]>;
     for (const table of BACKUP_TABLES) tables[table] = await read(table);
-    dangling = danglingReferences(tables);
-    if (dangling.length === 0) return { version: 1, createdAt: now.toISOString(), tables };
+    const duplicates = duplicateKeys(tables);
+    const dangling = danglingReferences(tables);
+    if (duplicates.length === 0 && dangling.length === 0) {
+      return { version: 1, createdAt: now.toISOString(), tables };
+    }
+    problem =
+      duplicates.length > 0
+        ? `主キーが重なる行があります（${duplicates.slice(0, 5).join(", ")}）`
+        : `表の間で参照が合わない行があります（${dangling.slice(0, 5).join(", ")}）`;
   }
-  throw new Error(
-    `読み直しても、表の間で参照が合わない行があります（${dangling.slice(0, 5).join(", ")}）`,
-  );
+  throw new Error(`読み直しても、${problem}`);
 }

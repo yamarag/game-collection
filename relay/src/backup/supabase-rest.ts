@@ -6,18 +6,18 @@ export async function fetchAllRows(
   opts: { supabaseUrl: string; secretKey: string; fetch: typeof fetch; pageSize?: number },
 ): Promise<Row[]> {
   const pageSize = opts.pageSize ?? 1000;
-  const params = new URLSearchParams({ select: "*", order: primaryKeyOf(table) });
-  const url = `${opts.supabaseUrl.replace(/\/+$/, "")}/rest/v1/${table}?${params}`;
+  const key = primaryKeyOf(table);
+  const base = `${opts.supabaseUrl.replace(/\/+$/, "")}/rest/v1/${table}`;
   const rows: Row[] = [];
-  // サーバー側の上限（max_rows）で頼んだ件数より短く返ることがあるので、空のページまで続ける。
-  // 範囲の外を頼むと PostgREST は 200 で空の配列を返す
-  for (let from = 0; ;) {
-    const res = await opts.fetch(url, {
-      headers: {
-        apikey: opts.secretKey,
-        range: `${from}-${from + pageSize - 1}`,
-        accept: "application/json",
-      },
+  // ページは位置（offset）ではなく、前のページの最後の主キーの続き（key=gt.値）で読む。
+  // 読んでいる間に行が足されたり消されたりしても、同じ行を2回読んだり、行を飛ばしたりしない。
+  // サーバー側の上限（max_rows）で頼んだ件数より短く返ることがあるので、空のページまで続ける
+  let after: unknown;
+  for (;;) {
+    const params = new URLSearchParams({ select: "*", order: key, limit: String(pageSize) });
+    if (after !== undefined) params.set(key, `gt.${String(after)}`);
+    const res = await opts.fetch(`${base}?${params}`, {
+      headers: { apikey: opts.secretKey, accept: "application/json" },
     });
     if (res.status !== 200 && res.status !== 206) {
       await res.body?.cancel();
@@ -26,6 +26,6 @@ export async function fetchAllRows(
     const page = (await res.json()) as Row[];
     if (page.length === 0) return rows;
     rows.push(...page);
-    from += page.length;
+    after = page[page.length - 1][key];
   }
 }
