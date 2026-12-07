@@ -17,6 +17,7 @@ import LoginPage from "@/routes/LoginPage";
 import RegisterPage from "@/routes/RegisterPage";
 import SearchPage from "@/routes/SearchPage";
 import SettingsPage from "@/routes/SettingsPage";
+import WishlistPage from "@/routes/WishlistPage";
 import WorkPage from "@/routes/WorkPage";
 import { createSettingsApi, type SettingsApi } from "@/settings/api";
 import { SettingsApiProvider } from "@/settings/SettingsApiContext";
@@ -47,6 +48,14 @@ export function AppRoutes() {
           element={
             <AppShell>
               <SearchPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/wishlist"
+          element={
+            <AppShell>
+              <WishlistPage />
             </AppShell>
           }
         />
