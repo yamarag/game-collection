@@ -24,6 +24,7 @@ const candidate: Candidate = {
 
 function fakeApi() {
   return {
+    registerPurchase: vi.fn(async () => ({ workId: "w-new", editionId: "e-new" })),
     registerSoftware: vi.fn(async () => ({ workId: "w-new", editionId: "e-new" })),
     registerConsole: vi.fn(async () => ({ modelId: "m-new" })),
   };
@@ -60,6 +61,7 @@ function renderForm({
   api = fakeApi(),
   relay = fakeRelay() as RelayApi | null,
   onSaved = vi.fn(),
+  purchase,
 }: {
   data?: Collection;
   cand?: Candidate | null;
@@ -67,6 +69,7 @@ function renderForm({
   api?: ReturnType<typeof fakeApi>;
   relay?: RelayApi | null;
   onSaved?: () => void;
+  purchase?: { itemId: string; editionId: string };
 } = {}) {
   render(
     <CollectionApiProvider api={api as unknown as CollectionApi}>
@@ -77,6 +80,7 @@ function renderForm({
           collection={data}
           onSaved={onSaved}
           onBack={() => {}}
+          purchase={purchase}
         />
         <Toaster />
       </RelayApiProvider>
@@ -313,4 +317,37 @@ test("登録先の候補は、作品と版の欄の後に出す（入力中に�
   const title = screen.getByLabelText("タイトル");
   const targets = screen.getByRole("group", { name: "登録先" });
   expect(title.compareDocumentPosition(targets) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("purchase では購入予定の版を選んだ状態で、別の版も選べ、新しい作品は出さない", async () => {
+  const data = collection([work("w1", "星降る丘", [{ pf: "ps4", copies: 0 }])]);
+  data.wishlistEditionIds = ["w1-e0"];
+  const { api, user } = renderForm({
+    data,
+    cand: null,
+    purchase: { itemId: "i1", editionId: "w1-e0" },
+  });
+  expect(screen.queryByRole("radio", { name: "ゲーム機" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("radio", { name: "新しい作品として登録" })).not.toBeInTheDocument();
+  expect(
+    screen.getByRole("radio", { name: "「星降る丘」PlayStation 4（購入予定にある版）として登録" }),
+  ).toBeChecked();
+  await user.click(screen.getByRole("radio", { name: "4 良い" }));
+  await user.click(save());
+  await waitFor(() =>
+    expect(api.registerPurchase).toHaveBeenCalledWith(
+      "i1",
+      expect.objectContaining({ target: { kind: "edition", editionId: "w1-e0" } }),
+    ),
+  );
+  expect(api.registerSoftware).not.toHaveBeenCalled();
+});
+
+test("purchase で別の版を選ぶと、購入予定の版の機種を初期値にする", async () => {
+  const data = collection([work("w1", "星降る丘", [{ pf: "ps4", copies: 0 }])]);
+  data.wishlistEditionIds = ["w1-e0"];
+  const { user } = renderForm({ data, cand: null, purchase: { itemId: "i1", editionId: "w1-e0" } });
+  await user.click(screen.getByRole("radio", { name: "「星降る丘」の別の版として追加" }));
+  expect(screen.getByRole("combobox", { name: "機種" })).toHaveTextContent("PlayStation 4");
+  expect(screen.getByLabelText("JAN")).toHaveValue("");
 });

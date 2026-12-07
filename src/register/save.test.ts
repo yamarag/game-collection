@@ -16,6 +16,9 @@ function fakeApi() {
     registerConsole: vi.fn<(input: ConsoleRegistration) => Promise<{ modelId: string }>>(
       async () => ({ modelId: "m1" }),
     ),
+    registerPurchase: vi.fn<
+      (id: string, input: SoftwareRegistration) => Promise<{ workId: string; editionId: string }>
+    >(async () => ({ workId: "w1", editionId: "e1" })),
   };
 }
 
@@ -206,4 +209,44 @@ test("ゲーム機の既存の機種の情報に1台足す", async () => {
     target: { kind: "model", modelId: "m9" },
     photoKeys: [],
   });
+});
+
+test("wishlistItemId があれば registerPurchase を呼び、registerSoftware は呼ばない", async () => {
+  const api = fakeApi();
+  await saveRegistration(
+    deps(api, fakeRelay()),
+    softDraft({
+      target: {
+        kind: "edition",
+        editionId: "e1",
+        workTitle: "星降る丘",
+        platformId: "sw",
+        copies: 0,
+        wishlisted: true,
+      },
+      wishlistItemId: "i1",
+    }),
+  );
+  expect(api.registerSoftware).not.toHaveBeenCalled();
+  expect(api.registerPurchase).toHaveBeenCalledWith("i1", {
+    target: { kind: "edition", editionId: "e1" },
+    copy: { format: "package", condition: 4, hasBox: true, hasManual: false, memo: "" },
+    photoKeys: [],
+  });
+});
+
+test("「買った」で別の版として登録するときも registerPurchase に新しい版を渡す", async () => {
+  const api = fakeApi();
+  await saveRegistration(
+    deps(api, null),
+    softDraft({
+      target: { kind: "work", workId: "w1", title: "星降る丘", score: 1 },
+      cover: null,
+      wishlistItemId: "i1",
+    }),
+  );
+  expect(api.registerPurchase).toHaveBeenCalledWith(
+    "i1",
+    expect.objectContaining({ target: expect.objectContaining({ kind: "work", workId: "w1" }) }),
+  );
 });

@@ -15,7 +15,9 @@ import ConsolePage from "@/routes/ConsolePage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
 import RegisterPage from "@/routes/RegisterPage";
+import SearchPage from "@/routes/SearchPage";
 import SettingsPage from "@/routes/SettingsPage";
+import WishlistPage from "@/routes/WishlistPage";
 import WorkPage from "@/routes/WorkPage";
 import { createSettingsApi, type SettingsApi } from "@/settings/api";
 import { SettingsApiProvider } from "@/settings/SettingsApiContext";
@@ -38,6 +40,30 @@ export function AppRoutes() {
           element={
             <AppShell>
               <WorkPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/search"
+          element={
+            <AppShell>
+              <SearchPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/wishlist"
+          element={
+            <AppShell>
+              <WishlistPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/wishlist/new"
+          element={
+            <AppShell>
+              <RegisterPage purpose="wish" />
             </AppShell>
           }
         />
@@ -110,7 +136,11 @@ export default function App({
           </CollectionApiProvider>
         </ClearCacheOnLogout>
       </AuthProvider>
-      <Toaster position="bottom-center" />
+      {/* iPhone の幅では、下のタブ（56px）に重ならないよう上げる */}
+      <Toaster
+        position="bottom-center"
+        mobileOffset={{ bottom: "calc(72px + env(safe-area-inset-bottom))" }}
+      />
     </QueryClientProvider>
   );
 }

@@ -1,18 +1,10 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Candidate } from "../../../relay/src/api-types";
 import { useCollectionApi } from "@/collection/CollectionApiContext";
 import { consoleTitle } from "@/collection/shelf";
-import type { Collection, Platform } from "@/collection/types";
+import type { Collection } from "@/collection/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ImageSource } from "@/images/upload";
 import { SOURCE_LABELS } from "@/register/labels";
@@ -31,13 +23,13 @@ import { CHOICE, CopyFields, emptyCopyDraft, toCopyInput } from "@/routes/detail
 import { parseJan } from "@/routes/detail/EditionDialog";
 import { emptyUnitDraft, toUnitInput, UnitFields } from "@/routes/detail/UnitDialog";
 import { CoverPicker } from "./CoverPicker";
+import { PlatformField, Section, TargetChoice, TextField } from "./fields";
 import { PhotoPicker } from "./PhotoPicker";
 
 type Kind = "soft" | "console";
 const KIND_LABELS: Record<Kind, string> = { soft: "ソフト", console: "ゲーム機" };
 const MAX_PHOTOS = 5;
 const NEW = "new";
-const FIELD = "h-11 rounded-[10px] px-3 text-base md:text-base";
 const NO_RELAY = "中継役のURLが設定されていないので、画像は付けられません";
 
 const targetKey = (t: RegistrationTarget) =>
@@ -64,85 +56,27 @@ function targetLabel(t: RegistrationTarget, collection: Collection): string {
 
 const trimOrNull = (text: string) => (text.trim() === "" ? null : text.trim());
 
-function TextField({
-  label,
-  value,
-  onChange,
-  error,
-  ...rest
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string | null;
-  placeholder?: string;
-  inputMode?: "numeric";
-}) {
-  const id = useId();
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id} className="text-[13px] text-muted-foreground">
-        {label}
-      </label>
-      <Input
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : undefined}
-        className={FIELD}
-        {...rest}
-      />
-      {error && (
-        <p id={`${id}-error`} className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function PlatformField({
-  platforms,
-  value,
-  onChange,
-}: {
-  platforms: Platform[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const labelId = useId();
-  return (
-    <div className="grid gap-1.5">
-      <span id={labelId} className="text-[13px] text-muted-foreground">
-        機種
-      </span>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger
-          aria-labelledby={labelId}
-          className="h-11 w-full rounded-[10px] px-3 text-base data-[size=default]:h-11"
-        >
-          <SelectValue placeholder="機種を選んでください" />
-        </SelectTrigger>
-        <SelectContent>
-          {platforms.map((p) => (
-            <SelectItem key={p.id} value={p.id}>
-              {p.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-3 border-t pt-4">
-      <h4 className="text-[15px] font-medium">{title}</h4>
-      {children}
-    </section>
-  );
+/**
+ * 「買った」の登録先：購入予定の版（初期値）と、同じ作品の別の版（違う版を買ったとき）。
+ * 版が見つからなければ null（普通の登録と同じ候補にする）
+ */
+function purchaseTargets(collection: Collection, editionId: string): RegistrationTarget[] | null {
+  for (const work of collection.works) {
+    const edition = work.editions.find((e) => e.id === editionId);
+    if (!edition) continue;
+    return [
+      {
+        kind: "edition",
+        editionId,
+        workTitle: work.title,
+        platformId: edition.platformId,
+        copies: edition.copies.length,
+        wishlisted: true,
+      },
+      { kind: "work", workId: work.id, title: work.title, score: 1 },
+    ];
+  }
+  return null;
 }
 
 // 登録する内容を入れて保存する。呼ぶ側は登録ごとに key を変えて作り直す
@@ -152,6 +86,7 @@ export function FormStep({
   collection,
   onSaved,
   onBack,
+  purchase,
 }: {
   candidate: Candidate | null;
   /** 候補を選ばずに手入力にしたときの、探した内容（JAN・タイトル・機種を入れておく） */
@@ -159,6 +94,8 @@ export function FormStep({
   collection: Collection;
   onSaved: () => void;
   onBack: () => void;
+  /** 購入予定の「買った」から来たとき。ソフトに固定し、保存したら購入予定から外す */
+  purchase?: { itemId: string; editionId: string };
 }) {
   const api = useCollectionApi();
   const relay = useRelayApi();
@@ -168,8 +105,15 @@ export function FormStep({
   );
 
   const [kind, setKind] = useState<Kind>("soft");
+  // 「買った」の登録先は入力で変わらないので、最初に1回だけ作る
+  const [bought] = useState(() =>
+    purchase ? purchaseTargets(collection, purchase.editionId) : null,
+  );
   // 選んだ登録先は、そのときの候補の組と一緒に持つ。候補が変わったら選び直してもらう
-  const [choice, setChoice] = useState<{ key: string; among: string } | null>(null);
+  // 「買った」では購入予定の版を選んでおく
+  const [choice, setChoice] = useState<{ key: string; among: string } | null>(() =>
+    bought ? { key: targetKey(bought[0]), among: bought.map(targetKey).join("|") } : null,
+  );
   const [title, setTitle] = useState(() =>
     candidate
       ? cleanWorkTitle(candidate.title)
@@ -179,6 +123,7 @@ export function FormStep({
   );
   const [platformId, setPlatformId] = useState(
     () =>
+      (bought?.[0].kind === "edition" ? bought[0].platformId : null) ||
       (candidate
         ? matchPlatform(collection.platforms, candidate)
         : searched?.platform
@@ -186,7 +131,8 @@ export function FormStep({
               platformName: searched.platform,
               rawPlatform: null,
             })
-          : null) || "",
+          : null) ||
+      "",
   );
   const [editionName, setEditionName] = useState("");
   // 候補に JAN がなければ（取得元が返さないこともある）、探した JAN を入れておく
@@ -215,8 +161,8 @@ export function FormStep({
   const jan = parseJan(janText);
   const janValue = jan.ok ? jan.jan : null;
   const targets = useMemo(
-    () => registrationTargets(collection, { kind, jan: janValue, title }),
-    [collection, kind, janValue, title],
+    () => bought ?? registrationTargets(collection, { kind, jan: janValue, title }),
+    [bought, collection, kind, janValue, title],
   );
   const among = targets.map(targetKey).join("|");
   const chosen = choice?.among === among ? choice.key : null;
@@ -249,6 +195,7 @@ export function FormStep({
         title: title.trim(),
         edition: { platformId, editionName: trimOrNull(editionName), jan: janValue },
         copy: copyInput,
+        ...(purchase ? { wishlistItemId: purchase.itemId } : {}),
         ...common,
       };
     }
@@ -275,8 +222,9 @@ export function FormStep({
     setError(null);
     try {
       const { coverFailed } = await saveRegistration({ api, relay }, draft);
-      if (coverFailed) toast.warning("登録しました。パッケージ画像は保存できませんでした");
-      else toast.success("登録しました");
+      const done = purchase ? "登録しました。購入予定から外しました" : "登録しました";
+      if (coverFailed) toast.warning(`${done}。パッケージ画像は保存できませんでした`);
+      else toast.success(done);
       onSaved();
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存できませんでした");
@@ -305,36 +253,29 @@ export function FormStep({
 
   // 登録先の候補は入力中のタイトル・JAN から出し直すので、入力欄より後に置き、出ても欄が動かないようにする
   const targetChoice = targets.length > 0 && (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1.5 text-[13px] text-muted-foreground">登録先</legend>
-      {[
+    <TargetChoice
+      options={[
         ...targets.map((t) => ({ key: targetKey(t), label: targetLabel(t, collection) })),
-        {
-          key: NEW,
-          label: kind === "soft" ? "新しい作品として登録" : "新しい機種の情報として登録",
-        },
-      ].map((option) => (
-        <label
-          key={option.key}
-          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-[15px] has-checked:border-selection has-checked:bg-selection-soft has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-        >
-          <input
-            type="radio"
-            name="registration-target"
-            value={option.key}
-            checked={choiceKey === option.key}
-            onChange={() => setChoice({ key: option.key, among })}
-            className="size-4 accent-[var(--selection)]"
-          />
-          {option.label}
-        </label>
-      ))}
-      {target === null && (
-        <p className="text-sm text-muted-foreground">
-          すでに持っているものと同じかもしれません。どこに登録するか選んでください
-        </p>
-      )}
-    </fieldset>
+        // 「買った」では新しい作品は出さない（購入予定の作品のどれかの版として登録する）
+        ...(bought
+          ? []
+          : [
+              {
+                key: NEW,
+                label: kind === "soft" ? "新しい作品として登録" : "新しい機種の情報として登録",
+              },
+            ]),
+      ]}
+      value={choiceKey}
+      onChange={(key) => setChoice({ key, among })}
+      note={
+        target === null && (
+          <p className="text-sm text-muted-foreground">
+            すでに持っているものと同じかもしれません。どこに登録するか選んでください
+          </p>
+        )
+      }
+    />
   );
 
   return (
@@ -348,29 +289,31 @@ export function FormStep({
         )}
       </div>
 
-      <ToggleGroup
-        aria-label="種類"
-        type="single"
-        value={kind}
-        onValueChange={(v) => {
-          if (v === "soft" || v === "console") {
-            setKind(v);
-            setChoice(null);
-          }
-        }}
-        spacing={2}
-        className="w-full"
-      >
-        {(["soft", "console"] as const).map((k) => (
-          <ToggleGroupItem
-            key={k}
-            value={k}
-            className={`min-h-11 flex-1 rounded-[10px] text-sm ${CHOICE}`}
-          >
-            {KIND_LABELS[k]}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
+      {!bought && (
+        <ToggleGroup
+          aria-label="種類"
+          type="single"
+          value={kind}
+          onValueChange={(v) => {
+            if (v === "soft" || v === "console") {
+              setKind(v);
+              setChoice(null);
+            }
+          }}
+          spacing={2}
+          className="w-full"
+        >
+          {(["soft", "console"] as const).map((k) => (
+            <ToggleGroupItem
+              key={k}
+              value={k}
+              className={`min-h-11 flex-1 rounded-[10px] text-sm ${CHOICE}`}
+            >
+              {KIND_LABELS[k]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
 
       {kind === "soft" ? (
         <>

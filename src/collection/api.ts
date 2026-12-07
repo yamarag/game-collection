@@ -8,6 +8,7 @@ import type {
   Photo,
   Platform,
   PlatformColor,
+  WishlistItem,
   Work,
 } from "./types";
 
@@ -43,6 +44,11 @@ export type SoftwareRegistration = {
   photoKeys: string[];
 };
 
+export type WishlistTarget =
+  | { kind: "edition"; editionId: string }
+  | { kind: "work"; workId: string; edition: NewEdition }
+  | { kind: "new"; title: string; edition: NewEdition };
+
 export type ConsoleRegistration = {
   target: { kind: "model"; modelId: string } | { kind: "new"; model: NewConsoleModel };
   unit: UnitInput;
@@ -69,6 +75,18 @@ export interface CollectionApi {
   registerConsole(input: ConsoleRegistration): Promise<{ modelId: string }>;
   /** user_settings.source_priority。行がなければ既定の順。知らない名前と重複は除く */
   fetchSourcePriority(): Promise<SourceId[]>;
+  /** 購入予定に入れる。同じ版がすでにあれば新しい行は作らず already: true */
+  addWishlistItem(input: {
+    target: WishlistTarget;
+    memo: string;
+  }): Promise<{ itemId: string; already: boolean }>;
+  updateWishlistMemo(itemId: string, memo: string): Promise<void>;
+  deleteWishlistItem(itemId: string): Promise<"item" | "edition" | "work">;
+  /** 「買った」：registerSoftware と同じ登録をして、購入予定から外す */
+  registerPurchase(
+    wishlistItemId: string,
+    input: SoftwareRegistration,
+  ): Promise<{ workId: string; editionId: string }>;
 }
 
 type DbError = { message: string; code?: string } | null;
@@ -177,6 +195,12 @@ const toModel = (r: any): ConsoleModel => ({
   imageKey: r.image_key ?? null,
   units: (r.console_units ?? []).map(toUnit),
 });
+const toWishlistItem = (r: any): WishlistItem => ({
+  id: r.id,
+  editionId: r.edition_id,
+  memo: r.memo,
+  createdAt: r.created_at,
+});
 const toPlatform = (r: any): Platform => ({
   id: r.id,
   name: r.name,
@@ -204,6 +228,40 @@ async function fetchAll(
     rows.push(...(data ?? []));
     if ((data ?? []).length < PAGE) return { data: rows, error: null };
   }
+}
+
+type RegisterResult = { work_id: string; edition_id: string };
+
+// 作品・版の引数（register_software と add_wishlist_item で共通）
+function editionArgs(
+  target: SoftwareRegistration["target"] | WishlistTarget,
+): Record<string, string | null> {
+  const edition = target.kind === "edition" ? null : target.edition;
+  return {
+    p_work_id: target.kind === "work" ? target.workId : null,
+    p_title: target.kind === "new" ? target.title : null,
+    p_edition_id: target.kind === "edition" ? target.editionId : null,
+    p_platform_id: edition?.platformId ?? null,
+    p_edition_name: edition?.editionName ?? null,
+    p_jan: edition?.jan ?? null,
+    p_image_key: edition?.imageKey ?? null,
+    p_source: edition?.source ?? null,
+    p_source_ref: edition?.sourceRef ?? null,
+  };
+}
+
+// register_software の引数（register_purchase も、この前に購入予定のIDを足して使う）
+function softwareArgs({ target, copy, photoKeys }: SoftwareRegistration) {
+  const row = toCopyRow(copy);
+  return {
+    ...editionArgs(target),
+    p_format: row.format,
+    p_condition: row.condition,
+    p_has_box: row.has_box,
+    p_has_manual: row.has_manual,
+    p_memo: row.memo,
+    p_photo_keys: photoKeys,
+  };
 }
 
 export function createCollectionApi(client: SupabaseClient): CollectionApi {
@@ -251,7 +309,11 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
             .range(from, to),
         ),
         fetchAll((from, to) =>
-          client.from("wishlist_items").select("edition_id").order("id").range(from, to),
+          client
+            .from("wishlist_items")
+            .select("id, edition_id, memo, created_at")
+            .order("id")
+            .range(from, to),
         ),
       ]);
       for (const r of [platforms, works, models, wishlist]) check(r.error, loadFailed);
@@ -260,6 +322,7 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
         works: works.data.map(toWork),
         consoleModels: models.data.map(toModel),
         wishlistEditionIds: wishlist.data.map((r) => (r as { edition_id: string }).edition_id),
+        wishlist: wishlist.data.map(toWishlistItem),
       };
     },
     updateWorkTitle: (workId, title) => update("works", workId, { title }),
@@ -288,25 +351,14 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
       insert("console_units", { console_model_id: modelId, ...toUnitRow(input) }),
     updateConsoleUnit: (unitId, input) => update("console_units", unitId, toUnitRow(input)),
     deleteConsoleUnit: (unitId) => rpc("delete_console_unit", { p_unit_id: unitId }, deleteFailed),
-    async registerSoftware({ target, copy, photoKeys }) {
-      const row = toCopyRow(copy);
-      const edition = target.kind === "edition" ? null : target.edition;
-      const result = await rpc<{ work_id: string; edition_id: string }>("register_software", {
-        p_work_id: target.kind === "work" ? target.workId : null,
-        p_title: target.kind === "new" ? target.title : null,
-        p_edition_id: target.kind === "edition" ? target.editionId : null,
-        p_platform_id: edition?.platformId ?? null,
-        p_edition_name: edition?.editionName ?? null,
-        p_jan: edition?.jan ?? null,
-        p_image_key: edition?.imageKey ?? null,
-        p_source: edition?.source ?? null,
-        p_source_ref: edition?.sourceRef ?? null,
-        p_format: row.format,
-        p_condition: row.condition,
-        p_has_box: row.has_box,
-        p_has_manual: row.has_manual,
-        p_memo: row.memo,
-        p_photo_keys: photoKeys,
+    async registerSoftware(input) {
+      const result = await rpc<RegisterResult>("register_software", softwareArgs(input));
+      return { workId: result.work_id, editionId: result.edition_id };
+    },
+    async registerPurchase(wishlistItemId, input) {
+      const result = await rpc<RegisterResult>("register_purchase", {
+        p_wishlist_item_id: wishlistItemId,
+        ...softwareArgs(input),
       });
       return { workId: result.work_id, editionId: result.edition_id };
     },
@@ -340,5 +392,15 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
       const order = [...new Set(saved)].filter((s): s is SourceId => SOURCE_IDS.has(s));
       return order.length > 0 ? order : DEFAULT_SOURCE_PRIORITY;
     },
+    async addWishlistItem({ target, memo }) {
+      const result = await rpc<{ item_id: string; already: boolean }>("add_wishlist_item", {
+        ...editionArgs(target),
+        p_memo: memo,
+      });
+      return { itemId: result.item_id, already: result.already };
+    },
+    updateWishlistMemo: (itemId, memo) => update("wishlist_items", itemId, { memo }),
+    deleteWishlistItem: (itemId) =>
+      rpc("delete_wishlist_item", { p_item_id: itemId }, deleteFailed),
   };
 }
