@@ -288,3 +288,102 @@ test("fetchSourcePriority：知らない名前しかなければ既定の順", a
     "igdb",
   ]);
 });
+
+const newEdition = {
+  platformId: "ps5",
+  editionName: "限定版",
+  jan: "4902370548495",
+  imageKey: "k1",
+  source: "rakuten" as const,
+  sourceRef: "4902370548495",
+};
+
+test("addWishlistItem：新しい作品は p_work_id・p_edition_id を null にして関数を呼ぶ", async () => {
+  const { client, rpc } = fakeTableClient({
+    error: null,
+    data: { work_id: "w", edition_id: "e", item_id: "i", already: false },
+  });
+  const result = await createCollectionApi(client).addWishlistItem({
+    target: { kind: "new", title: "月の庭", edition: newEdition },
+    memo: "安ければ",
+  });
+  expect(result).toEqual({ itemId: "i", already: false });
+  expect(rpc).toHaveBeenCalledWith("add_wishlist_item", {
+    p_work_id: null,
+    p_title: "月の庭",
+    p_edition_id: null,
+    p_platform_id: "ps5",
+    p_edition_name: "限定版",
+    p_jan: "4902370548495",
+    p_image_key: "k1",
+    p_source: "rakuten",
+    p_source_ref: "4902370548495",
+    p_memo: "安ければ",
+  });
+});
+
+test("addWishlistItem：既存の版は p_edition_id だけを入れ、already を返す", async () => {
+  const { client, rpc } = fakeTableClient({
+    error: null,
+    data: { work_id: "w", edition_id: "e1", item_id: "i", already: true },
+  });
+  const result = await createCollectionApi(client).addWishlistItem({
+    target: { kind: "edition", editionId: "e1" },
+    memo: "",
+  });
+  expect(result).toEqual({ itemId: "i", already: true });
+  expect(rpc).toHaveBeenCalledWith(
+    "add_wishlist_item",
+    expect.objectContaining({
+      p_work_id: null,
+      p_title: null,
+      p_edition_id: "e1",
+      p_platform_id: null,
+    }),
+  );
+});
+
+test("registerPurchase は register_software と同じ引数に p_wishlist_item_id を足して関数を呼ぶ", async () => {
+  const { client, rpc } = fakeTableClient({
+    error: null,
+    data: { work_id: "w1", edition_id: "e2", copy_id: "c" },
+  });
+  const result = await createCollectionApi(client).registerPurchase("i1", {
+    target: { kind: "work", workId: "w1", edition: newEdition },
+    copy: { format: "download", memo: "" },
+    photoKeys: [],
+  });
+  expect(result).toEqual({ workId: "w1", editionId: "e2" });
+  expect(rpc).toHaveBeenCalledWith("register_purchase", {
+    p_wishlist_item_id: "i1",
+    p_work_id: "w1",
+    p_title: null,
+    p_edition_id: null,
+    p_platform_id: "ps5",
+    p_edition_name: "限定版",
+    p_jan: "4902370548495",
+    p_image_key: "k1",
+    p_source: "rakuten",
+    p_source_ref: "4902370548495",
+    p_format: "download",
+    p_condition: null,
+    p_has_box: null,
+    p_has_manual: null,
+    p_memo: "",
+    p_photo_keys: [],
+  });
+});
+
+test("deleteWishlistItem は関数の戻り値を返す", async () => {
+  const { client, rpc } = fakeTableClient({ error: null, data: "work" });
+  expect(await createCollectionApi(client).deleteWishlistItem("i1")).toBe("work");
+  expect(rpc).toHaveBeenCalledWith("delete_wishlist_item", { p_item_id: "i1" });
+});
+
+test("updateWishlistMemo はメモだけを直す", async () => {
+  const { client, from, update, eq } = fakeTableClient();
+  await createCollectionApi(client).updateWishlistMemo("i1", "中古で");
+  expect(from).toHaveBeenCalledWith("wishlist_items");
+  expect(update).toHaveBeenCalledWith({ memo: "中古で" });
+  expect(eq).toHaveBeenCalledWith("id", "i1");
+});
