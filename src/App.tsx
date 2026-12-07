@@ -7,6 +7,7 @@ import { RequireAuth } from "@/auth/RequireAuth";
 import { createCollectionApi, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { Toaster } from "@/components/ui/sonner";
+import { ImportSessionProvider } from "@/import/ImportSessionContext";
 import { createQueryClient } from "@/lib/queryClient";
 import type { RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
@@ -101,11 +102,13 @@ export default function App({
         <ClearCacheOnLogout>
           <CollectionApiProvider api={collectionApi}>
             <RelayApiProvider api={relay ?? null}>
-              <SettingsApiProvider api={settings}>
-                <BrowserRouter>
-                  <AppRoutes />
-                </BrowserRouter>
-              </SettingsApiProvider>
+              <ImportSessionProvider>
+                <SettingsApiProvider api={settings}>
+                  <BrowserRouter>
+                    <AppRoutes />
+                  </BrowserRouter>
+                </SettingsApiProvider>
+              </ImportSessionProvider>
             </RelayApiProvider>
           </CollectionApiProvider>
         </ClearCacheOnLogout>
