@@ -1,7 +1,7 @@
 // 取り込む行を、取得元に1行ずつ問い合わせて分類する
 import type { Candidate, LookupResponse, SourceId } from "../../relay/src/api-types";
 import type { Platform } from "@/collection/types";
-import { matchPlatform, titleSimilarity } from "@/register/matching";
+import { matchPlatform, titleKey } from "@/register/matching";
 import { RelayError, type LookupRequest, type RelayApi } from "@/relay/client";
 import type { ImportRow } from "./mapping";
 
@@ -53,7 +53,8 @@ export function classifyLookup(
   let pool = candidates.filter((c) => platformOf(c) === row.platformId);
   if (pool.length === 0) pool = candidates.filter((c) => platformOf(c) === null);
 
-  const exact = pool.filter((c) => titleSimilarity(row.title, c.title) === 1);
+  const key = titleKey(row.title);
+  const exact = key === "" ? [] : pool.filter((c) => titleKey(c.title) === key);
   if (pool.length === 1) return { status: "found", candidates: pool };
   if (exact.length === 1) return { status: "found", candidates: exact };
   if (pool.length > 1) {

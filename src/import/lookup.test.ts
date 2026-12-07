@@ -56,7 +56,7 @@ describe("classifyLookup", () => {
   });
 
   test("同じ機種の候補が複数でも、タイトルが同じものが1件なら found", () => {
-    const exact = candidate("星のカービィ -DS", "ニンテンドーDS");
+    const exact = candidate("星のカービィ【ニンテンドーDS】", "ニンテンドーDS");
     expect(
       classifyLookup(
         response([candidate("星のカービィ 参上！ドロッチェ団", "ニンテンドーDS"), exact]),
@@ -64,6 +64,15 @@ describe("classifyLookup", () => {
         platforms,
       ),
     ).toEqual({ status: "found", candidates: [exact] });
+  });
+
+  test("タイトルを含む続編だけが似ていても、完全に同じでなければ自動で選ばない", () => {
+    const sequel = candidate("星のカービィ2", "ニンテンドーDS");
+    const other = candidate("星のカービィ 参上！ドロッチェ団", "ニンテンドーDS");
+    expect(classifyLookup(response([other, sequel]), row(), platforms)).toEqual({
+      status: "multiple",
+      candidates: [other, sequel],
+    });
   });
 
   test("同じ機種の候補が複数なら multiple（タイトルが同じものが先）", () => {
