@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { decodeCsv, parseCsv } from "./csv";
 
 const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
@@ -9,15 +7,15 @@ test("UTF-8（BOM なし）を読む", () => {
 });
 
 test("UTF-8 の BOM を外す", () => {
-  expect(decodeCsv(bytes("﻿タイトル\n星"))).toBe("タイトル\n星");
+  expect(decodeCsv(bytes("\uFEFFタイトル\n星"))).toBe("タイトル\n星");
 });
 
+// 「タイトル,ds/3ds\r\n星のカービィ,DS\r\n」を Shift_JIS にしたもの（iconv -t SHIFT_JIS で作った）
+const SHIFT_JIS_SAMPLE = "835e83438367838b2c64732f3364730d0a90af82cc834a815b837283422c44530d0a";
+
 test("Shift_JIS の見本を読む", () => {
-  const file = readFileSync(
-    path.resolve(import.meta.dirname, "../test/fixtures/import/shift_jis.csv"),
-  );
-  const buffer = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
-  expect(decodeCsv(buffer as ArrayBuffer)).toBe("タイトル,ds/3ds\r\n星のカービィ,DS\r\n");
+  const sample = new Uint8Array(SHIFT_JIS_SAMPLE.match(/../g)!.map((h) => parseInt(h, 16)));
+  expect(decodeCsv(sample.buffer)).toBe("タイトル,ds/3ds\r\n星のカービィ,DS\r\n");
 });
 
 test("囲んだ値の中のカンマ・改行・二重の引用符", () => {

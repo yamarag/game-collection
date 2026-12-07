@@ -59,8 +59,10 @@ test("機種の値を推測する", () => {
 });
 
 test("guessFlag", () => {
-  for (const v of ["○", "◯", "あり", "有", "yes", "TRUE", "1", "済"]) expect(guessFlag(v)).toBe(true);
-  for (const v of ["×", "なし", "無", "no", "false", "0", "-", ""]) expect(guessFlag(v)).toBe(false);
+  for (const v of ["○", "◯", "あり", "有", "yes", "TRUE", "1", "済"])
+    expect(guessFlag(v)).toBe(true);
+  for (const v of ["×", "なし", "無", "no", "false", "0", "-", ""])
+    expect(guessFlag(v)).toBe(false);
   expect(guessFlag("つぶれ")).toBeNull();
 });
 
@@ -141,30 +143,51 @@ test("buildRows：本数・箱・既定値・飛ばす値・空のタイトル�
 });
 
 test("buildRows：機種の列がなければ既定の機種、状態・説明書・JAN の列を読む", () => {
-  const result = buildRows([["星", "4", "あり", "4902370548495"], ["月", "きれい", "?", "12"]], {
-    columns: {
-      title: 0,
-      platform: null,
-      jan: 3,
-      condition: 1,
-      box: null,
-      manual: 2,
-      memo: null,
-      count: null,
+  const result = buildRows(
+    [
+      ["星", "4", "あり", "4902370548495"],
+      ["月", "きれい", "?", "12"],
+    ],
+    {
+      columns: {
+        title: 0,
+        platform: null,
+        jan: 3,
+        condition: 1,
+        box: null,
+        manual: 2,
+        memo: null,
+        count: null,
+      },
+      platformValues: {},
+      defaultPlatformId: "3ds",
+      flagValues: { box: {}, manual: { あり: true } },
+      defaults: { condition: 5, hasBox: true, hasManual: false },
     },
-    platformValues: {},
-    defaultPlatformId: "3ds",
-    flagValues: { box: {}, manual: { あり: true } },
-    defaults: { condition: 5, hasBox: true, hasManual: false },
-  });
+  );
   expect(result.rows).toEqual([
-    expect.objectContaining({ platformId: "3ds", jan: "4902370548495", condition: 4, hasBox: true, hasManual: true }),
-    expect.objectContaining({ platformId: "3ds", jan: null, condition: 5, hasBox: true, hasManual: false }),
+    expect.objectContaining({
+      platformId: "3ds",
+      jan: "4902370548495",
+      condition: 4,
+      hasBox: true,
+      hasManual: true,
+    }),
+    expect.objectContaining({
+      platformId: "3ds",
+      jan: null,
+      condition: 5,
+      hasBox: true,
+      hasManual: false,
+    }),
   ]);
 });
 
 test("mappingReady", () => {
-  const records = [["DS", "星"], ["PSP", "月"]];
+  const records = [
+    ["DS", "星"],
+    ["PSP", "月"],
+  ];
   const base = options({
     columns: { ...options().columns, title: 1, platform: 0, box: null, count: null, memo: null },
     platformValues: { DS: "ds", PSP: null },
