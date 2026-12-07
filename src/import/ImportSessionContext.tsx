@@ -83,10 +83,19 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
   // 問い合わせを頼んだ回数。問い合わせ中に頼み直したときも、効果を走らせ直すため
   const [lookupRequest, setLookupRequest] = useState(0);
 
+  // 捨てた回数。ファイルを読み終えたとき、読み始めてから捨てられていたら結果を使わない
+  const generationRef = useRef(0);
+
   const stop = useCallback(() => {
     controllerRef.current?.abort();
     controllerRef.current = null;
   }, []);
+
+  const discard = useCallback(() => {
+    stop();
+    generationRef.current++;
+    dispatch({ type: "reset" });
+  }, [stop]);
 
   // 問い合わせ：phase が lookup になったら、結果のない行を順に問い合わせる
   const lookupPhase = state.step === "review" && state.phase === "lookup";
@@ -126,11 +135,8 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
 
   // ログアウトしたら途中の取り込みを捨てる
   useEffect(() => {
-    if (!loading && !session) {
-      stop();
-      dispatch({ type: "reset" });
-    }
-  }, [loading, session, stop]);
+    if (!loading && !session) discard();
+  }, [loading, session, discard]);
 
   // 問い合わせ中・登録中にページを閉じようとしたら確かめる
   const busy =
@@ -147,8 +153,11 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
       state,
       dispatch,
       async chooseFile(file, platforms) {
+        const generation = generationRef.current;
         try {
-          const table = parseCsv(decodeCsv(await file.arrayBuffer()));
+          const bytes = await file.arrayBuffer();
+          if (generationRef.current !== generation) return;
+          const table = parseCsv(decodeCsv(bytes));
           if (table.length < 2) {
             dispatch({ type: "loadFailed", message: NO_DATA });
             return;
@@ -156,6 +165,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
           const [header, ...records] = table;
           dispatch({ type: "loaded", fileName: file.name, header, records, platforms });
         } catch {
+          if (generationRef.current !== generation) return;
           dispatch({ type: "loadFailed", message: READ_FAILED });
         }
       },
@@ -201,12 +211,9 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
           if (!controller.signal.aborted) dispatch({ type: "phase", phase: "done" });
         }
       },
-      reset() {
-        stop();
-        dispatch({ type: "reset" });
-      },
+      reset: discard,
     }),
-    [state, api, relay, queryClient, stop],
+    [state, api, relay, queryClient, stop, discard],
   );
 
   return <ImportSessionContext.Provider value={value}>{children}</ImportSessionContext.Provider>;

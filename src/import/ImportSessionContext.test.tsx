@@ -63,7 +63,8 @@ function setup(opts: { relay?: RelayApi | null } = {}) {
   const api = fakeApi();
   const relay = opts.relay === undefined ? fakeRelay() : opts.relay;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const client = createFakeClient(fakeSession()).client;
+  const fake = createFakeClient(fakeSession());
+  const client = fake.client;
   const Wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={client}>
@@ -80,7 +81,7 @@ function setup(opts: { relay?: RelayApi | null } = {}) {
       <Probe />
     </Wrapper>,
   );
-  return { api, relay, queryClient, view, Wrapper };
+  return { api, relay, queryClient, view, Wrapper, emit: fake.emit };
 }
 
 async function loadAndStart() {
@@ -184,6 +185,23 @@ test("中継役がなければ問い合わせず、すぐ確認できる", async
   setup({ relay: null });
   await loadAndStart();
   expect(screen.getByText("ready:0:")).toBeInTheDocument();
+});
+
+test("読み込み中にログアウトしたら、読み終えても前の CSV を出さない", async () => {
+  const { emit } = setup();
+  let finishReading: (bytes: ArrayBuffer) => void = () => {};
+  const file = new File([csv], "games.csv");
+  file.arrayBuffer = () => new Promise<ArrayBuffer>((resolve) => (finishReading = resolve));
+  let reading: Promise<void> = Promise.resolve();
+  await act(async () => {
+    reading = holder.session.chooseFile(file, platforms);
+  });
+  await act(async () => emit("SIGNED_OUT", null));
+  await act(async () => {
+    finishReading(new TextEncoder().encode(csv).buffer as ArrayBuffer);
+    await reading;
+  });
+  expect(holder.session.state).toEqual({ step: "file", error: null });
 });
 
 test("見出しだけの CSV は理由を出す", async () => {
