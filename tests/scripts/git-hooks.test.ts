@@ -12,6 +12,14 @@ const installScript = join(repoRoot, "scripts/install-git-hooks.sh");
 // このファイル自体が gitleaks に引っかからないよう、実行時に組み立てる。
 const fakeToken = ["ghp", "_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
 
+// gitleaks を実際に動かすテストの制限時間。
+// gitleaks は起動するだけで組み込みのルールの正規表現を組み立てるので CPU を使う（空いているときで
+// 約0.3秒、1回のコミットで約0.5秒）。単体テスト全体を並べて走らせると CPU が埋まり、1回のコミットが
+// 約2秒かかった（#29。テストの時間はほぼすべて gitleaks で、一時的な git リポジトリの準備は数十ミリ秒）。
+// 既定の5秒では、ほかの作業でマシンが混んでいるときに時間切れになる。混んでいるときの10倍以上の
+// 余裕をとり、claude-hooks.test.ts の重いテストとそろえて30秒にする。止まってしまったときは時間切れになる。
+const gitleaksTimeout = 30_000;
+
 let gitleaksDir: string;
 let root: string;
 let repo: string;
@@ -79,7 +87,7 @@ test("登録すると core.hooksPath が .githooks になる", () => {
   expect(git(repo, "config", "--get", "core.hooksPath").trim()).toBe(".githooks");
 });
 
-test("秘密情報を含む変更はコミットできない", () => {
+test("秘密情報を含む変更はコミットできない", { timeout: gitleaksTimeout }, () => {
   stage(repo, "config.ts", `export const token = "${fakeToken}";\n`);
 
   const result = commit(repo, pathWithGitleaks());
@@ -90,7 +98,7 @@ test("秘密情報を含む変更はコミットできない", () => {
   expect(result.stdout + result.stderr).not.toContain(fakeToken);
 });
 
-test("秘密情報がない変更はコミットできる", () => {
+test("秘密情報がない変更はコミットできる", { timeout: gitleaksTimeout }, () => {
   stage(repo, "hello.ts", 'export const hello = "こんにちは";\n');
 
   const result = commit(repo, pathWithGitleaks());
@@ -99,7 +107,7 @@ test("秘密情報がない変更はコミットできる", () => {
   expect(git(repo, "log", "--oneline").trim().split("\n")).toHaveLength(2);
 });
 
-test("worktree でも秘密情報を含む変更はコミットできない", () => {
+test("worktree でも秘密情報を含む変更はコミットできない", { timeout: gitleaksTimeout }, () => {
   const wt = join(root, "wt");
   git(repo, "worktree", "add", "-q", "-b", "feature", wt);
   stage(wt, "config.ts", `export const token = "${fakeToken}";\n`);
