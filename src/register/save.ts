@@ -36,7 +36,7 @@ export type RegistrationDraft =
       unit: UnitInput;
     } & Common);
 
-type Deps = { api: CollectionApi; relay: RelayApi | null; codec?: ImageCodec };
+export type Deps = { api: CollectionApi; relay: RelayApi | null; codec?: ImageCodec };
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -56,7 +56,7 @@ async function uploadPhotos(deps: Deps, photos: Blob[]): Promise<string[]> {
 }
 
 // パッケージ画像は失敗しても登録を止めない（後から詳細の画面で付けられる）
-async function uploadCover(deps: Deps, cover: ImageSource | null) {
+export async function uploadCover(deps: Deps, cover: ImageSource | null) {
   if (!cover || !deps.relay) return { imageKey: null, coverFailed: false };
   try {
     return { imageKey: await uploadImageSource(deps.relay, cover, deps.codec), coverFailed: false };

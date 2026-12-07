@@ -14,11 +14,14 @@ export function CandidatesStep({
   onSearch,
   onChoose,
   onBack,
+  verb = "登録",
 }: {
   state: CandidatesState;
   onSearch: (query: LookupRequest) => void;
   onChoose: (candidate: Candidate | null) => void;
   onBack: () => void;
+  /** 購入予定の追加では「追加」 */
+  verb?: "登録" | "追加";
 }) {
   const othersId = useId();
   const { query, response, error, loading } = state;
@@ -76,7 +79,7 @@ export function CandidatesStep({
                 </p>
               </div>
               <Button className={`${SMALL} flex-none`} onClick={() => onChoose(c)}>
-                これを登録
+                これを{verb}
               </Button>
             </li>
           ))}

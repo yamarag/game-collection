@@ -1,18 +1,10 @@
-import { useId, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Candidate } from "../../../relay/src/api-types";
 import { useCollectionApi } from "@/collection/CollectionApiContext";
 import { consoleTitle } from "@/collection/shelf";
-import type { Collection, Platform } from "@/collection/types";
+import type { Collection } from "@/collection/types";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ImageSource } from "@/images/upload";
 import { SOURCE_LABELS } from "@/register/labels";
@@ -31,13 +23,13 @@ import { CHOICE, CopyFields, emptyCopyDraft, toCopyInput } from "@/routes/detail
 import { parseJan } from "@/routes/detail/EditionDialog";
 import { emptyUnitDraft, toUnitInput, UnitFields } from "@/routes/detail/UnitDialog";
 import { CoverPicker } from "./CoverPicker";
+import { PlatformField, Section, TargetChoice, TextField } from "./fields";
 import { PhotoPicker } from "./PhotoPicker";
 
 type Kind = "soft" | "console";
 const KIND_LABELS: Record<Kind, string> = { soft: "ソフト", console: "ゲーム機" };
 const MAX_PHOTOS = 5;
 const NEW = "new";
-const FIELD = "h-11 rounded-[10px] px-3 text-base md:text-base";
 const NO_RELAY = "中継役のURLが設定されていないので、画像は付けられません";
 
 const targetKey = (t: RegistrationTarget) =>
@@ -63,87 +55,6 @@ function targetLabel(t: RegistrationTarget, collection: Collection): string {
 }
 
 const trimOrNull = (text: string) => (text.trim() === "" ? null : text.trim());
-
-function TextField({
-  label,
-  value,
-  onChange,
-  error,
-  ...rest
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string | null;
-  placeholder?: string;
-  inputMode?: "numeric";
-}) {
-  const id = useId();
-  return (
-    <div className="grid gap-1.5">
-      <label htmlFor={id} className="text-[13px] text-muted-foreground">
-        {label}
-      </label>
-      <Input
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? `${id}-error` : undefined}
-        className={FIELD}
-        {...rest}
-      />
-      {error && (
-        <p id={`${id}-error`} className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function PlatformField({
-  platforms,
-  value,
-  onChange,
-}: {
-  platforms: Platform[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const labelId = useId();
-  return (
-    <div className="grid gap-1.5">
-      <span id={labelId} className="text-[13px] text-muted-foreground">
-        機種
-      </span>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger
-          aria-labelledby={labelId}
-          className="h-11 w-full rounded-[10px] px-3 text-base data-[size=default]:h-11"
-        >
-          <SelectValue placeholder="機種を選んでください" />
-        </SelectTrigger>
-        <SelectContent>
-          {platforms.map((p) => (
-            <SelectItem key={p.id} value={p.id}>
-              {p.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="grid gap-3 border-t pt-4">
-      <h4 className="text-[15px] font-medium">{title}</h4>
-      {children}
-    </section>
-  );
-}
 
 // 登録する内容を入れて保存する。呼ぶ側は登録ごとに key を変えて作り直す
 export function FormStep({
@@ -305,36 +216,24 @@ export function FormStep({
 
   // 登録先の候補は入力中のタイトル・JAN から出し直すので、入力欄より後に置き、出ても欄が動かないようにする
   const targetChoice = targets.length > 0 && (
-    <fieldset className="grid gap-2">
-      <legend className="mb-1.5 text-[13px] text-muted-foreground">登録先</legend>
-      {[
+    <TargetChoice
+      options={[
         ...targets.map((t) => ({ key: targetKey(t), label: targetLabel(t, collection) })),
         {
           key: NEW,
           label: kind === "soft" ? "新しい作品として登録" : "新しい機種の情報として登録",
         },
-      ].map((option) => (
-        <label
-          key={option.key}
-          className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[10px] border px-3.5 py-2.5 text-[15px] has-checked:border-selection has-checked:bg-selection-soft has-focus-visible:ring-3 has-focus-visible:ring-ring/50"
-        >
-          <input
-            type="radio"
-            name="registration-target"
-            value={option.key}
-            checked={choiceKey === option.key}
-            onChange={() => setChoice({ key: option.key, among })}
-            className="size-4 accent-[var(--selection)]"
-          />
-          {option.label}
-        </label>
-      ))}
-      {target === null && (
-        <p className="text-sm text-muted-foreground">
-          すでに持っているものと同じかもしれません。どこに登録するか選んでください
-        </p>
-      )}
-    </fieldset>
+      ]}
+      value={choiceKey}
+      onChange={(key) => setChoice({ key, among })}
+      note={
+        target === null && (
+          <p className="text-sm text-muted-foreground">
+            すでに持っているものと同じかもしれません。どこに登録するか選んでください
+          </p>
+        )
+      }
+    />
   );
 
   return (

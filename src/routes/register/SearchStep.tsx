@@ -32,6 +32,7 @@ export function SearchStep({
   onMode,
   onSearch,
   onManual,
+  verb = "登録",
 }: {
   mode: SearchMode;
   /** 使える探し方。中継役がなければ手入力だけ */
@@ -40,6 +41,8 @@ export function SearchStep({
   onMode: (mode: SearchMode) => void;
   onSearch: (query: LookupRequest) => void;
   onManual: () => void;
+  /** 購入予定の追加では「追加」 */
+  verb?: "登録" | "追加";
 }) {
   return (
     <div className="grid gap-5">
@@ -71,10 +74,11 @@ export function SearchStep({
       {mode === "manual" && (
         <div className="grid gap-3">
           <p className="text-sm text-muted-foreground">
-            パッケージのないソフトや、取得元で見つからないものは、タイトルと機種を入れて登録します。
+            パッケージのないソフトや、取得元で見つからないものは、タイトルと機種を入れて{verb}
+            します。
           </p>
           <Button className="h-11 rounded-[10px] text-base" onClick={onManual}>
-            手入力で登録する
+            手入力で{verb}する
           </Button>
         </div>
       )}

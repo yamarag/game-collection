@@ -60,6 +60,14 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/wishlist/new"
+          element={
+            <AppShell>
+              <RegisterPage purpose="wish" />
+            </AppShell>
+          }
+        />
+        <Route
           path="/register"
           element={
             <AppShell>
