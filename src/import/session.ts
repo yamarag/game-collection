@@ -67,23 +67,22 @@ export type ImportAction =
 export const initialImportState: ImportState = { step: "file", error: null };
 
 function guessPlatformValues(records: string[][], column: number | null, platforms: Platform[]) {
-  const result: Record<string, string | null> = {};
-  if (column === null) return result;
-  for (const value of distinctValues(records, column)) {
-    const id = guessPlatformValue(value, platforms);
-    if (id) result[value] = id;
-  }
-  return result;
+  if (column === null) return {};
+  const entries = distinctValues(records, column).map(
+    (value) => [value, guessPlatformValue(value, platforms)] as const,
+  );
+  return Object.fromEntries(entries.filter(([, id]) => id !== null)) as Record<
+    string,
+    string | null
+  >;
 }
 
 function guessFlagValues(records: string[][], column: number | null) {
-  const result: Record<string, boolean> = {};
-  if (column === null) return result;
-  for (const value of distinctValues(records, column)) {
-    const flag = guessFlag(value);
-    if (flag !== null) result[value] = flag;
-  }
-  return result;
+  if (column === null) return {};
+  const entries = distinctValues(records, column).map(
+    (value) => [value, guessFlag(value)] as const,
+  );
+  return Object.fromEntries(entries.filter(([, flag]) => flag !== null)) as Record<string, boolean>;
 }
 
 export function importReducer(state: ImportState, action: ImportAction): ImportState {

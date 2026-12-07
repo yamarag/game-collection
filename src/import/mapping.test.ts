@@ -199,3 +199,17 @@ test("mappingReady", () => {
   expect(mappingReady(noPlatform, records)).toBe(false);
   expect(mappingReady({ ...noPlatform, defaultPlatformId: "ds" }, records)).toBe(true);
 });
+
+test("値が constructor や __proto__ でも、選んでいない値として扱う", () => {
+  const records = [
+    ["constructor", "星", "constructor", "1", ""],
+    ["DS", "月", "__proto__", "1", ""],
+  ];
+  const opts = options({ platformValues: { DS: "ds" }, flagValues: { box: {}, manual: {} } });
+  expect(mappingReady(opts, records)).toBe(false);
+  expect(mappingReady(opts, [["__proto__", "星"]])).toBe(false);
+  expect(buildRows(records, { ...opts, defaults: { ...opts.defaults, hasBox: true } })).toEqual({
+    rows: [expect.objectContaining({ title: "月", platformId: "ds", hasBox: true })],
+    rejected: [{ rowNumber: 2, title: "星", reason: "機種が選ばれていません" }],
+  });
+});

@@ -8,6 +8,7 @@ import {
   FIELD_LABELS,
   IMPORT_FIELDS,
   mappingReady,
+  valueOf,
   type ImportField,
   type MappingOptions,
 } from "@/import/mapping";
@@ -78,7 +79,7 @@ export function MappingStep({
       <Section key={field} title={`${FIELD_LABELS[field]}の値`}>
         <ValueTable>
           {distinctValues(records, column).map((value) => {
-            const mapped = options.flagValues[field][value];
+            const mapped = valueOf(options.flagValues[field], value);
             return (
               <ValueRow key={value} value={value} count={countOf(column, value)}>
                 <ChoiceSelect
@@ -139,7 +140,7 @@ export function MappingStep({
                 <ChoiceSelect
                   label={`「${valueText(value)}」の機種`}
                   value={
-                    value in options.platformValues
+                    Object.hasOwn(options.platformValues, value)
                       ? (options.platformValues[value] ?? SKIP)
                       : undefined
                   }

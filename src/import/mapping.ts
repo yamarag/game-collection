@@ -113,6 +113,14 @@ export function parseCount(value: string): number | null {
   return n <= MAX_COUNT ? n : null;
 }
 
+/**
+ * CSV の値をキーにした対応表を引く。constructor などの継承したキーは見ない。
+ * 対応表を作るときも、代入ではなく Object.fromEntries や計算したキーで作る（__proto__ を自身のキーにするため）
+ */
+export function valueOf<T>(table: Record<string, T>, value: string): T | undefined {
+  return Object.hasOwn(table, value) ? table[value] : undefined;
+}
+
 export type MappingOptions = {
   columns: ColumnMapping;
   /** 機種の列の値 → 機種の ID。null は「この値の行は取り込まない」 */
@@ -152,7 +160,7 @@ export function buildRows(
   };
   const flag = (record: string[], field: "box" | "manual", fallback: boolean) => {
     const value = read(record, field);
-    return value === null ? fallback : (options.flagValues[field][value] ?? fallback);
+    return value === null ? fallback : (valueOf(options.flagValues[field], value) ?? fallback);
   };
 
   const rows: ImportRow[] = [];
@@ -165,7 +173,9 @@ export function buildRows(
     if (title === "") return reject("タイトルが空");
     const platformValue = read(record, "platform");
     const platformId =
-      platformValue === null ? options.defaultPlatformId : options.platformValues[platformValue];
+      platformValue === null
+        ? options.defaultPlatformId
+        : valueOf(options.platformValues, platformValue);
     if (platformId === null) return reject("取り込まない機種");
     if (platformId === undefined) return reject("機種が選ばれていません");
     const count = parseCount(read(record, "count") ?? "");
@@ -194,5 +204,7 @@ export function mappingReady(options: MappingOptions, records: string[][]): bool
   const { columns } = options;
   if (columns.title === null) return false;
   if (columns.platform === null) return options.defaultPlatformId !== null;
-  return distinctValues(records, columns.platform).every((v) => v in options.platformValues);
+  return distinctValues(records, columns.platform).every((v) =>
+    Object.hasOwn(options.platformValues, v),
+  );
 }
