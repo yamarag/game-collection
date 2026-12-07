@@ -80,3 +80,9 @@ test("写真を小さく並べ、押すと元画像を出す。写真がなけ�
   rerender(<PhotoStrip photos={[]} urls={urls} />);
   expect(container).toBeEmptyDOMElement();
 });
+
+test("CoverArt の mini は代わりの表示にタイトルを出さず略称だけ", () => {
+  render(<CoverArt title="星降る丘" platform={sw} size="mini" />);
+  expect(screen.queryByText("星降る丘")).not.toBeInTheDocument();
+  expect(screen.getByText("SW")).toBeInTheDocument();
+});

@@ -1,0 +1,120 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { Candidate } from "../../../relay/src/api-types";
+import type { CollectionApi } from "@/collection/api";
+import { CollectionApiProvider } from "@/collection/CollectionApiContext";
+import { collection, work } from "@/collection/testHelpers";
+import type { Collection, Work } from "@/collection/types";
+import { Toaster } from "@/components/ui/sonner";
+import type { RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { WishFormStep } from "./WishFormStep";
+
+const candidate: Candidate = {
+  source: "yahoo",
+  sourceRef: "shop_123",
+  title: "星降る丘 -Switch",
+  rawTitle: "【新品】星降る丘 -Switch",
+  platformName: "Nintendo Switch",
+  rawPlatform: null,
+  jan: "4902370548495",
+  imageUrl: "https://item-shopping.c.yimg.jp/i/a.jpg",
+  itemUrl: null,
+};
+
+vi.mock("@/images/resize", async (orig) => ({
+  ...(await orig<typeof import("@/images/resize")>()),
+  prepareImage: async () => ({
+    original: new Blob(["o"], { type: "image/jpeg" }),
+    thumb: new Blob(["t"], { type: "image/jpeg" }),
+  }),
+}));
+
+function renderForm(data: Collection = collection([]), cand: Candidate | null = candidate) {
+  const api = { addWishlistItem: vi.fn(async () => ({ itemId: "i1", already: false })) };
+  const relay = {
+    lookup: vi.fn(),
+    fetchImage: vi.fn(async () => new Blob(["img"], { type: "image/jpeg" })),
+    uploadImage: vi.fn(async () => "key"),
+    signImages: vi.fn(),
+  } satisfies RelayApi;
+  const onSaved = vi.fn();
+  render(
+    <CollectionApiProvider api={api as unknown as CollectionApi}>
+      <RelayApiProvider api={relay}>
+        <WishFormStep
+          candidate={cand}
+          searched={null}
+          collection={data}
+          onSaved={onSaved}
+          onBack={() => {}}
+        />
+        <Toaster />
+      </RelayApiProvider>
+    </CollectionApiProvider>,
+  );
+  return { api, onSaved, user: userEvent.setup() };
+}
+
+// 1つ目の版の JAN を候補と同じにする
+const withJan = (w: Work): Work => ({
+  ...w,
+  editions: w.editions.map((e, i) => (i === 0 ? { ...e, jan: candidate.jan } : e)),
+});
+
+test("候補のタイトルから機種の語を除き、機種を選び、メモを付けて追加する", async () => {
+  const { api, onSaved, user } = renderForm();
+  expect(screen.getByLabelText("タイトル")).toHaveValue("星降る丘");
+  expect(screen.getByRole("combobox", { name: "機種" })).toHaveTextContent("Nintendo Switch");
+  await user.type(screen.getByLabelText("メモ"), "安ければ");
+  await user.click(screen.getByRole("button", { name: "購入予定に追加" }));
+  expect(await screen.findByText("購入予定に追加しました")).toBeInTheDocument();
+  expect(api.addWishlistItem).toHaveBeenCalledWith({
+    target: {
+      kind: "new",
+      title: "星降る丘",
+      edition: {
+        platformId: "sw",
+        editionName: null,
+        jan: "4902370548495",
+        imageKey: "key",
+        source: "yahoo",
+        sourceRef: "shop_123",
+      },
+    },
+    memo: "安ければ",
+  });
+  expect(onSaved).toHaveBeenCalled();
+});
+
+test("持っている版と同じ JAN だと「もう持っています」と出し、選べば追加できる", async () => {
+  const { api, user } = renderForm(
+    collection([withJan(work("w1", "星降る丘", [{ pf: "sw", copies: 2 }]))]),
+  );
+  const button = screen.getByRole("button", { name: "購入予定に追加" });
+  expect(button).toBeDisabled();
+  await user.click(
+    screen.getByRole("radio", { name: "「星降る丘」Nintendo Switch（2本持っています）" }),
+  );
+  expect(
+    screen.getByText("もう持っています（2本）。それでも購入予定に追加できます。"),
+  ).toBeInTheDocument();
+  await user.click(button);
+  await waitFor(() => expect(api.addWishlistItem).toHaveBeenCalled());
+  expect(api.addWishlistItem).toHaveBeenCalledWith({
+    target: { kind: "edition", editionId: "w1-e0" },
+    memo: "",
+  });
+});
+
+test("購入予定にある版は選べない", async () => {
+  const data = collection([withJan(work("w1", "星降る丘", [{ pf: "sw", copies: 0 }]))]);
+  data.wishlistEditionIds = ["w1-e0"];
+  renderForm(data);
+  const option = screen.getByRole("radio", {
+    name: "「星降る丘」Nintendo Switch（もう購入予定に入っています）",
+  });
+  expect(option).toBeDisabled();
+  const group = screen.getByRole("group", { name: "登録先" });
+  expect(within(group).getByRole("radio", { name: "新しい作品として追加" })).toBeEnabled();
+});

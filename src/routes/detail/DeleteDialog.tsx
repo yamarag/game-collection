@@ -16,12 +16,18 @@ export function DeleteDialog({
   title,
   message,
   onConfirm,
+  confirmLabel = "削除する",
+  doneMessage = "削除しました",
+  note = "元には戻せません。",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   message: string;
   onConfirm: () => Promise<void>;
+  confirmLabel?: string;
+  doneMessage?: string;
+  note?: string;
 }) {
   const { pending, error, submit, guardedOpenChange } = useSubmit(onOpenChange);
   return (
@@ -32,7 +38,7 @@ export function DeleteDialog({
           <AlertDialogDescription className="text-base text-foreground">
             {message}
           </AlertDialogDescription>
-          <p className="text-sm text-muted-foreground">元には戻せません。</p>
+          <p className="text-sm text-muted-foreground">{note}</p>
         </AlertDialogHeader>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -47,9 +53,9 @@ export function DeleteDialog({
           <Button
             className="h-10 rounded-[10px] bg-destructive px-4 text-white hover:bg-destructive/85 dark:bg-destructive dark:text-background"
             disabled={pending}
-            onClick={() => void submit(onConfirm, "削除しました")}
+            onClick={() => void submit(onConfirm, doneMessage)}
           >
-            削除する
+            {confirmLabel}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

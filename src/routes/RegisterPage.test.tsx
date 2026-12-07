@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
@@ -56,12 +56,21 @@ function fakeApi(collection: Collection = empty) {
     fetchSourcePriority: vi.fn(async () => ["yahoo", "rakuten", "igdb"]),
     registerSoftware: vi.fn(async () => ({ workId: "w-new", editionId: "e-new" })),
     registerConsole: vi.fn(async () => ({ modelId: "m-new" })),
+    addWishlistItem: vi.fn(async () => ({ itemId: "i-new", already: false })),
+    registerPurchase: vi.fn(async () => ({ workId: "w1", editionId: "w1-e0" })),
   } as unknown as CollectionApi & {
     fetchCollection: ReturnType<typeof vi.fn>;
     fetchSourcePriority: ReturnType<typeof vi.fn>;
     registerSoftware: ReturnType<typeof vi.fn>;
     registerConsole: ReturnType<typeof vi.fn>;
+    addWishlistItem: ReturnType<typeof vi.fn>;
+    registerPurchase: ReturnType<typeof vi.fn>;
   };
+}
+
+function Where() {
+  const location = useLocation();
+  return <p data-testid="where">{location.pathname + location.search}</p>;
 }
 
 function fakeRelay(lookup: RelayApi["lookup"] = async () => found) {
@@ -76,15 +85,28 @@ function fakeRelay(lookup: RelayApi["lookup"] = async () => found) {
 function renderPage({
   api = fakeApi(),
   relay = fakeRelay() as RelayApi | null,
-}: { api?: ReturnType<typeof fakeApi>; relay?: RelayApi | null } = {}) {
+  entry = "/register",
+  purpose = "own",
+}: {
+  api?: ReturnType<typeof fakeApi>;
+  relay?: RelayApi | null;
+  entry?: string;
+  purpose?: "own" | "wish";
+} = {}) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
           <RelayApiProvider api={relay}>
-            <MemoryRouter initialEntries={["/register"]}>
-              <RegisterPage />
+            <MemoryRouter initialEntries={[entry]}>
+              <Routes>
+                <Route path="/register" element={<RegisterPage />} />
+                <Route path="/wishlist/new" element={<RegisterPage purpose={purpose} />} />
+                <Route path="*" element={<p>ほかの画面</p>} />
+              </Routes>
+              <Where />
+              <Link to="/register">メニューの登録</Link>
             </MemoryRouter>
           </RelayApiProvider>
         </CollectionApiProvider>
@@ -330,5 +352,118 @@ describe("カメラ", () => {
         ),
       { timeout: 2000 },
     );
+  });
+});
+
+describe("検索からの引き継ぎと購入予定の追加", () => {
+  test("?jan= で開くと、その JAN で取得元に問い合わせる", async () => {
+    const { relay } = renderPage({ entry: "/register?jan=4902370548495" });
+    await waitFor(() =>
+      expect(relay!.lookup).toHaveBeenCalledWith({
+        jan: "4902370548495",
+        sources: ["yahoo", "rakuten", "igdb"],
+      }),
+    );
+    expect(relay!.lookup).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("button", { name: "これを登録" })).toBeInTheDocument();
+  });
+
+  test("?title= で開くと、そのタイトルで取得元に問い合わせる", async () => {
+    const { relay } = renderPage({ entry: `/register?title=${encodeURIComponent("星降る丘")}` });
+    await waitFor(() =>
+      expect(relay!.lookup).toHaveBeenCalledWith(expect.objectContaining({ title: "星降る丘" })),
+    );
+  });
+
+  test("中継役がなく ?title= で開くと、タイトルを入れた手入力の段になる", async () => {
+    renderPage({ relay: null, entry: `/register?title=${encodeURIComponent("星降る丘")}` });
+    expect(await screen.findByLabelText("タイトル")).toHaveValue("星降る丘");
+  });
+
+  test("purpose=wish では購入予定の入力の段になり、保存すると /wishlist へ進む", async () => {
+    const { api } = renderPage({ entry: "/wishlist/new?jan=4902370548495", purpose: "wish" });
+    expect(await screen.findByRole("heading", { name: "購入予定に追加" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "これを追加" }));
+    await userEvent.click(await screen.findByRole("button", { name: "購入予定に追加" }));
+    await waitFor(() => expect(api.addWishlistItem).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/wishlist$/));
+  });
+});
+
+describe("「買った」から登録", () => {
+  const wished: Collection = {
+    platforms,
+    works: [
+      {
+        id: "w1",
+        title: "星降る丘",
+        createdAt: "2026-01-01T00:00:00Z",
+        editions: [
+          { id: "w1-e0", workId: "w1", platformId: "sw", editionName: null, jan: null, copies: [] },
+        ],
+      },
+    ],
+    consoleModels: [],
+    wishlistEditionIds: ["w1-e0"],
+    wishlist: [{ id: "i1", editionId: "w1-e0", memo: "", createdAt: "2026-02-01T00:00:00Z" }],
+  };
+
+  test("?wishlist= で開くと入力の段になり、保存すると registerPurchase を呼んで /wishlist へ進む", async () => {
+    const { api } = renderPage({ api: fakeApi(wished), entry: "/register?wishlist=i1" });
+    const option = await screen.findByRole("radio", {
+      name: "「星降る丘」Nintendo Switch（購入予定にある版）として登録",
+    });
+    expect(option).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "4 良い" }));
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(api.registerPurchase).toHaveBeenCalledWith(
+        "i1",
+        expect.objectContaining({ target: { kind: "edition", editionId: "w1-e0" } }),
+      ),
+    );
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/wishlist$/));
+    expect(
+      (await screen.findAllByText("登録しました。購入予定から外しました")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  test("保存せずにメニューの登録へ移ると、ふつうの登録に戻り、購入予定から外さない", async () => {
+    const { api } = renderPage({ api: fakeApi(wished), entry: "/register?wishlist=i1" });
+    await screen.findByRole("radio", {
+      name: "「星降る丘」Nintendo Switch（購入予定にある版）として登録",
+    });
+    await userEvent.click(screen.getByRole("link", { name: "メニューの登録" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/register$/);
+    expect(await screen.findByLabelText("JAN（バーコードの数字）")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("radio", {
+        name: "「星降る丘」Nintendo Switch（購入予定にある版）として登録",
+      }),
+    ).not.toBeInTheDocument();
+    expect(api.registerPurchase).not.toHaveBeenCalled();
+  });
+
+  test("購入予定が消されていたら理由を出す", async () => {
+    renderPage({ api: fakeApi(wished), entry: "/register?wishlist=gone" });
+    expect(
+      await screen.findByText("購入予定が見つかりません。ほかの画面で消された可能性があります。"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "購入予定に戻る" })).toHaveAttribute(
+      "href",
+      "/wishlist",
+    );
+  });
+
+  test("registerPurchase が失敗したら、入力を残して理由を出す", async () => {
+    const api = fakeApi(wished);
+    api.registerPurchase.mockRejectedValue(
+      new Error("対象が見つかりません。ほかの画面で消された可能性があります。"),
+    );
+    renderPage({ api, entry: "/register?wishlist=i1" });
+    await userEvent.click(await screen.findByRole("radio", { name: "4 良い" }));
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("対象が見つかりません");
+    expect(screen.getByRole("radio", { name: "4 良い" })).toBeChecked();
   });
 });

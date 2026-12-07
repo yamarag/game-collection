@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthProvider";
 import type { SourceId } from "../../relay/src/api-types";
@@ -7,16 +8,51 @@ import { useCollection, useCollectionApi } from "@/collection/CollectionApiConte
 import type { Platform } from "@/collection/types";
 import { Button } from "@/components/ui/button";
 import { canUseCamera, prefersCamera } from "@/register/camera";
-import { initialRegisterState, registerReducer, type SearchMode } from "@/register/state";
+import { normalizeJanInput } from "@/register/jan";
+import {
+  initialRegisterState,
+  registerReducer,
+  type RegisterState,
+  type SearchMode,
+} from "@/register/state";
 import { RelayError, type LookupRequest } from "@/relay/client";
 import { useRelayApi } from "@/relay/RelayApiContext";
 import { CandidatesStep } from "./register/CandidatesStep";
 import { FormStep } from "./register/FormStep";
 import { SearchStep } from "./register/SearchStep";
+import { WishFormStep } from "./register/WishFormStep";
 
 const NO_PLATFORMS: Platform[] = [];
 
-export default function RegisterPage() {
+// 検索画面から来たときの ?jan=・?title=（最初に1回だけ、その条件で探す）
+function readInitialQuery(params: URLSearchParams): LookupRequest | null {
+  const jan = normalizeJanInput(params.get("jan") ?? "");
+  if (jan) return { jan };
+  const title = (params.get("title") ?? "").trim();
+  return title ? { title } : null;
+}
+
+type Purpose = "own" | "wish";
+
+/**
+ * 登録画面。purpose が wish なら購入予定の追加（探す・候補は同じで、入力の段だけ購入予定用）。
+ * ?wishlist= のあり・なしや purpose が変わったら作り直す。同じ部品が使い回されると、
+ * 「買った」から開いたまま上のメニューの「登録」へ移っても、購入予定から外す登録が残るため
+ */
+export default function RegisterPage({ purpose = "own" }: { purpose?: Purpose }) {
+  const [params] = useSearchParams();
+  return <RegisterScreen key={`${purpose}:${params.get("wishlist") ?? ""}`} purpose={purpose} />;
+}
+
+function RegisterScreen({ purpose }: { purpose: Purpose }) {
+  const wish = purpose === "wish";
+  const verb = wish ? "追加" : "登録";
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  // 開いたときの URL だけを見る（探し直したり保存したりしても、また探さない）
+  const [initialQuery] = useState(() => readInitialQuery(params));
+  // 購入予定の「買った」から来たときの購入予定のID
+  const [purchaseItemId] = useState(() => params.get("wishlist"));
   const relay = useRelayApi();
   const api = useCollectionApi();
   const { session } = useAuth();
@@ -48,9 +84,15 @@ export default function RegisterPage() {
         : ["manual"],
     [relay],
   );
-  const [state, dispatch] = useReducer(registerReducer, undefined, () =>
-    initialRegisterState(relay ? (prefersCamera() ? "camera" : "jan") : "manual"),
-  );
+  const [state, dispatch] = useReducer(registerReducer, undefined, (): RegisterState => {
+    if (!relay) {
+      const manual = initialRegisterState("manual");
+      // 中継役がなければ、探した JAN・タイトルを入れた手入力の段で開く
+      return initialQuery ? registerReducer(manual, { type: "choose", candidate: null }) : manual;
+    }
+    if (initialQuery) return initialRegisterState("jan" in initialQuery ? "jan" : "title");
+    return initialRegisterState(prefersCamera() ? "camera" : "jan");
+  });
 
   // 画面の上に戻す（連続登録で次を読むとき、候補から入力に進むとき）
   useEffect(() => {
@@ -75,20 +117,88 @@ export default function RegisterPage() {
     })();
   };
 
+  // 検索画面から来たときは、開いたらすぐその条件で探す
+  const searchedOnce = useRef(false);
+  useEffect(() => {
+    if (searchedOnce.current || !relay || !initialQuery) return;
+    searchedOnce.current = true;
+    search(initialQuery);
+    // 最初の1回だけ。search は描くたびに作り直されるので依存に入れない
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const saved = async () => {
     // 次の登録で「2本目として追加」などの候補を正しく出すため、読み直してから戻る
     await queryClient.invalidateQueries({ queryKey: ["collection"] });
+    if (wish) {
+      navigate("/wishlist");
+      return;
+    }
     dispatch({ type: "saved" });
   };
+  const searched =
+    state.step === "form" ? (state.previous?.query ?? (relay ? null : initialQuery)) : null;
+
+  const noRelay = !relay && (
+    <p className="rounded-[10px] bg-muted px-4 py-3 text-sm text-muted-foreground">
+      中継役のURL（VITE_RELAY_URL）が設定されていないので、取得元で探せません
+    </p>
+  );
+  const collectionPending = collectionQuery.isError ? (
+    <div className="py-10 text-center">
+      <p className="text-muted-foreground">読み込めませんでした</p>
+      <Button variant="outline" className="mt-4" onClick={() => void collectionQuery.refetch()}>
+        もう一度読み込む
+      </Button>
+    </div>
+  ) : (
+    <div
+      aria-busy="true"
+      aria-label="読み込み中"
+      className="h-40 animate-pulse rounded-[12px] bg-muted motion-reduce:animate-none"
+    />
+  );
+
+  // 「買った」：探す段は出さず、購入予定の版を選んだ入力の段から始める
+  if (purchaseItemId) {
+    const item = collection?.wishlist?.find((i) => i.id === purchaseItemId);
+    return (
+      <div className="mx-auto grid max-w-[560px] gap-5 px-4 pt-[18px] pb-20">
+        <h2 className="text-xl font-medium">登録</h2>
+        {noRelay}
+        {!collection ? (
+          collectionPending
+        ) : !item ? (
+          <div className="grid justify-items-center gap-4 py-10 text-center">
+            <p className="text-muted-foreground">
+              購入予定が見つかりません。ほかの画面で消された可能性があります。
+            </p>
+            <Button asChild variant="outline" className="h-10 rounded-[10px] px-4">
+              <Link to="/wishlist">購入予定に戻る</Link>
+            </Button>
+          </div>
+        ) : (
+          <FormStep
+            key={item.id}
+            candidate={null}
+            collection={collection}
+            purchase={{ itemId: item.id, editionId: item.editionId }}
+            onSaved={() => {
+              // 先に移る（読み直した後の、購入予定がない状態を見せない）
+              navigate("/wishlist");
+              void queryClient.invalidateQueries({ queryKey: ["collection"] });
+            }}
+            onBack={() => navigate("/wishlist")}
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto grid max-w-[560px] gap-5 px-4 pt-[18px] pb-20">
-      <h2 className="text-xl font-medium">登録</h2>
-      {!relay && (
-        <p className="rounded-[10px] bg-muted px-4 py-3 text-sm text-muted-foreground">
-          中継役のURL（VITE_RELAY_URL）が設定されていないので、取得元で探せません
-        </p>
-      )}
+      <h2 className="text-xl font-medium">{wish ? "購入予定に追加" : "登録"}</h2>
+      {noRelay}
       {state.step === "search" && (
         <SearchStep
           key={state.round}
@@ -98,6 +208,7 @@ export default function RegisterPage() {
           onMode={(mode) => dispatch({ type: "mode", mode })}
           onSearch={search}
           onManual={() => dispatch({ type: "choose", candidate: null })}
+          verb={verb}
         />
       )}
       {state.step === "candidates" && (
@@ -106,35 +217,32 @@ export default function RegisterPage() {
           onSearch={search}
           onChoose={(candidate) => dispatch({ type: "choose", candidate })}
           onBack={() => dispatch({ type: "back" })}
+          verb={verb}
         />
       )}
       {state.step === "form" &&
         (collection ? (
-          <FormStep
-            key={state.formKey}
-            candidate={state.candidate}
-            searched={state.previous?.query ?? null}
-            collection={collection}
-            onSaved={() => void saved()}
-            onBack={() => dispatch({ type: "back" })}
-          />
-        ) : collectionQuery.isError ? (
-          <div className="py-10 text-center">
-            <p className="text-muted-foreground">読み込めませんでした</p>
-            <Button
-              variant="outline"
-              className="mt-4"
-              onClick={() => void collectionQuery.refetch()}
-            >
-              もう一度読み込む
-            </Button>
-          </div>
+          wish ? (
+            <WishFormStep
+              key={state.formKey}
+              candidate={state.candidate}
+              searched={searched}
+              collection={collection}
+              onSaved={() => void saved()}
+              onBack={() => dispatch({ type: "back" })}
+            />
+          ) : (
+            <FormStep
+              key={state.formKey}
+              candidate={state.candidate}
+              searched={searched}
+              collection={collection}
+              onSaved={() => void saved()}
+              onBack={() => dispatch({ type: "back" })}
+            />
+          )
         ) : (
-          <div
-            aria-busy="true"
-            aria-label="読み込み中"
-            className="h-40 animate-pulse rounded-[12px] bg-muted motion-reduce:animate-none"
-          />
+          collectionPending
         ))}
     </div>
   );

@@ -71,9 +71,14 @@ export type ConsoleModel = {
   units: ConsoleUnit[];
 };
 
+// 購入予定（ほしいもの）。版を指し、所持品の一覧・件数・絞り込みには混ぜない
+export type WishlistItem = { id: string; editionId: string; memo: string; createdAt: string };
+
 export type Collection = {
   platforms: Platform[];
   works: Work[];
   consoleModels: ConsoleModel[];
   wishlistEditionIds: string[];
+  /** fetchCollection は必ず埋める。テストの見本で省けるよう任意にしている */
+  wishlist?: WishlistItem[];
 };
