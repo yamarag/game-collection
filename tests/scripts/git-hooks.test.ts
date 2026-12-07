@@ -17,7 +17,7 @@ const fakeToken = ["ghp", "_", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("");
 // 約0.3秒、1回のコミットで約0.5秒）。単体テスト全体を並べて走らせると CPU が埋まり、1回のコミットが
 // 約2秒かかった（#29。テストの時間はほぼすべて gitleaks で、一時的な git リポジトリの準備は数十ミリ秒）。
 // 既定の5秒では、ほかの作業でマシンが混んでいるときに時間切れになる。混んでいるときの10倍以上の
-// 余裕をとり、claude-hooks.test.ts の重いテストとそろえて30秒にする。止まってしまったときは時間切れになる。
+// 余裕をとり、claude-hooks.test.ts の重いテストとそろえて30秒にする。
 const gitleaksTimeout = 30_000;
 
 let gitleaksDir: string;
