@@ -148,10 +148,14 @@ export type ImportRow = {
 
 export type RejectedRow = { rowNumber: number; title: string; reason: string };
 
-/** 見出しを除いたデータの行を、取り込む行と取り込まない行に分ける */
+/**
+ * 見出しを除いたデータの行を、取り込む行と取り込まない行に分ける。
+ * rowNumbers はファイルでの行番号（なければ見出しを1行目として数える）
+ */
 export function buildRows(
   records: string[][],
   options: MappingOptions,
+  rowNumbers?: number[],
 ): { rows: ImportRow[]; rejected: RejectedRow[] } {
   const { columns, defaults } = options;
   const read = (record: string[], field: ImportField) => {
@@ -166,7 +170,7 @@ export function buildRows(
   const rows: ImportRow[] = [];
   const rejected: RejectedRow[] = [];
   records.forEach((record, index) => {
-    const rowNumber = index + 2;
+    const rowNumber = rowNumbers?.[index] ?? index + 2;
     const title = read(record, "title") ?? "";
     const reject = (reason: string) => rejected.push({ rowNumber, title, reason });
 

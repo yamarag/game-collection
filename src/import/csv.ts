@@ -16,12 +16,21 @@ export function decodeCsv(bytes: ArrayBuffer): string {
   }
 }
 
+/** CSV の1行。rowNumber はファイル（スプレッドシート）での行番号で、1から数える */
+export type CsvRecord = { rowNumber: number; values: string[] };
+
+/** parseCsvRecords の値だけ */
+export function parseCsv(text: string): string[][] {
+  return parseCsvRecords(text).map((r) => r.values);
+}
+
 /**
  * RFC 4180 の CSV を行と値に分ける。`"` で囲んだ値の中のカンマ・改行・`""` を扱う。
- * 値の前後の空白は消し、すべての値が空の行は除く
+ * 値の前後の空白は消し、すべての値が空の行は除く（行番号は除いた行も数える）
  */
-export function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
+export function parseCsvRecords(text: string): CsvRecord[] {
+  const rows: CsvRecord[] = [];
+  let rowNumber = 0;
   let row: string[] = [];
   let value = "";
   let quoted = false;
@@ -32,7 +41,8 @@ export function parseCsv(text: string): string[][] {
   };
   const endRow = () => {
     endValue();
-    if (row.some((v) => v !== "")) rows.push(row);
+    rowNumber++;
+    if (row.some((v) => v !== "")) rows.push({ rowNumber, values: row });
     row = [];
   };
 

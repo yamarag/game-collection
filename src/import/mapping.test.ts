@@ -213,3 +213,16 @@ test("値が constructor や __proto__ でも、選んでいない値として�
     rejected: [{ rowNumber: 2, title: "星", reason: "機種が選ばれていません" }],
   });
 });
+
+test("buildRows：行番号を渡せば、その番号を使う", () => {
+  const result = buildRows(
+    [
+      ["DS", "星", "", "", ""],
+      ["DS", "", "", "", ""],
+    ],
+    options(),
+    [2, 5],
+  );
+  expect(result.rows.map((r) => r.rowNumber)).toEqual([2]);
+  expect(result.rejected).toEqual([{ rowNumber: 5, title: "", reason: "タイトルが空" }]);
+});

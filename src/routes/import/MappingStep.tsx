@@ -68,7 +68,11 @@ export function MappingStep({
   const countOf = (column: number, value: string) =>
     records.filter((r) => (r[column] ?? "").trim() === value).length;
 
-  const preview = buildRows(records.slice(0, PREVIEW_ROWS), options);
+  const preview = buildRows(
+    records.slice(0, PREVIEW_ROWS),
+    options,
+    state.rowNumbers.slice(0, PREVIEW_ROWS),
+  );
   const platformById = new Map(platforms.map((p) => [p.id, p]));
   const ready = mappingReady(options, records);
 

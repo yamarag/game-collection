@@ -1,4 +1,4 @@
-import { decodeCsv, parseCsv } from "./csv";
+import { decodeCsv, parseCsv, parseCsvRecords } from "./csv";
 
 const bytes = (text: string) => new TextEncoder().encode(text).buffer as ArrayBuffer;
 
@@ -48,5 +48,14 @@ test("末尾が空の値も列として残す", () => {
   expect(parseCsv("a,b,c\n1,,")).toEqual([
     ["a", "b", "c"],
     ["1", "", ""],
+  ]);
+});
+
+test("空の行を除いても、ファイルでの行番号を持つ（囲んだ値の中の改行は数えない）", () => {
+  expect(parseCsvRecords('a\n\n1\n"x\ny"\n,\n2\n')).toEqual([
+    { rowNumber: 1, values: ["a"] },
+    { rowNumber: 3, values: ["1"] },
+    { rowNumber: 4, values: ["x\ny"] },
+    { rowNumber: 6, values: ["2"] },
   ]);
 });

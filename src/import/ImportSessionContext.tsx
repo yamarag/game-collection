@@ -17,7 +17,7 @@ import { DEFAULT_SOURCE_PRIORITY } from "@/collection/api";
 import { useCollectionApi } from "@/collection/CollectionApiContext";
 import type { Collection, Platform } from "@/collection/types";
 import { useRelayApi } from "@/relay/RelayApiContext";
-import { decodeCsv, parseCsv } from "./csv";
+import { decodeCsv, parseCsvRecords } from "./csv";
 import { LookupStopped, runLookups, type LookupPace } from "./lookup";
 import { planImport } from "./plan";
 import { registerPlan } from "./register";
@@ -157,13 +157,20 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
         try {
           const bytes = await file.arrayBuffer();
           if (generationRef.current !== generation) return;
-          const table = parseCsv(decodeCsv(bytes));
+          const table = parseCsvRecords(decodeCsv(bytes));
           if (table.length < 2) {
             dispatch({ type: "loadFailed", message: NO_DATA });
             return;
           }
           const [header, ...records] = table;
-          dispatch({ type: "loaded", fileName: file.name, header, records, platforms });
+          dispatch({
+            type: "loaded",
+            fileName: file.name,
+            header: header.values,
+            records: records.map((r) => r.values),
+            rowNumbers: records.map((r) => r.rowNumber),
+            platforms,
+          });
         } catch {
           if (generationRef.current !== generation) return;
           dispatch({ type: "loadFailed", message: READ_FAILED });

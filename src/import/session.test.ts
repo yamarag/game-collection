@@ -157,3 +157,16 @@ test("loadFailed はファイルの段に理由を出し、reset で最初に戻
   expect(failed).toEqual({ step: "file", error: "データの行がありません" });
   expect(importReducer(review(), { type: "reset" })).toEqual(initialImportState);
 });
+
+test("loaded で受け取った行番号を、確認の行に使う", () => {
+  const mapping = importReducer(initialImportState, {
+    type: "loaded",
+    fileName: "games.csv",
+    header,
+    records: records.slice(0, 2),
+    rowNumbers: [2, 4],
+    platforms,
+  });
+  const state = importReducer(mapping, { type: "start", platforms });
+  expect(state.step === "review" && state.rows.map((r) => r.rowNumber)).toEqual([2, 4]);
+});

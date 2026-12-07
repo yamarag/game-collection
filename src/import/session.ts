@@ -25,6 +25,8 @@ export type ImportState =
       fileName: string;
       header: string[];
       records: string[][];
+      /** records のファイルでの行番号 */
+      rowNumbers: number[];
       options: MappingOptions;
     }
   | {
@@ -49,6 +51,8 @@ export type ImportAction =
       fileName: string;
       header: string[];
       records: string[][];
+      /** records のファイルでの行番号。なければ見出しを1行目として数える */
+      rowNumbers?: number[];
       platforms: Platform[];
     }
   | { type: "loadFailed"; message: string }
@@ -94,6 +98,7 @@ export function importReducer(state: ImportState, action: ImportAction): ImportS
         fileName: action.fileName,
         header: action.header,
         records: action.records,
+        rowNumbers: action.rowNumbers ?? action.records.map((_, i) => i + 2),
         options: {
           columns,
           platformValues: guessPlatformValues(action.records, columns.platform, action.platforms),
@@ -137,7 +142,7 @@ export function importReducer(state: ImportState, action: ImportAction): ImportS
       case "options":
         return { ...state, options: action.options };
       case "start": {
-        const { rows, rejected } = buildRows(state.records, state.options);
+        const { rows, rejected } = buildRows(state.records, state.options, state.rowNumbers);
         return {
           step: "review",
           fileName: state.fileName,

@@ -204,6 +204,15 @@ test("読み込み中にログアウトしたら、読み終えても前の CSV 
   expect(holder.session.state).toEqual({ step: "file", error: null });
 });
 
+test("途中に空の行がある CSV でも、ファイルでの行番号で確認する", async () => {
+  setup({ relay: null });
+  const file = new File(["ds/3ds,タイトル\nDS,星\n\nDS,月\n"], "games.csv");
+  await act(() => holder.session.chooseFile(file, platforms));
+  await act(async () => holder.session.start(platforms));
+  const state = holder.session.state;
+  expect(state.step === "review" && state.rows.map((r) => r.rowNumber)).toEqual([2, 4]);
+});
+
 test("見出しだけの CSV は理由を出す", async () => {
   setup();
   await act(() => holder.session.chooseFile(new File(["タイトル\n"], "a.csv"), platforms));
