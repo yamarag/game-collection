@@ -171,6 +171,20 @@ test("候補が複数の行は、ダイアログで選ぶまで登録できな�
   expect(screen.getByRole("button", { name: "4本を登録する" })).toBeEnabled();
 });
 
+test("見つからない行も、1行だけ取り込まないにできる", async () => {
+  const { user } = setup();
+  await upload(user);
+  await startLookups(user);
+  await user.click(screen.getByRole("button", { name: "4行目の候補を選ぶ" }));
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).queryAllByRole("radio")).toHaveLength(2);
+  await user.click(within(dialog).getByRole("radio", { name: "この行は取り込まない" }));
+  await user.click(within(dialog).getByRole("button", { name: "決める" }));
+  await user.click(screen.getByRole("button", { name: "未選択の行をCSVの内容で登録" }));
+  // 星2本と月1本だけ（雲の1本は登録しない）
+  expect(screen.getByRole("button", { name: "3本を登録する" })).toBeEnabled();
+});
+
 test("重なる行は初期値で飛ばし、「すべて追加」で登録の本数が増える", async () => {
   const owned: Collection = {
     ...empty,

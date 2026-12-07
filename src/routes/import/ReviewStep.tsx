@@ -233,7 +233,6 @@ export function ReviewStep({
                 const lookup = lookups[row.rowNumber];
                 const status = statusOf(row);
                 const platform = platformById.get(row.platformId);
-                const hasCandidates = lookup && "candidates" in lookup;
                 return (
                   <tr key={row.rowNumber} className="border-t align-top">
                     <td className="px-3 py-2.5 tabular-nums text-muted-foreground">
@@ -262,7 +261,8 @@ export function ReviewStep({
                       <ResolvedCell
                         planned={planned}
                         rowNumber={row.rowNumber}
-                        canChoose={Boolean(hasCandidates) && !registering}
+                        // 結果のない行（見つからない・失敗）も、CSV の内容か取り込まないかを選べる
+                        canChoose={status !== "pending" && !registering}
                         onChoose={() => setDialogRow(row.rowNumber)}
                       />
                     </td>
@@ -315,12 +315,12 @@ export function ReviewStep({
         )}
       </div>
 
-      {dialog && dialogLookup && "candidates" in dialogLookup && (
+      {dialog && (
         <CandidateDialog
           open
           rowNumber={dialog.rowNumber}
           csvTitle={dialog.title}
-          candidates={dialogLookup.candidates}
+          candidates={dialogLookup && "candidates" in dialogLookup ? dialogLookup.candidates : []}
           choice={(decisions[dialog.rowNumber] ?? initialDecision(dialogLookup)).candidate}
           onDecide={(candidate) => {
             dispatch({ type: "decide", rowNumber: dialog.rowNumber, decision: { candidate } });
