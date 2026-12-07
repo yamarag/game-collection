@@ -87,6 +87,12 @@ begin
   perform 1 from public.works where id = v_work_id for update;
   perform 1 from public.editions where id = v_edition_id for update;
 
+  -- ロックを待つ間に、ほかの画面で外されたり「買った」で登録されたりしていないか確かめ直す
+  perform 1 from public.wishlist_items where id = p_item_id;
+  if not found then
+    raise exception 'wishlist item not found' using errcode = 'P0002';
+  end if;
+
   delete from public.wishlist_items where id = p_item_id;
 
   if exists (select 1 from public.copies where edition_id = v_edition_id)
@@ -108,6 +114,8 @@ $$;
 -- 「買った」：購入予定を確かめてから register_software で1本を登録し、購入予定から外す。
 -- 引数は p_wishlist_item_id の後に register_software と同じもの。戻り値も register_software と同じ。
 -- 別の版として登録したときは、購入予定の版は1本もなければ消える（作品は新しい版があるので残る）。
+-- 1本を足す前に、delete_wishlist_item と同じ作品→版の順でロックする。先に1本を足すと、外部キーの
+-- 確認で版にロックを取った後で作品のロックを待つことになり、同じ版を外す処理と重なるとデッドロックになる。
 create function public.register_purchase(
   p_wishlist_item_id uuid,
   p_work_id uuid,
@@ -133,7 +141,20 @@ set search_path = ''
 as $$
 declare
   v_result jsonb;
+  v_edition_id uuid;
+  v_work_id uuid;
 begin
+  select i.edition_id, e.work_id into v_edition_id, v_work_id
+    from public.wishlist_items i join public.editions e on e.id = i.edition_id
+    where i.id = p_wishlist_item_id;
+  if not found then
+    raise exception 'wishlist item not found' using errcode = 'P0002';
+  end if;
+
+  perform 1 from public.works where id = v_work_id for update;
+  perform 1 from public.editions where id = v_edition_id for update;
+
+  -- ロックを待つ間に外されていたら、何も登録しない
   perform 1 from public.wishlist_items where id = p_wishlist_item_id;
   if not found then
     raise exception 'wishlist item not found' using errcode = 'P0002';
