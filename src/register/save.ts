@@ -4,6 +4,7 @@ import type {
   ConsoleModelInput,
   CopyInput,
   EditionInput,
+  SoftwareRegistration,
   UnitInput,
 } from "@/collection/api";
 import type { ImageCodec } from "@/images/resize";
@@ -28,6 +29,8 @@ export type RegistrationDraft =
       title: string;
       edition: EditionInput;
       copy: CopyInput;
+      /** 「買った」から来たとき：登録したら、この購入予定から外す */
+      wishlistItemId?: string;
     } & Common)
   | ({
       kind: "console";
@@ -77,9 +80,13 @@ export async function saveRegistration(
       deps,
       draft.copy.format === "download" ? [] : draft.photos,
     );
-    const { target } = draft;
+    const { target, wishlistItemId } = draft;
+    const register = (input: SoftwareRegistration) =>
+      wishlistItemId
+        ? deps.api.registerPurchase(wishlistItemId, input)
+        : deps.api.registerSoftware(input);
     if (target.kind === "edition") {
-      await deps.api.registerSoftware({
+      await register({
         target: { kind: "edition", editionId: target.editionId },
         copy: draft.copy,
         photoKeys,
@@ -88,7 +95,7 @@ export async function saveRegistration(
     }
     const { imageKey, coverFailed } = await uploadCover(deps, draft.cover);
     const edition = { ...draft.edition, imageKey, ...sourceFields };
-    await deps.api.registerSoftware({
+    await register({
       target:
         target.kind === "work"
           ? { kind: "work", workId: target.workId, edition }

@@ -57,12 +57,14 @@ function fakeApi(collection: Collection = empty) {
     registerSoftware: vi.fn(async () => ({ workId: "w-new", editionId: "e-new" })),
     registerConsole: vi.fn(async () => ({ modelId: "m-new" })),
     addWishlistItem: vi.fn(async () => ({ itemId: "i-new", already: false })),
+    registerPurchase: vi.fn(async () => ({ workId: "w1", editionId: "w1-e0" })),
   } as unknown as CollectionApi & {
     fetchCollection: ReturnType<typeof vi.fn>;
     fetchSourcePriority: ReturnType<typeof vi.fn>;
     registerSoftware: ReturnType<typeof vi.fn>;
     registerConsole: ReturnType<typeof vi.fn>;
     addWishlistItem: ReturnType<typeof vi.fn>;
+    registerPurchase: ReturnType<typeof vi.fn>;
   };
 }
 
@@ -384,5 +386,67 @@ describe("検索からの引き継ぎと購入予定の追加", () => {
     await userEvent.click(await screen.findByRole("button", { name: "購入予定に追加" }));
     await waitFor(() => expect(api.addWishlistItem).toHaveBeenCalled());
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/wishlist$/));
+  });
+});
+
+describe("「買った」から登録", () => {
+  const wished: Collection = {
+    platforms,
+    works: [
+      {
+        id: "w1",
+        title: "星降る丘",
+        createdAt: "2026-01-01T00:00:00Z",
+        editions: [
+          { id: "w1-e0", workId: "w1", platformId: "sw", editionName: null, jan: null, copies: [] },
+        ],
+      },
+    ],
+    consoleModels: [],
+    wishlistEditionIds: ["w1-e0"],
+    wishlist: [{ id: "i1", editionId: "w1-e0", memo: "", createdAt: "2026-02-01T00:00:00Z" }],
+  };
+
+  test("?wishlist= で開くと入力の段になり、保存すると registerPurchase を呼んで /wishlist へ進む", async () => {
+    const { api } = renderPage({ api: fakeApi(wished), entry: "/register?wishlist=i1" });
+    const option = await screen.findByRole("radio", {
+      name: "「星降る丘」Nintendo Switch（購入予定にある版）として登録",
+    });
+    expect(option).toBeChecked();
+    await userEvent.click(screen.getByRole("radio", { name: "4 良い" }));
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(api.registerPurchase).toHaveBeenCalledWith(
+        "i1",
+        expect.objectContaining({ target: { kind: "edition", editionId: "w1-e0" } }),
+      ),
+    );
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/wishlist$/));
+    expect(
+      (await screen.findAllByText("登録しました。購入予定から外しました")).length,
+    ).toBeGreaterThan(0);
+  });
+
+  test("購入予定が消されていたら理由を出す", async () => {
+    renderPage({ api: fakeApi(wished), entry: "/register?wishlist=gone" });
+    expect(
+      await screen.findByText("購入予定が見つかりません。ほかの画面で消された可能性があります。"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "購入予定に戻る" })).toHaveAttribute(
+      "href",
+      "/wishlist",
+    );
+  });
+
+  test("registerPurchase が失敗したら、入力を残して理由を出す", async () => {
+    const api = fakeApi(wished);
+    api.registerPurchase.mockRejectedValue(
+      new Error("対象が見つかりません。ほかの画面で消された可能性があります。"),
+    );
+    renderPage({ api, entry: "/register?wishlist=i1" });
+    await userEvent.click(await screen.findByRole("radio", { name: "4 良い" }));
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("対象が見つかりません");
+    expect(screen.getByRole("radio", { name: "4 良い" })).toBeChecked();
   });
 });
