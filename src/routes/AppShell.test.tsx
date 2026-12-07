@@ -48,13 +48,11 @@ test("メニューの設定から /settings に進み、設定が選ばれる", 
 
 test("上部のメニューに一覧・検索・購入予定・登録・設定が並ぶ", async () => {
   renderAt("/");
-  expect(menu().getAllByRole("link").map((l) => l.textContent)).toEqual([
-    "一覧",
-    "検索",
-    "購入予定",
-    "登録",
-    "設定",
-  ]);
+  expect(
+    menu()
+      .getAllByRole("link")
+      .map((l) => l.textContent),
+  ).toEqual(["一覧", "検索", "購入予定", "登録", "設定"]);
   await userEvent.click(menu().getByRole("link", { name: "検索" }));
   expect(screen.getByTestId("where")).toHaveTextContent("/search");
   await userEvent.click(menu().getByRole("link", { name: "購入予定" }));
@@ -63,13 +61,11 @@ test("上部のメニューに一覧・検索・購入予定・登録・設定�
 
 test("下のタブにも同じ行き先があり、今の画面が分かる", async () => {
   renderAt("/wishlist/new");
-  expect(tabs().getAllByRole("link").map((l) => l.textContent)).toEqual([
-    "検索",
-    "購入予定",
-    "登録",
-    "一覧",
-    "設定",
-  ]);
+  expect(
+    tabs()
+      .getAllByRole("link")
+      .map((l) => l.textContent),
+  ).toEqual(["検索", "購入予定", "登録", "一覧", "設定"]);
   expect(tabs().getByRole("link", { name: "購入予定" })).toHaveAttribute("aria-current", "page");
   expect(tabs().getByRole("link", { name: "一覧" })).not.toHaveAttribute("aria-current");
   await userEvent.click(tabs().getByRole("link", { name: "検索" }));
