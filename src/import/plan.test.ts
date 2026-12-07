@@ -3,7 +3,18 @@ import { collection, work } from "@/collection/testHelpers";
 import type { Collection } from "@/collection/types";
 import type { LookupResult } from "./lookup";
 import type { ImportRow } from "./mapping";
+import * as matching from "@/register/matching";
 import { initialDecision, isSameEdition, planImport, resolveRow, type RowDecision } from "./plan";
+
+// 呼んだ回数を数えるため、中身はそのままで包む
+vi.mock("@/register/matching", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/register/matching")>();
+  return {
+    ...actual,
+    titleKey: vi.fn(actual.titleKey),
+    registrationTargets: vi.fn(actual.registrationTargets),
+  };
+});
 
 const row = (rowNumber: number, over: Partial<ImportRow> = {}): ImportRow => ({
   rowNumber,
@@ -233,4 +244,19 @@ describe("planImport", () => {
     const lookups = { 2: found(), 3: { status: "not_found" } as const };
     expect(plan(c, rows, lookups).map((r) => r.action.kind)).toEqual(["skip", "skip"]);
   });
+});
+
+test("planImport：所持品が多くても、作品の比べる形と似た作品は、所持品ごとに1回だけ求める", () => {
+  const works = Array.from({ length: 200 }, (_, i) =>
+    work(`w${i}`, `持っている作品 ${i}`, [{ pf: "sw", copies: 1 }]),
+  );
+  const many = collection(works);
+  const rows = Array.from({ length: 50 }, (_, i) => row(i + 2, { title: `新しい作品 ${i}` }));
+  vi.mocked(matching.titleKey).mockClear();
+  vi.mocked(matching.registrationTargets).mockClear();
+  // 問い合わせの結果が届くたびに計画を作り直す
+  planImport(many, rows, {}, {});
+  planImport(many, rows, {}, {});
+  expect(vi.mocked(matching.titleKey).mock.calls.length).toBeLessThanOrEqual(200 + 50);
+  expect(matching.registrationTargets).toHaveBeenCalledTimes(50);
 });

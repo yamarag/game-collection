@@ -93,16 +93,101 @@ export function isSameEdition(a: EditionLike, b: EditionLike): boolean {
   return key !== "" && key === titleKey(b.title);
 }
 
+type Work = Collection["works"][number];
+type Edition = Work["editions"][number];
+type SimilarWork = { workId: string; title: string };
+type Entry<T> = { item: T; jan: string | null; order: number };
+
+/**
+ * isSameEdition と同じ決まりで、同じ版を JAN と「機種＋比べる形のタイトル」から引く索引。
+ * 行ごとに全件を比べると、件数が多いときに確認の画面が固まるため
+ */
+class EditionIndex<T> {
+  private readonly byJan = new Map<string, Entry<T>[]>();
+  private readonly byTitle = new Map<string, Entry<T>[]>();
+  private size = 0;
+
+  constructor(private readonly keyOf: (title: string) => string) {}
+
+  private titleKeyOf(e: EditionLike): string | null {
+    const key = this.keyOf(e.title);
+    return key === "" ? null : `${e.platformId}\n${key}`;
+  }
+
+  add(item: T, e: EditionLike) {
+    const entry = { item, jan: e.jan, order: this.size++ };
+    const push = (map: Map<string, Entry<T>[]>, key: string) =>
+      map.set(key, [...(map.get(key) ?? []), entry]);
+    if (e.jan) push(this.byJan, e.jan);
+    const key = this.titleKeyOf(e);
+    if (key) push(this.byTitle, key);
+  }
+
+  /** 同じ版を、足した順に並べる */
+  find(e: EditionLike): T[] {
+    const key = this.titleKeyOf(e);
+    const sameTitle = key ? (this.byTitle.get(key) ?? []) : [];
+    const entries = e.jan
+      ? [...(this.byJan.get(e.jan) ?? []), ...sameTitle.filter((x) => !x.jan)]
+      : sameTitle;
+    return entries.sort((x, y) => x.order - y.order).map((x) => x.item);
+  }
+}
+
+type CollectionIndex = {
+  keyOf: (title: string) => string;
+  editions: EditionIndex<{ work: Work; edition: Edition }>;
+  similar: Map<string, SimilarWork[]>;
+};
+
+// 所持品ごとの索引。問い合わせの結果が届くたびに計画を作り直しても、作り直さない
+const indexes = new WeakMap<Collection, CollectionIndex>();
+
+function indexOf(collection: Collection): CollectionIndex {
+  const cached = indexes.get(collection);
+  if (cached) return cached;
+  const keys = new Map<string, string>();
+  const keyOf = (title: string) => {
+    let key = keys.get(title);
+    if (key === undefined) {
+      key = titleKey(title);
+      keys.set(title, key);
+    }
+    return key;
+  };
+  const editions = new EditionIndex<{ work: Work; edition: Edition }>(keyOf);
+  for (const work of collection.works) {
+    for (const edition of work.editions) {
+      editions.add(
+        { work, edition },
+        { platformId: edition.platformId, jan: edition.jan, title: work.title },
+      );
+    }
+  }
+  const index = { keyOf, editions, similar: new Map<string, SimilarWork[]>() };
+  indexes.set(collection, index);
+  return index;
+}
+
 // 所持品の中で同じ版を探す。1本以上ある版を先に見る
-function findExisting(collection: Collection, resolved: ResolvedRow) {
-  const matches = collection.works.flatMap((work) =>
-    work.editions
-      .filter((e) =>
-        isSameEdition({ platformId: e.platformId, jan: e.jan, title: work.title }, resolved),
-      )
-      .map((edition) => ({ work, edition })),
-  );
+function findExisting(index: CollectionIndex, resolved: ResolvedRow) {
+  const matches = index.editions.find(resolved);
   return matches.find((m) => m.edition.copies.length > 0) ?? matches[0] ?? null;
+}
+
+// 似たタイトルの作品（P4 の registrationTargets の作品の候補）
+function similarWorksOf(collection: Collection, index: CollectionIndex, resolved: ResolvedRow) {
+  const key = `${resolved.jan ?? ""}\n${resolved.title}`;
+  let works = index.similar.get(key);
+  if (!works) {
+    works = registrationTargets(collection, {
+      kind: "soft",
+      jan: resolved.jan,
+      title: resolved.title,
+    }).flatMap((t) => (t.kind === "work" ? [{ workId: t.workId, title: t.title }] : []));
+    index.similar.set(key, works);
+  }
+  return works;
 }
 
 const SKIP_REASON = "飛ばす";
@@ -115,7 +200,8 @@ export function planImport(
   lookups: Record<number, LookupResult>,
   decisions: Record<number, RowDecision>,
 ): PlannedRow[] {
-  const creators: { rowNumber: number; resolved: ResolvedRow }[] = [];
+  const index = indexOf(collection);
+  const creators = new EditionIndex<number>(index.keyOf);
 
   return rows.map((row): PlannedRow => {
     const lookup = lookups[row.rowNumber];
@@ -128,7 +214,7 @@ export function planImport(
     }
     if (!resolved) return { ...base, action: { kind: "unresolved" } };
 
-    const existing = findExisting(collection, resolved);
+    const existing = findExisting(index, resolved);
     if (existing) {
       const editionTarget: RegisterTarget = {
         kind: "edition",
@@ -154,21 +240,17 @@ export function planImport(
       };
     }
 
-    const creator = creators.find((c) => isSameEdition(c.resolved, resolved));
-    if (creator) {
+    const [creator] = creators.find(resolved);
+    if (creator !== undefined) {
       return {
         ...base,
-        action: { kind: "register", target: { kind: "row", rowNumber: creator.rowNumber } },
+        action: { kind: "register", target: { kind: "row", rowNumber: creator } },
       };
     }
 
-    const similarWorks = registrationTargets(collection, {
-      kind: "soft",
-      jan: resolved.jan,
-      title: resolved.title,
-    }).flatMap((t) => (t.kind === "work" ? [{ workId: t.workId, title: t.title }] : []));
+    const similarWorks = similarWorksOf(collection, index, resolved);
     const chosen = similarWorks.find((w) => w.workId === decision.workId);
-    creators.push({ rowNumber: row.rowNumber, resolved });
+    creators.add(row.rowNumber, resolved);
     return {
       ...base,
       similarWorks,
