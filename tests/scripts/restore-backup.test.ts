@@ -133,6 +133,6 @@ test("主キーが重なる行があるバックアップは、戻す先に触�
     },
   ) as SupabaseClient;
   await expect(restoreSnapshot(admin, snap, { targetOwnerId: "a", replace: true })).rejects.toThrow(
-    /主キーが重なる.*platforms\.id=p1/,
+    /主キーが重なる.*platforms\.id（1件）/,
   );
 });

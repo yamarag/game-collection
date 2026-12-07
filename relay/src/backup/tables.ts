@@ -72,22 +72,22 @@ export function danglingReferences(tables: Partial<Record<TableName, Row[]>>): s
   return dangling;
 }
 
-/** 主キーが重なる行を「表.主キー=値」で返す（値ごとに1つ）。空なら、戻すときに主キーの重複で止まらない */
+/**
+ * 主キーが重なる表を「表.主キー（重なった値の数）」で返す。空なら、戻すときに主キーの重複で止まらない。
+ * メッセージはログや設定画面に出るので、主キーの値（アプリのデータ）は含めない
+ */
 export function duplicateKeys(tables: Partial<Record<TableName, Row[]>>): string[] {
   const duplicates: string[] = [];
   for (const table of BACKUP_TABLES) {
     const key = primaryKeyOf(table);
     const seen = new Set<unknown>();
-    const reported = new Set<unknown>();
+    const repeated = new Set<unknown>();
     for (const row of tables[table] ?? []) {
       const value = row[key];
-      if (!seen.has(value)) {
-        seen.add(value);
-      } else if (!reported.has(value)) {
-        reported.add(value);
-        duplicates.push(`${table}.${key}=${String(value)}`);
-      }
+      if (seen.has(value)) repeated.add(value);
+      else seen.add(value);
     }
+    if (repeated.size > 0) duplicates.push(`${table}.${key}（${repeated.size}件）`);
   }
   return duplicates;
 }
@@ -114,7 +114,7 @@ export async function takeSnapshot(
     }
     problem =
       duplicates.length > 0
-        ? `主キーが重なる行があります（${duplicates.slice(0, 5).join(", ")}）`
+        ? `主キーが重なる行があります（${duplicates.join(", ")}）`
         : `表の間で参照が合わない行があります（${dangling.slice(0, 5).join(", ")}）`;
   }
   throw new Error(`読み直しても、${problem}`);

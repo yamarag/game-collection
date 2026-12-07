@@ -197,17 +197,17 @@ describe("danglingReferences", () => {
 });
 
 describe("duplicateKeys", () => {
-  test("主キーが重なる行を「表.主キー=値」で1つずつ返す。user_settings は owner_id で見る", () => {
+  test("主キーが重なる表を「表.主キー（重なった値の数）」で返し、値は含めない。user_settings は owner_id で見る", () => {
     expect(
       duplicateKeys({
-        platforms: [{ id: "p1" }, { id: "p2" }, { id: "p1" }, { id: "p1" }],
+        platforms: [{ id: "p1" }, { id: "p2" }, { id: "p1" }, { id: "p1" }, { id: "p2" }],
         works: [{ id: "p1" }],
         user_settings: [
           { owner_id: "o1", id: "x" },
           { owner_id: "o1", id: "y" },
         ],
       }),
-    ).toEqual(["platforms.id=p1", "user_settings.owner_id=o1"]);
+    ).toEqual(["platforms.id（2件）", "user_settings.owner_id（1件）"]);
   });
 
   test("重なりがなければ空", () => {
@@ -352,7 +352,8 @@ describe("runBackup", () => {
     const status = (await (await env.DATA.get("state/backup-status.json"))!.json()) as {
       lastError: string;
     };
-    expect(status.lastError).toContain("platforms.id=p1");
+    expect(status.lastError).toContain("platforms.id（1件）");
+    expect(status.lastError).not.toContain("p1");
   });
 
   test("読み出しに失敗したら ok: false、失敗を記録し、バックアップを書かない", async () => {

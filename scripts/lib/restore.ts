@@ -126,7 +126,7 @@ export async function restoreSnapshot(
   const duplicates = duplicateKeys(sourceTables);
   if (duplicates.length > 0) {
     throw new Error(
-      `バックアップに主キーが重なる行があります（${duplicates.slice(0, 5).join(", ")}）。別の日のバックアップを使ってください`,
+      `バックアップに主キーが重なる行があります（${duplicates.join(", ")}）。別の日のバックアップを使ってください`,
     );
   }
   // 参照先のない行があると、外部キーに止められる
