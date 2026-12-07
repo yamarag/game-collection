@@ -158,6 +158,28 @@ test("中断して再開すると、結果のない行から続ける", async ()
   expect(screen.getByText("ready:2:")).toBeInTheDocument();
 });
 
+test("応答を待つ間に中断してすぐ再開しても、1秒あけ、前の応答は捨てる", async () => {
+  let answerFirst: (r: LookupResponse) => void = () => {};
+  const relay = fakeRelay(async () => notFound);
+  relay.lookup.mockImplementationOnce(
+    () => new Promise<LookupResponse>((resolve) => (answerFirst = resolve)),
+  );
+  setup({ relay });
+  await loadAndStart();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(relay.lookup).toHaveBeenCalledTimes(1);
+  await act(async () => holder.session.pause());
+  await act(async () => holder.session.lookup());
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(relay.lookup).toHaveBeenCalledTimes(1);
+  await act(async () => answerFirst(notFound));
+  expect(screen.getByText("lookup:0:")).toBeInTheDocument();
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(relay.lookup).toHaveBeenCalledTimes(2);
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(screen.getByText("ready:2:")).toBeInTheDocument();
+});
+
 test("中継役がなければ問い合わせず、すぐ確認できる", async () => {
   setup({ relay: null });
   await loadAndStart();

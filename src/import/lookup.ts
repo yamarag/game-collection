@@ -69,10 +69,13 @@ export function classifyLookup(
 const retriable = (error: RelayError) =>
   error.status === 0 || error.status === 429 || error.status >= 500;
 
+/** 最後に呼び出しを始めた時刻。実行をまたいで渡すと、中断して再開しても1秒あける */
+export type LookupPace = { lastStart: number | null };
+
 /**
  * 行を順に問い合わせ、1行ごとに onResult を呼ぶ。前の呼び出しを始めてから1秒あけ、
  * 回数制限や中継役の一時的な失敗は待ってやり直す。401 なら LookupStopped を投げる。
- * signal が中断されたら、次の呼び出しの前で止まる
+ * signal が中断されたら、次の呼び出しの前で止まり、待っていた応答の結果も渡さない
  */
 export async function runLookups(opts: {
   rows: ImportRow[];
@@ -82,10 +85,11 @@ export async function runLookups(opts: {
   sleep: (ms: number) => Promise<void>;
   now: () => number;
   signal: AbortSignal;
+  pace?: LookupPace;
   onResult: (rowNumber: number, result: LookupResult) => void;
 }): Promise<void> {
   const { platforms, relay, sources, sleep, now, signal } = opts;
-  let lastStart: number | null = null;
+  const pace = opts.pace ?? { lastStart: null };
 
   for (const row of opts.rows) {
     if (signal.aborted) return;
@@ -102,12 +106,12 @@ export async function runLookups(opts: {
 
     let result: LookupResult | null = null;
     for (let retries = 0; result === null; retries++) {
-      if (lastStart !== null) {
-        const wait = LOOKUP_INTERVAL_MS - (now() - lastStart);
+      if (pace.lastStart !== null) {
+        const wait = LOOKUP_INTERVAL_MS - (now() - pace.lastStart);
         if (wait > 0) await sleep(wait);
       }
       if (signal.aborted) return;
-      lastStart = now();
+      pace.lastStart = now();
       const canRetry = retries < MAX_RETRIES;
       try {
         const response = await relay.lookup(request);
@@ -133,6 +137,7 @@ export async function runLookups(opts: {
         };
       }
     }
+    if (signal.aborted) return;
     opts.onResult(row.rowNumber, result);
   }
 }

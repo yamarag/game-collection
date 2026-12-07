@@ -18,7 +18,7 @@ import { useCollectionApi } from "@/collection/CollectionApiContext";
 import type { Collection, Platform } from "@/collection/types";
 import { useRelayApi } from "@/relay/RelayApiContext";
 import { decodeCsv, parseCsv } from "./csv";
-import { LookupStopped, runLookups } from "./lookup";
+import { LookupStopped, runLookups, type LookupPace } from "./lookup";
 import { planImport } from "./plan";
 import { registerPlan } from "./register";
 import { importReducer, initialImportState, type ImportAction, type ImportState } from "./session";
@@ -78,6 +78,8 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
     stateRef.current = state;
   });
   const controllerRef = useRef<AbortController | null>(null);
+  // 中断して再開しても、前の実行の呼び出しから1秒あける
+  const paceRef = useRef<LookupPace>({ lastStart: null });
   // 問い合わせを頼んだ回数。問い合わせ中に頼み直したときも、効果を走らせ直すため
   const [lookupRequest, setLookupRequest] = useState(0);
 
@@ -107,6 +109,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
           sleep: sleepUnless(controller.signal),
           now: () => Date.now(),
           signal: controller.signal,
+          pace: paceRef.current,
           onResult: (rowNumber, result) => dispatch({ type: "lookup", rowNumber, result }),
         });
         if (!controller.signal.aborted) dispatch({ type: "phase", phase: "ready" });

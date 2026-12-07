@@ -154,6 +154,8 @@ describe("runLookups", () => {
       signImages: vi.fn(),
     } satisfies RelayApi;
     const controller = new AbortController();
+    // 実行をまたいで使う、最後に呼び出しを始めた時刻
+    const pace = { lastStart: null as number | null };
     const run = (rows: ImportRow[]) =>
       runLookups({
         rows,
@@ -166,6 +168,7 @@ describe("runLookups", () => {
         },
         now: () => clock,
         signal: controller.signal,
+        pace,
         onResult: (rowNumber, result) => results.push([rowNumber, result]),
       });
     return { run, sleeps, calls, results, controller };
@@ -188,6 +191,24 @@ describe("runLookups", () => {
     const t = setup(() => response([]));
     await t.run([row(), row({ rowNumber: 3 }), row({ rowNumber: 4 })]);
     expect(t.sleeps).toEqual([800, 800]);
+  });
+
+  test("前の実行で最後に呼び出してからも 1000ms あける", async () => {
+    const t = setup(() => response([]));
+    await t.run([row()]);
+    await t.run([row({ rowNumber: 3 })]);
+    expect(t.calls).toHaveLength(2);
+    expect(t.sleeps).toEqual([800]);
+  });
+
+  test("応答を待つ間に中断されたら、その結果は渡さない", async () => {
+    const t = setup(() => {
+      t.controller.abort();
+      return response([]);
+    });
+    await t.run([row(), row({ rowNumber: 3 })]);
+    expect(t.calls).toHaveLength(1);
+    expect(t.results).toEqual([]);
   });
 
   test("rate_limited で候補がなければ 5000ms 待って同じ行をやり直す", async () => {
