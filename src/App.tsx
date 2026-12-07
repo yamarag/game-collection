@@ -13,6 +13,7 @@ import type { RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
 import { AppShell } from "@/routes/AppShell";
 import ConsolePage from "@/routes/ConsolePage";
+import ImportPage from "@/routes/ImportPage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
 import RegisterPage from "@/routes/RegisterPage";
@@ -55,6 +56,14 @@ export function AppRoutes() {
           element={
             <AppShell>
               <ConsolePage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/import"
+          element={
+            <AppShell>
+              <ImportPage />
             </AppShell>
           }
         />

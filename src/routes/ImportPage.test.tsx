@@ -1,0 +1,249 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router";
+import type { Candidate, LookupResponse } from "../../relay/src/api-types";
+import { AuthProvider } from "@/auth/AuthProvider";
+import type { CollectionApi, SoftwareRegistration } from "@/collection/api";
+import { CollectionApiProvider } from "@/collection/CollectionApiContext";
+import type { Collection, Platform } from "@/collection/types";
+import { ImportSessionProvider } from "@/import/ImportSessionContext";
+import type { LookupRequest, RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
+import ImportPage from "./ImportPage";
+
+const platforms: Platform[] = [
+  { id: "ds", name: "ニンテンドーDS", shortLabel: "DS", color: "red", sortOrder: 1 },
+  { id: "3ds", name: "ニンテンドー3DS", shortLabel: "3DS", color: "blue", sortOrder: 2 },
+];
+const empty: Collection = { platforms, works: [], consoleModels: [], wishlistEditionIds: [] };
+
+const CSV = "ds/3ds,タイトル,パッケージ,本数,備考\nDS,星,○,2,美品\n3DS,月,,,\nDS,雲,×,1,\n";
+
+const candidate = (
+  title: string,
+  sourceRef: string,
+  platformName = "ニンテンドーDS",
+): Candidate => ({
+  source: "yahoo",
+  sourceRef,
+  title,
+  rawTitle: title,
+  platformName,
+  rawPlatform: null,
+  jan: null,
+  imageUrl: null,
+  itemUrl: null,
+});
+
+// 星は見つかる、月は候補が複数、雲は見つからない
+function lookupByTitle(req: LookupRequest): LookupResponse {
+  const title = "title" in req ? req.title : "";
+  const attempts: LookupResponse["attempts"] = [{ source: "yahoo", status: "found" }];
+  if (title === "星") return { candidates: [candidate("星 公式", "s1")], attempts };
+  if (title === "月") {
+    return {
+      candidates: [
+        candidate("月の物語", "m1", "ニンテンドー3DS"),
+        candidate("月の物語2", "m2", "ニンテンドー3DS"),
+      ],
+      attempts,
+    };
+  }
+  return { candidates: [], attempts: [{ source: "yahoo", status: "empty" }] };
+}
+
+function setup(
+  opts: {
+    collection?: Collection;
+    registerSoftware?: (
+      input: SoftwareRegistration,
+    ) => Promise<{ workId: string; editionId: string }>;
+  } = {},
+) {
+  let n = 0;
+  const api = {
+    fetchCollection: vi.fn(async () => opts.collection ?? empty),
+    fetchSourcePriority: vi.fn(async () => ["yahoo"]),
+    registerSoftware: vi.fn(
+      opts.registerSoftware ?? (async () => ({ workId: `w${++n}`, editionId: `e${n}` })),
+    ),
+  };
+  const relay = {
+    lookup: vi.fn(async (req: LookupRequest) => lookupByTitle(req)),
+    fetchImage: vi.fn(),
+    uploadImage: vi.fn(),
+    signImages: vi.fn(),
+  } satisfies RelayApi;
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider client={createFakeClient(fakeSession()).client}>
+        <CollectionApiProvider api={api as unknown as CollectionApi}>
+          <RelayApiProvider api={relay}>
+            <ImportSessionProvider>
+              <MemoryRouter>
+                <ImportPage />
+              </MemoryRouter>
+            </ImportSessionProvider>
+          </RelayApiProvider>
+        </CollectionApiProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  return { api, relay, user };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function choose(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+  await user.click(screen.getByRole("combobox", { name: label }));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
+async function upload(user: ReturnType<typeof userEvent.setup>, csv = CSV) {
+  await user.upload(
+    await screen.findByLabelText("CSV ファイルを選ぶ"),
+    new File([csv], "games.csv"),
+  );
+  await screen.findByRole("heading", { name: "列の対応づけ" });
+}
+
+async function startLookups(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole("button", { name: "問い合わせを始める" }));
+  await act(() => vi.advanceTimersByTimeAsync(3000));
+}
+
+const tab = (name: RegExp) => screen.getByRole("tab", { name });
+
+test("持ち主の形の CSV を選ぶと、列が推測され、問い合わせを始められる", async () => {
+  const { user } = setup();
+  await upload(user);
+  expect(screen.getByRole("combobox", { name: "タイトルの列" })).toHaveTextContent("タイトル");
+  expect(screen.getByRole("combobox", { name: "機種の列" })).toHaveTextContent("ds/3ds");
+  expect(screen.getByRole("combobox", { name: "箱の列" })).toHaveTextContent("パッケージ");
+  expect(screen.getByRole("combobox", { name: "本数の列" })).toHaveTextContent("本数");
+  expect(screen.getByRole("combobox", { name: "メモの列" })).toHaveTextContent("備考");
+  expect(screen.getByRole("combobox", { name: "「DS」の機種" })).toHaveTextContent(
+    "ニンテンドーDS",
+  );
+  expect(screen.getByRole("button", { name: "問い合わせを始める" })).toBeEnabled();
+});
+
+test("推測できない機種の値があると、選ぶまで問い合わせを始められない", async () => {
+  const { user } = setup();
+  await upload(user, "ds/3ds,タイトル\nDS,星\nGB,雲\n");
+  const start = screen.getByRole("button", { name: "問い合わせを始める" });
+  expect(start).toBeDisabled();
+  await choose(user, "「GB」の機種", "この値の行は取り込まない");
+  expect(start).toBeEnabled();
+});
+
+test("問い合わせの結果を、見つかった・候補が複数・見つからないに分けて出す", async () => {
+  const { user, relay } = setup();
+  await upload(user);
+  await startLookups(user);
+  expect(relay.lookup).toHaveBeenCalledTimes(3);
+  expect(tab(/見つかった/)).toHaveTextContent("1");
+  expect(tab(/候補が複数/)).toHaveTextContent("1");
+  expect(tab(/見つからない/)).toHaveTextContent("1");
+  await user.click(tab(/候補が複数/));
+  expect(screen.getAllByRole("row")).toHaveLength(2); // 見出しと月の行
+});
+
+test("候補が複数の行は、ダイアログで選ぶまで登録できない", async () => {
+  const { user } = setup();
+  await upload(user);
+  await startLookups(user);
+  expect(screen.getByRole("button", { name: /本を登録する/ })).toBeDisabled();
+  expect(screen.getByText("候補を選んでいない行が1行あります")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "3行目の候補を選ぶ" }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("radio", { name: /月の物語2/ }));
+  await user.click(within(dialog).getByRole("button", { name: "決める" }));
+  expect(screen.getByRole("button", { name: "4本を登録する" })).toBeEnabled();
+});
+
+test("重なる行は初期値で飛ばし、「すべて追加」で登録の本数が増える", async () => {
+  const owned: Collection = {
+    ...empty,
+    works: [
+      {
+        id: "w0",
+        title: "雲",
+        createdAt: "2026-01-01T00:00:00Z",
+        editions: [
+          {
+            id: "e0",
+            workId: "w0",
+            platformId: "ds",
+            editionName: null,
+            jan: null,
+            copies: [
+              {
+                id: "c0",
+                editionId: "e0",
+                format: "package",
+                condition: 3,
+                hasBox: true,
+                hasManual: true,
+                memo: "",
+                createdAt: "2026-01-01T00:00:00Z",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const { user } = setup({ collection: owned });
+  await upload(user);
+  await startLookups(user);
+  await user.click(screen.getByRole("button", { name: "未選択の行をCSVの内容で登録" }));
+  expect(tab(/すでに持っている/)).toHaveTextContent("1");
+  expect(screen.getByRole("button", { name: "3本を登録する" })).toBeEnabled();
+  await user.click(screen.getByRole("button", { name: "重なる行をすべて追加" }));
+  expect(screen.getByRole("button", { name: "4本を登録する" })).toBeEnabled();
+});
+
+test("登録すると結果に登録した本数と失敗した行を出し、もう一度登録できる", async () => {
+  let failMoon = true;
+  const { user, api } = setup({
+    registerSoftware: async (input) => {
+      if (input.target.kind === "new" && input.target.title === "月" && failMoon) {
+        throw new Error("保存できませんでした：だめ");
+      }
+      return { workId: "w", editionId: `e-${api.registerSoftware.mock.calls.length}` };
+    },
+  });
+  await upload(user);
+  await startLookups(user);
+  await user.click(screen.getByRole("button", { name: "未選択の行をCSVの内容で登録" }));
+  await user.click(screen.getByRole("button", { name: "4本を登録する" }));
+  expect(await screen.findByText("3本を登録しました")).toBeInTheDocument();
+  const failed = screen.getByRole("list", { name: "登録できなかった行" });
+  expect(failed).toHaveTextContent("3行目");
+  expect(failed).toHaveTextContent("保存できませんでした：だめ");
+
+  failMoon = false;
+  await user.click(screen.getByRole("button", { name: "失敗した行をもう一度登録" }));
+  expect(await screen.findByText("4本を登録しました")).toBeInTheDocument();
+  expect(screen.queryByRole("list", { name: "登録できなかった行" })).not.toBeInTheDocument();
+});
+
+test("段が変わったら画面の上に戻す", async () => {
+  const scrollTo = vi.fn();
+  window.scrollTo = scrollTo as unknown as typeof window.scrollTo;
+  const { user } = setup();
+  await upload(user);
+  scrollTo.mockClear();
+  await user.click(screen.getByRole("button", { name: "問い合わせを始める" }));
+  expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
+});

@@ -43,3 +43,12 @@ test("メニューの設定から /settings に進み、設定が選ばれる", 
   expect(screen.getByRole("link", { name: "一覧" })).not.toHaveAttribute("aria-current");
   expect(screen.getByRole("link", { name: "登録" })).not.toHaveAttribute("aria-current");
 });
+
+test("メニューの取り込みから /import に進む（幅の狭い画面では隠す）", async () => {
+  renderAt("/");
+  const link = screen.getByRole("link", { name: "取り込み" });
+  expect(link).toHaveAttribute("href", "/import");
+  expect(link).toHaveClass("max-[600px]:hidden");
+  await userEvent.click(link);
+  expect(screen.getByTestId("where")).toHaveTextContent("/import");
+});
