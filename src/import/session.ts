@@ -163,12 +163,17 @@ export function importReducer(state: ImportState, action: ImportAction): ImportS
 
   if (state.step !== "review") return state;
   switch (action.type) {
-    case "lookup":
+    case "lookup": {
+      // 候補は結果から選び直す。重なり・登録先は、結果が届く前に選んだものを残す
+      const initial = initialDecision(action.result);
+      const before = state.decisions[action.rowNumber];
+      const decision = before ? { ...before, candidate: initial.candidate } : initial;
       return {
         ...state,
         lookups: { ...state.lookups, [action.rowNumber]: action.result },
-        decisions: { ...state.decisions, [action.rowNumber]: initialDecision(action.result) },
+        decisions: { ...state.decisions, [action.rowNumber]: decision },
       };
+    }
     case "forget": {
       const lookups = { ...state.lookups };
       const decisions = { ...state.decisions };

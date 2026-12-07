@@ -170,3 +170,18 @@ test("loaded で受け取った行番号を、確認の行に使う", () => {
   const state = importReducer(mapping, { type: "start", platforms });
   expect(state.step === "review" && state.rows.map((r) => r.rowNumber)).toEqual([2, 4]);
 });
+
+test("結果が届く前に変えた重なり・登録先の選択は、結果が届いても残す", () => {
+  let state: ImportState = review();
+  state = importReducer(state, { type: "decideAll", change: { duplicate: "add" } });
+  state = importReducer(state, { type: "decide", rowNumber: 3, decision: { workId: "w9" } });
+  state = importReducer(state, {
+    type: "lookup",
+    rowNumber: 2,
+    result: { status: "found", candidates: [candidate] },
+  });
+  state = importReducer(state, { type: "lookup", rowNumber: 3, result: { status: "not_found" } });
+  if (state.step !== "review") throw new Error();
+  expect(state.decisions[2]).toEqual({ candidate: 0, duplicate: "add", workId: null });
+  expect(state.decisions[3]).toEqual({ candidate: "csv", duplicate: "add", workId: "w9" });
+});
