@@ -64,7 +64,7 @@ export async function registerPlan(opts: {
   };
 
   // 作った版の ID を受け取るため、P4 の登録の処理に渡す API を包む
-  let createdEditionId: string | null = null;
+  let createdEditionId: string | null;
   const api: CollectionApi = {
     ...opts.api,
     registerSoftware: async (input) => {
