@@ -15,6 +15,7 @@ import ConsolePage from "@/routes/ConsolePage";
 import ListPage from "@/routes/ListPage";
 import LoginPage from "@/routes/LoginPage";
 import RegisterPage from "@/routes/RegisterPage";
+import SearchPage from "@/routes/SearchPage";
 import SettingsPage from "@/routes/SettingsPage";
 import WorkPage from "@/routes/WorkPage";
 import { createSettingsApi, type SettingsApi } from "@/settings/api";
@@ -38,6 +39,14 @@ export function AppRoutes() {
           element={
             <AppShell>
               <WorkPage />
+            </AppShell>
+          }
+        />
+        <Route
+          path="/search"
+          element={
+            <AppShell>
+              <SearchPage />
             </AppShell>
           }
         />

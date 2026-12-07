@@ -24,6 +24,12 @@
   --color-chart-1: var(--chart-1);
   --color-selection: var(--selection);
   --color-selection-soft: var(--selection-soft);
+  --color-status-owned: var(--status-owned);
+  --color-status-owned-soft: var(--status-owned-soft);
+  --color-status-wish: var(--status-wish);
+  --color-status-wish-soft: var(--status-wish-soft);
+  --color-status-none: var(--status-none);
+  --color-status-none-soft: var(--status-none-soft);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -87,6 +93,13 @@
   --pf-violet: #8549c0;
   --pf-magenta: #cc3d94;
   --pf-gray: #6c6f7a;
+  /* 検索の結果の状態：持っています・購入予定・まだ持っていません（文字は -soft の地の上で 4.5:1 以上） */
+  --status-owned: #1d7346;
+  --status-owned-soft: #e4f4ea;
+  --status-wish: #8f5400;
+  --status-wish-soft: #fcefd8;
+  --status-none: #5b5e68;
+  --status-none-soft: #f1f2f4;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -133,6 +146,12 @@
   --pf-violet: #a06ad8;
   --pf-magenta: #e05cad;
   --pf-gray: #8a8e99;
+  --status-owned: #6bd69c;
+  --status-owned-soft: #163222;
+  --status-wish: #f0b860;
+  --status-wish-soft: #392911;
+  --status-none: #a6a9b3;
+  --status-none-soft: #24262b;
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-primary: oklch(0.488 0.243 264.376);
   --sidebar-primary-foreground: oklch(0.985 0 0);
