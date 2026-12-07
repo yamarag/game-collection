@@ -1,20 +1,28 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
+import { Bookmark, LayoutGrid, ScanBarcode, Search, Settings, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// 画面上部のメニュー
-const MENU = [
-  { to: "/", label: "一覧", end: true },
-  { to: "/register", label: "登録", end: false },
-  { to: "/settings", label: "設定", end: false },
-];
+type MenuItem = { to: string; label: string; end: boolean; icon: LucideIcon };
+
+const LIST: MenuItem = { to: "/", label: "一覧", end: true, icon: LayoutGrid };
+const SEARCH: MenuItem = { to: "/search", label: "検索", end: false, icon: Search };
+// /wishlist/new も「購入予定」が選ばれる（end を付けない）
+const WISHLIST: MenuItem = { to: "/wishlist", label: "購入予定", end: false, icon: Bookmark };
+const REGISTER: MenuItem = { to: "/register", label: "登録", end: false, icon: ScanBarcode };
+const SETTINGS: MenuItem = { to: "/settings", label: "設定", end: false, icon: Settings };
+
+// 画面上部のメニュー（600px 以上）
+const MENU = [LIST, SEARCH, WISHLIST, REGISTER, SETTINGS];
+// 下のタブ（600px 未満）。片手で届くよう、よく使う検索を左に置く
+const TABS = [SEARCH, WISHLIST, REGISTER, LIST, SETTINGS];
 
 export function AppShell({ children }: { children?: ReactNode }) {
   return (
     <div className="min-h-screen">
       <header className="flex items-center gap-4 border-b px-6 py-3 max-[600px]:px-4">
         <h1 className="text-2xl font-medium max-[600px]:text-xl">コレクション</h1>
-        <nav aria-label="メニュー" className="ml-auto flex gap-1">
+        <nav aria-label="メニュー" className="ml-auto flex gap-1 max-[600px]:hidden">
           {MENU.map((item) => (
             <NavLink
               key={item.to}
@@ -34,7 +42,28 @@ export function AppShell({ children }: { children?: ReactNode }) {
           ))}
         </nav>
       </header>
-      <main>{children}</main>
+      <main className="max-[600px]:pb-[calc(56px+env(safe-area-inset-bottom))]">{children}</main>
+      <nav
+        aria-label="タブ"
+        className="fixed inset-x-0 bottom-0 z-40 hidden border-t bg-background pb-[env(safe-area-inset-bottom)] max-[600px]:flex"
+      >
+        {TABS.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.end}
+            className={({ isActive }) =>
+              cn(
+                "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                isActive ? "text-selection" : "text-muted-foreground",
+              )
+            }
+          >
+            <item.icon aria-hidden="true" className="size-[22px]" />
+            {item.label}
+          </NavLink>
+        ))}
+      </nav>
     </div>
   );
 }

@@ -136,7 +136,11 @@ export default function App({
           </CollectionApiProvider>
         </ClearCacheOnLogout>
       </AuthProvider>
-      <Toaster position="bottom-center" />
+      {/* iPhone の幅では、下のタブ（56px）に重ならないよう上げる */}
+      <Toaster
+        position="bottom-center"
+        mobileOffset={{ bottom: "calc(72px + env(safe-area-inset-bottom))" }}
+      />
     </QueryClientProvider>
   );
 }
