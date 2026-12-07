@@ -1,0 +1,65 @@
+// スプレッドシートから書き出した CSV を読む
+
+/**
+ * バイト列を文字列にする。BOM があれば UTF-8。なければ UTF-8 として厳密に読み、
+ * 読めなければ Shift_JIS（Excel の CSV）として読む
+ */
+export function decodeCsv(bytes: ArrayBuffer): string {
+  const head = new Uint8Array(bytes, 0, Math.min(3, bytes.byteLength));
+  if (head[0] === 0xef && head[1] === 0xbb && head[2] === 0xbf) {
+    return new TextDecoder("utf-8").decode(bytes.slice(3));
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("shift_jis").decode(bytes);
+  }
+}
+
+/**
+ * RFC 4180 の CSV を行と値に分ける。`"` で囲んだ値の中のカンマ・改行・`""` を扱う。
+ * 値の前後の空白は消し、すべての値が空の行は除く
+ */
+export function parseCsv(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let value = "";
+  let quoted = false;
+
+  const endValue = () => {
+    row.push(value.trim());
+    value = "";
+  };
+  const endRow = () => {
+    endValue();
+    if (row.some((v) => v !== "")) rows.push(row);
+    row = [];
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"') {
+        if (text[i + 1] === '"') {
+          value += '"';
+          i++;
+        } else {
+          quoted = false;
+        }
+      } else {
+        value += c;
+      }
+    } else if (c === '"') {
+      quoted = true;
+    } else if (c === ",") {
+      endValue();
+    } else if (c === "\r" || c === "\n") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      endRow();
+    } else {
+      value += c;
+    }
+  }
+  if (value !== "" || row.length > 0) endRow();
+  return rows;
+}
