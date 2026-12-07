@@ -88,6 +88,8 @@ test("parseCount", () => {
   expect(parseCount("たくさん")).toBeNull();
   expect(parseCount("100")).toBeNull();
   expect(parseCount("1.5")).toBeNull();
+  expect(parseCount("本")).toBeNull();
+  expect(parseCount(" 本 ")).toBeNull();
 });
 
 const options = (over: Partial<MappingOptions> = {}): MappingOptions => ({

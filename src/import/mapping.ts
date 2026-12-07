@@ -106,8 +106,9 @@ const MAX_COUNT = 99;
 
 /** 本数を読む。空は1。0〜99 の整数（全角数字と末尾の「本」を許す）でなければ null */
 export function parseCount(value: string): number | null {
-  const v = value.normalize("NFKC").trim().replace(/本$/, "");
-  if (v === "") return 1;
+  const raw = value.normalize("NFKC").trim();
+  if (raw === "") return 1;
+  const v = raw.replace(/本$/, "");
   if (!/^\d+$/.test(v)) return null;
   const n = Number(v);
   return n <= MAX_COUNT ? n : null;
