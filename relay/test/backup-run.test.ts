@@ -4,7 +4,13 @@ import { createApp } from "../src/app";
 import { decryptBackup } from "../src/backup/crypto";
 import { runBackup } from "../src/backup/run";
 import { fetchAllRows } from "../src/backup/supabase-rest";
-import { BACKUP_TABLES, danglingReferences, type Row, type TableName } from "../src/backup/tables";
+import {
+  BACKUP_TABLES,
+  danglingReferences,
+  duplicateKeys,
+  type Row,
+  type TableName,
+} from "../src/backup/tables";
 import { authHeaders, clearBucket, fakeFetch, testDeps } from "./helpers";
 
 const KEY = btoa(String.fromCharCode(...new Array(32).fill(7)));
@@ -21,17 +27,52 @@ async function keysUnder(prefix: string): Promise<string[]> {
   return (await env.DATA.list({ prefix })).objects.map((o) => o.key).sort();
 }
 
+/**
+ * PostgREST の代わり。order・`列=gt.値`・limit・Range を解釈し、1回読むたびに onRead で行を変えられる。
+ * 読んでいる間に行が足されたり消されたりする状況を作る
+ */
+function fakePostgrest(
+  initial: Row[],
+  opts: { maxRows?: number; onRead?: (readCount: number, rows: Row[]) => void } = {},
+) {
+  const rows = [...initial];
+  let readCount = 0;
+  return (req: Request) => {
+    const url = new URL(req.url);
+    const order = url.searchParams.get("order")!;
+    let result = [...rows].sort((a, b) => (String(a[order]) < String(b[order]) ? -1 : 1));
+    for (const [column, value] of url.searchParams) {
+      if (value.startsWith("gt.")) {
+        result = result.filter((row) => String(row[column]) > value.slice(3));
+      }
+    }
+    let from = 0;
+    let count = opts.maxRows ?? Infinity;
+    const range = req.headers.get("range");
+    if (range) {
+      const [start, to] = range.split("-").map(Number);
+      from = start;
+      count = Math.min(count, to - start + 1);
+    }
+    const limit = url.searchParams.get("limit");
+    if (limit) count = Math.min(count, Number(limit));
+    const page = result.slice(from, from + count);
+    opts.onRead?.(++readCount, rows);
+    return Response.json(page, { status: 200 });
+  };
+}
+
+const ids = (n: number, prefix = "k") =>
+  Array.from({ length: n }, (_, i) => ({ id: `${prefix}${String(i).padStart(4, "0")}` }));
+
 describe("fetchAllRows", () => {
-  test("1000件ずつページを送り、空のページで止める。apikey に秘密キーを付ける", async () => {
-    const all = Array.from({ length: 2500 }, (_, i) => ({ id: String(i) }));
+  test("全行を1000件ずつ読み、空のページで止める。apikey に秘密キーを付ける", async () => {
+    const handler = fakePostgrest(ids(2500));
     const fetch = fakeFetch({
       "https://sb.test/rest/v1/works": (req) => {
         expect(req.headers.get("apikey")).toBe("secret-x");
-        const url = new URL(req.url);
-        expect(url.searchParams.get("select")).toBe("*");
-        expect(url.searchParams.get("order")).toBe("id");
-        const [from, to] = req.headers.get("range")!.split("-").map(Number);
-        return Response.json(all.slice(from, to + 1), { status: 206 });
+        expect(new URL(req.url).searchParams.get("select")).toBe("*");
+        return handler(req);
       },
     });
     const rows = await fetchAllRows("works", {
@@ -39,23 +80,13 @@ describe("fetchAllRows", () => {
       secretKey: "secret-x",
       fetch,
     });
-    expect(rows).toHaveLength(2500);
-    expect(fetch.calls.map((r) => r.headers.get("range"))).toEqual([
-      "0-999",
-      "1000-1999",
-      "2000-2999",
-      "2500-3499",
-    ]);
+    expect(rows).toEqual(ids(2500));
+    expect(fetch.calls).toHaveLength(4);
   });
 
   test("サーバーの max_rows が頼んだ件数より小さくても、空のページまで続ける", async () => {
-    const all = Array.from({ length: 5 }, (_, i) => ({ id: String(i) }));
     const fetch = fakeFetch({
-      "https://sb.test/rest/v1/works": (req) => {
-        const [from] = req.headers.get("range")!.split("-").map(Number);
-        // サーバー側の上限が2件のとき
-        return Response.json(all.slice(from, from + 2), { status: 206 });
-      },
+      "https://sb.test/rest/v1/works": fakePostgrest(ids(5), { maxRows: 2 }),
     });
     const rows = await fetchAllRows("works", {
       supabaseUrl: "https://sb.test",
@@ -63,17 +94,64 @@ describe("fetchAllRows", () => {
       fetch,
       pageSize: 4,
     });
-    expect(rows.map((r) => r.id)).toEqual(["0", "1", "2", "3", "4"]);
+    expect(rows).toEqual(ids(5));
   });
 
-  test("user_settings は owner_id で並べる", async () => {
+  test("ページの間に、前に来る行が足されても、同じ行を2回読まない", async () => {
+    const fetch = fakeFetch({
+      "https://sb.test/rest/v1/works": fakePostgrest(ids(5), {
+        onRead: (n, rows) => {
+          if (n === 1) rows.push({ id: "a-added" });
+        },
+      }),
+    });
+    const rows = await fetchAllRows("works", {
+      supabaseUrl: "https://sb.test",
+      secretKey: "s",
+      fetch,
+      pageSize: 3,
+    });
+    // 読み始めた後に足された行が入るかどうかは問わない
+    expect(rows.filter((r) => r.id !== "a-added")).toEqual(ids(5));
+  });
+
+  test("ページの間に、読み終えた行が消されても、まだ読んでいない行を飛ばさない", async () => {
+    const fetch = fakeFetch({
+      "https://sb.test/rest/v1/works": fakePostgrest(ids(5), {
+        onRead: (n, rows) => {
+          if (n === 1) rows.splice(0, 1);
+        },
+      }),
+    });
+    const rows = await fetchAllRows("works", {
+      supabaseUrl: "https://sb.test",
+      secretKey: "s",
+      fetch,
+      pageSize: 3,
+    });
+    expect(rows).toEqual(ids(5));
+  });
+
+  test("user_settings は owner_id で並べ、owner_id の続きで読む", async () => {
+    const all = Array.from({ length: 5 }, (_, i) => ({ owner_id: `o${i}` }));
+    const handler = fakePostgrest(all, {
+      onRead: (n, rows) => {
+        if (n === 1) rows.push({ owner_id: "a-added" });
+      },
+    });
     const fetch = fakeFetch({
       "https://sb.test/rest/v1/user_settings": (req) => {
         expect(new URL(req.url).searchParams.get("order")).toBe("owner_id");
-        return Response.json([]);
+        return handler(req);
       },
     });
-    await fetchAllRows("user_settings", { supabaseUrl: "https://sb.test", secretKey: "s", fetch });
+    const rows = await fetchAllRows("user_settings", {
+      supabaseUrl: "https://sb.test",
+      secretKey: "s",
+      fetch,
+      pageSize: 2,
+    });
+    expect(rows.filter((r) => r.owner_id !== "a-added")).toEqual(all);
   });
 
   test("失敗した応答で例外にし、メッセージに秘密キーを含めない", async () => {
@@ -115,6 +193,25 @@ describe("danglingReferences", () => {
         photos: [{ id: "ph1", copy_id: null, console_unit_id: "u1" }],
       }),
     ).toEqual([]);
+  });
+});
+
+describe("duplicateKeys", () => {
+  test("主キーが重なる表を「表.主キー（重なった値の数）」で返し、値は含めない。user_settings は owner_id で見る", () => {
+    expect(
+      duplicateKeys({
+        platforms: [{ id: "p1" }, { id: "p2" }, { id: "p1" }, { id: "p1" }, { id: "p2" }],
+        works: [{ id: "p1" }],
+        user_settings: [
+          { owner_id: "o1", id: "x" },
+          { owner_id: "o1", id: "y" },
+        ],
+      }),
+    ).toEqual(["platforms.id（2件）", "user_settings.owner_id（1件）"]);
+  });
+
+  test("重なりがなければ空", () => {
+    expect(duplicateKeys({ platforms: [{ id: "p1" }, { id: "p2" }] })).toEqual([]);
   });
 });
 
@@ -229,6 +326,34 @@ describe("runBackup", () => {
       lastError: string;
     };
     expect(status.lastError).toContain("editions.work_id=w9");
+  });
+
+  test("主キーが重なる行があれば、全表を読み直す", async () => {
+    let round = 0;
+    const read = vi.fn(async (table: TableName): Promise<Row[]> => {
+      if (table === "platforms") round++;
+      if (table === "platforms") return round === 1 ? [{ id: "p1" }, { id: "p1" }] : [{ id: "p1" }];
+      return [];
+    });
+    const res = await runBackup({ data: env.DATA, read, encryptionKey: KEY, now: new Date(START) });
+    expect(res.ok).toBe(true);
+    expect(read).toHaveBeenCalledTimes(BACKUP_TABLES.length * 2);
+    if (res.ok) expect(res.snapshot.tables.platforms).toEqual([{ id: "p1" }]);
+  });
+
+  test("読み直しても主キーが重なれば ok: false、失敗を記録し、バックアップを書かない", async () => {
+    const read = vi.fn(
+      readerWith({ platforms: [{ id: "p1" }, { id: "p1" }], user_settings: [{ owner_id: "o1" }] }),
+    );
+    const res = await runBackup({ data: env.DATA, read, encryptionKey: KEY, now: new Date(START) });
+    expect(res.ok).toBe(false);
+    expect(read).toHaveBeenCalledTimes(BACKUP_TABLES.length * 3);
+    expect(await keysUnder("backups/")).toEqual([]);
+    const status = (await (await env.DATA.get("state/backup-status.json"))!.json()) as {
+      lastError: string;
+    };
+    expect(status.lastError).toContain("platforms.id（1件）");
+    expect(status.lastError).not.toContain("p1");
   });
 
   test("読み出しに失敗したら ok: false、失敗を記録し、バックアップを書かない", async () => {
