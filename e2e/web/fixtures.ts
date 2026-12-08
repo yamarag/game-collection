@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
 import { createTestAccount, deleteTestAccount, type TestAccount } from "../support/account";
 
 type StorageState = Awaited<ReturnType<import("@playwright/test").BrowserContext["storageState"]>>;
@@ -17,6 +17,18 @@ type WorkerFixtures = {
 };
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** 手元以外への通信を止めて、その origin を blocked に記録する */
+async function blockExternalRequests(context: BrowserContext, blocked: string[]) {
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.protocol === "data:" || url.protocol === "blob:" || LOCAL_HOSTS.has(url.hostname)) {
+      return route.continue();
+    }
+    blocked.push(url.origin);
+    return route.abort("blockedbyclient");
+  });
+}
 
 /** ログイン画面でメールとパスワードを入れて「ログイン」を押す */
 export async function logIn(page: Page, account: { email: string; password: string }) {
@@ -47,12 +59,15 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     async ({ browser, account }, use, workerInfo) => {
       // ログインの状態は localStorage にあるだけなので、画面の大きさなどは合わせなくてよい
       const context = await browser.newContext({ baseURL: workerInfo.project.use.baseURL });
+      const blocked: string[] = [];
+      await blockExternalRequests(context, blocked);
       const page = await context.newPage();
       await page.goto("/login");
       await logIn(page, account);
       await expect(page.getByRole("list", { name: "棚" })).toBeVisible();
       const state = await context.storageState();
       await context.close();
+      expect(blocked, "ログインの準備中に手元以外へ通信しようとした").toEqual([]);
       await use(state);
     },
     { scope: "worker" },
@@ -64,14 +79,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
   noExternalRequests: [
     async ({ context }, use) => {
       const blocked: string[] = [];
-      await context.route("**/*", (route) => {
-        const url = new URL(route.request().url());
-        if (url.protocol === "data:" || url.protocol === "blob:" || LOCAL_HOSTS.has(url.hostname)) {
-          return route.continue();
-        }
-        blocked.push(url.origin);
-        return route.abort("blockedbyclient");
-      });
+      await blockExternalRequests(context, blocked);
       await use();
       expect(blocked, "手元以外へ通信しようとした").toEqual([]);
     },

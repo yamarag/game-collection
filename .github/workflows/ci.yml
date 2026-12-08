@@ -71,8 +71,9 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
       - run: bunx playwright install --with-deps chromium webkit
       # Keep db, auth (gotrue), REST (postgrest) and the gateway (kong); skip the rest.
+      # stdout lists the local keys and DB URL, so keep it out of the public log.
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,realtime,storage-api,postgres-meta
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,realtime,storage-api,postgres-meta > /dev/null
       - run: bun run e2e:web
       - name: Upload Playwright report
         if: failure()
@@ -122,7 +123,7 @@ jobs:
           key: e2e
       - run: bun install --frozen-lockfile
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,realtime,storage-api,postgres-meta
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,realtime,storage-api,postgres-meta > /dev/null
       - run: bun run e2e:desktop:build
       # WebdriverIO v9 only covers its workers with a virtual display, so wrap the whole run.
       - run: xvfb-run -a bun run e2e:desktop

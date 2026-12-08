@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { frontendEnv, parseStatusEnv, relayPort, webPort } from "../../e2e/support/local-supabase";
+import {
+  frontendEnv,
+  parseStatusEnv,
+  readLocalSupabase,
+  relayPort,
+  webPort,
+} from "../../e2e/support/local-supabase";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -44,5 +50,20 @@ describe("frontendEnv", () => {
       VITE_SUPABASE_PUBLISHABLE_KEY: "test-pk",
       VITE_RELAY_URL: "http://127.0.0.1:9999",
     });
+  });
+});
+
+describe("readLocalSupabase", () => {
+  test("引き継いだ値でも、手元でなければ止める", () => {
+    vi.stubEnv(
+      "E2E_LOCAL_SUPABASE",
+      JSON.stringify({ ...LOCAL, url: "https://test-project.supabase.co" }),
+    );
+    expect(() => readLocalSupabase()).toThrow("手元の Supabase");
+  });
+
+  test("引き継いだ手元の値はそのまま使う", () => {
+    vi.stubEnv("E2E_LOCAL_SUPABASE", JSON.stringify(LOCAL));
+    expect(readLocalSupabase()).toEqual(LOCAL);
   });
 });

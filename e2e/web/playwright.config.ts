@@ -19,7 +19,8 @@ export default defineConfig({
     baseURL,
     locale: "ja-JP",
     timezoneId: "Asia/Tokyo",
-    trace: "retain-on-failure",
+    // トレースにはパスワードやトークンが入る。公開リポジトリの CI の成果物に残さないよう、CI では取らない
+    trace: CI ? "off" : "retain-on-failure",
     screenshot: "only-on-failure",
   },
   projects: [

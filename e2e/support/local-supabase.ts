@@ -19,7 +19,12 @@ const CACHE = "E2E_LOCAL_SUPABASE";
 /** 手元の Supabase の URL とキー。手元（localhost など）でなければ止める */
 export function readLocalSupabase(): LocalSupabase {
   const cached = process.env[CACHE];
-  if (cached) return JSON.parse(cached) as LocalSupabase;
+  if (cached) {
+    // 外から渡された値でも、手元でなければ止める
+    const local = JSON.parse(cached) as LocalSupabase;
+    assertLocalSupabase(local.url);
+    return local;
+  }
   let out: string;
   try {
     out = execFileSync("supabase", ["status", "-o", "env"], {
