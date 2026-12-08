@@ -82,6 +82,8 @@ test("parseCount", () => {
   expect(parseCount("")).toBe(1);
   expect(parseCount("２")).toBe(2);
   expect(parseCount("3本")).toBe(3);
+  expect(parseCount("2 本")).toBe(2);
+  expect(parseCount("2　本")).toBe(2);
   expect(parseCount("0")).toBe(0);
   expect(parseCount("99")).toBe(99);
   expect(parseCount("-1")).toBeNull();

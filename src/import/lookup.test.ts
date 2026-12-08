@@ -2,7 +2,13 @@ import type { Candidate, LookupResponse } from "../../relay/src/api-types";
 import type { Platform } from "@/collection/types";
 import { RelayError, type LookupRequest, type RelayApi } from "@/relay/client";
 import type { ImportRow } from "./mapping";
-import { classifyLookup, LookupStopped, runLookups, type LookupResult } from "./lookup";
+import {
+  classifyLookup,
+  LookupStopped,
+  runLookups,
+  sleepUnless,
+  type LookupResult,
+} from "./lookup";
 
 const platforms: Platform[] = [
   { id: "ds", name: "ニンテンドーDS", shortLabel: "DS", color: "red", sortOrder: 1 },
@@ -132,6 +138,40 @@ describe("classifyLookup", () => {
     );
     expect(result).toEqual({ status: "not_found" });
   });
+
+  test("候補がなく、どれかの取得元が rate_limited なら、ほかが empty でも理由を付けて error", () => {
+    const result = classifyLookup(
+      response(
+        [],
+        [
+          { source: "yahoo", status: "empty" },
+          { source: "rakuten", status: "rate_limited" },
+        ],
+      ),
+      row(),
+      platforms,
+    );
+    expect(result).toEqual({
+      status: "error",
+      message:
+        "楽天が回数の制限にかかりました。少し待ってから、失敗した行をもう一度問い合わせてください",
+    });
+  });
+
+  test("rate_limited の取得元が複数なら、名前を「・」でつなぐ", () => {
+    const result = classifyLookup(
+      response(
+        [],
+        [
+          { source: "rakuten", status: "rate_limited" },
+          { source: "yahoo", status: "rate_limited" },
+        ],
+      ),
+      row(),
+      platforms,
+    );
+    expect(result).toMatchObject({ message: expect.stringMatching(/^楽天・Yahoo!が回数の制限/) });
+  });
 });
 
 describe("runLookups", () => {
@@ -231,6 +271,21 @@ describe("runLookups", () => {
     expect(t.results[0][1].status).toBe("error");
   });
 
+  test("rate_limited のやり直しが尽きたら、別の取得元が empty でも not_found にせず error", async () => {
+    const t = setup(() =>
+      response(
+        [],
+        [
+          { source: "yahoo", status: "empty" },
+          { source: "rakuten", status: "rate_limited" },
+        ],
+      ),
+    );
+    await t.run([row()]);
+    expect(t.calls).toHaveLength(4);
+    expect(t.results[0][1].status).toBe("error");
+  });
+
   test("503 を3回やり直しても失敗なら error にして次の行へ進む", async () => {
     const t = setup((req) => {
       if ("title" in req && req.title === "星のカービィ") {
@@ -281,6 +336,19 @@ describe("runLookups", () => {
     expect(t.results).toEqual([[2, { status: "not_found" }]]);
   });
 
+  test("長さは中継役と同じく、NFKC にした後の文字数で数える", async () => {
+    const t = setup(() => response([]));
+    // 「㍿」は NFKC で「株式会社」になり 101 文字。絵文字は UTF-16 では2つ分だが1文字
+    await t.run([
+      row({ title: `${"あ".repeat(97)}㍿` }),
+      row({ rowNumber: 3, title: "🎮".repeat(60) }),
+    ]);
+    expect(t.calls).toEqual([
+      { title: "🎮".repeat(60), platform: "ニンテンドーDS", sources: ["yahoo", "rakuten"] },
+    ]);
+    expect(t.results.map(([n]) => n)).toEqual([2, 3]);
+  });
+
   test("中断したら次の行の前で止まる", async () => {
     const t = setup(() => response([]));
     const rows = [row(), row({ rowNumber: 3 })];
@@ -297,4 +365,37 @@ describe("runLookups", () => {
     };
     await t.run(rows);
   }
+});
+
+describe("sleepUnless", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test("待ち終えたら、中断のリスナーを外す", async () => {
+    const controller = new AbortController();
+    const add = vi.spyOn(controller.signal, "addEventListener");
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+    const done = sleepUnless(controller.signal)(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await done;
+    expect(remove).toHaveBeenCalledWith("abort", add.mock.calls[0][1]);
+  });
+
+  test("すでに中断されていたら、待たずに解決する", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    let resolved = false;
+    void sleepUnless(controller.signal)(1000).then(() => (resolved = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolved).toBe(true);
+  });
+
+  test("中断されたら、待ち時間の前に解決する", async () => {
+    const controller = new AbortController();
+    let resolved = false;
+    void sleepUnless(controller.signal)(1000).then(() => (resolved = true));
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolved).toBe(true);
+  });
 });

@@ -60,6 +60,7 @@ function setup(
     registerSoftware?: (
       input: SoftwareRegistration,
     ) => Promise<{ workId: string; editionId: string }>;
+    lookup?: (req: LookupRequest) => LookupResponse;
   } = {},
 ) {
   let n = 0;
@@ -71,7 +72,7 @@ function setup(
     ),
   };
   const relay = {
-    lookup: vi.fn(async (req: LookupRequest) => lookupByTitle(req)),
+    lookup: vi.fn(async (req: LookupRequest) => (opts.lookup ?? lookupByTitle)(req)),
     fetchImage: vi.fn(),
     uploadImage: vi.fn(),
     signImages: vi.fn(),
@@ -137,6 +138,17 @@ test("持ち主の形の CSV を選ぶと、列が推測され、問い合わせ
   expect(screen.getByRole("button", { name: "問い合わせを始める" })).toBeEnabled();
 });
 
+test("箱・説明書の値は、一度選んでも初期値に戻せる", async () => {
+  const { user } = setup();
+  await upload(user);
+  const box = screen.getByRole("combobox", { name: "「○」の箱" });
+  expect(box).toHaveTextContent("あり");
+  await choose(user, "「○」の箱", "初期値（なし）");
+  expect(box).toHaveTextContent("初期値（なし）");
+  await choose(user, "箱の初期値", "あり");
+  expect(box).toHaveTextContent("初期値（あり）");
+});
+
 test("推測できない機種の値があると、選ぶまで問い合わせを始められない", async () => {
   const { user } = setup();
   await upload(user, "ds/3ds,タイトル\nDS,星\nGB,雲\n");
@@ -156,6 +168,23 @@ test("問い合わせの結果を、見つかった・候補が複数・見つ�
   expect(tab(/見つからない/)).toHaveTextContent("1");
   await user.click(tab(/候補が複数/));
   expect(screen.getAllByRole("row")).toHaveLength(2); // 見出しと月の行
+});
+
+test("失敗した行は、失敗の理由を画面に出す", async () => {
+  const { user } = setup({
+    lookup: (req) =>
+      "title" in req && req.title === "雲"
+        ? { candidates: [], attempts: [{ source: "yahoo", status: "rate_limited" }] }
+        : lookupByTitle(req),
+  });
+  await upload(user);
+  await startLookups(user);
+  await act(() => vi.advanceTimersByTimeAsync(30000));
+  expect(
+    screen.getByText(
+      "Yahoo!が回数の制限にかかりました。少し待ってから、失敗した行をもう一度問い合わせてください",
+    ),
+  ).toBeVisible();
 });
 
 test("候補が複数の行は、ダイアログで選ぶまで登録できない", async () => {
@@ -250,6 +279,28 @@ test("登録すると結果に登録した本数と失敗した行を出し、�
   await user.click(screen.getByRole("button", { name: "失敗した行をもう一度登録" }));
   expect(await screen.findByText("4本を登録しました")).toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "登録できなかった行" })).not.toBeInTheDocument();
+});
+
+test("パッケージ画像を保存できなかった行を、行番号とタイトルで出す", async () => {
+  const { user, relay } = setup({
+    lookup: (req) => {
+      const res = lookupByTitle(req);
+      return {
+        ...res,
+        candidates: res.candidates.map((c) => ({ ...c, imageUrl: "https://img.test/1.jpg" })),
+      };
+    },
+  });
+  relay.fetchImage.mockRejectedValue(new Error("取り込めません"));
+  await upload(user);
+  await startLookups(user);
+  await user.click(screen.getByRole("button", { name: "未選択の行をCSVの内容で登録" }));
+  await user.click(screen.getByRole("button", { name: "4本を登録する" }));
+  expect(await screen.findByText("4本を登録しました")).toBeInTheDocument();
+  const rows = screen.getByRole("list", { name: "パッケージ画像を保存できなかった行" });
+  expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
+  expect(rows).toHaveTextContent("2行目");
+  expect(rows).toHaveTextContent("星 公式");
 });
 
 test("段が変わったら画面の上に戻す", async () => {

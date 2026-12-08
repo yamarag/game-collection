@@ -211,6 +211,22 @@ describe("planImport", () => {
     ]);
   });
 
+  test("JAN のない行が作る版に JAN のある後の行が足されると、その版は後の行の JAN で作り、JAN の違う行は別の版になる", () => {
+    const result = plan(empty, [
+      row(2),
+      row(3, { jan: "11111111" }),
+      row(4, { jan: "22222222" }),
+      row(5),
+    ]);
+    expect(result.map((r) => r.action)).toEqual([
+      { kind: "register", target: { kind: "new" } },
+      { kind: "register", target: { kind: "row", rowNumber: 2 } },
+      { kind: "register", target: { kind: "new" } },
+      { kind: "register", target: { kind: "row", rowNumber: 2 } },
+    ]);
+    expect(result.map((r) => r.resolved?.jan)).toEqual(["11111111", "11111111", "22222222", null]);
+  });
+
   test("最初の行を飛ばしたら、後の行がその版を作る", () => {
     const decisions = {
       2: { candidate: "skip", duplicate: "skip", workId: null } satisfies RowDecision,

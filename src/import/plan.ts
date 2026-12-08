@@ -98,6 +98,9 @@ type Edition = Work["editions"][number];
 type SimilarWork = { workId: string; title: string };
 type Entry<T> = { item: T; jan: string | null; order: number };
 
+const push = <T>(map: Map<string, Entry<T>[]>, key: string, entry: Entry<T>) =>
+  map.set(key, [...(map.get(key) ?? []), entry]);
+
 /**
  * isSameEdition と同じ決まりで、同じ版を JAN と「機種＋比べる形のタイトル」から引く索引。
  * 行ごとに全件を比べると、件数が多いときに確認の画面が固まるため
@@ -105,6 +108,7 @@ type Entry<T> = { item: T; jan: string | null; order: number };
 class EditionIndex<T> {
   private readonly byJan = new Map<string, Entry<T>[]>();
   private readonly byTitle = new Map<string, Entry<T>[]>();
+  private readonly entryOf = new Map<T, Entry<T>>();
   private size = 0;
 
   constructor(private readonly keyOf: (title: string) => string) {}
@@ -116,11 +120,18 @@ class EditionIndex<T> {
 
   add(item: T, e: EditionLike) {
     const entry = { item, jan: e.jan, order: this.size++ };
-    const push = (map: Map<string, Entry<T>[]>, key: string) =>
-      map.set(key, [...(map.get(key) ?? []), entry]);
-    if (e.jan) push(this.byJan, e.jan);
+    this.entryOf.set(item, entry);
+    if (e.jan) push(this.byJan, e.jan, entry);
     const key = this.titleKeyOf(e);
-    if (key) push(this.byTitle, key);
+    if (key) push(this.byTitle, key, entry);
+  }
+
+  /** JAN のなかった版に、後から分かった JAN を付ける。以後、JAN の違う版とは同じにならない */
+  assignJan(item: T, jan: string) {
+    const entry = this.entryOf.get(item);
+    if (!entry || entry.jan) return;
+    entry.jan = jan;
+    push(this.byJan, jan, entry);
   }
 
   /** 同じ版を、足した順に並べる */
@@ -193,7 +204,10 @@ function similarWorksOf(collection: Collection, index: CollectionIndex, resolved
 const SKIP_REASON = "飛ばす";
 const DUPLICATE_REASON = "すでに持っています";
 
-/** 行ごとの登録先。同じ版を作る後の行は、最初の行の版に足す */
+/**
+ * 行ごとの登録先。同じ版を作る後の行は、最初の行の版に足す。JAN のない最初の行の版に
+ * JAN のある後の行が足されるときは、その JAN で版を作る（JAN の違う後の行は別の版になる）
+ */
 export function planImport(
   collection: Collection,
   rows: ImportRow[],
@@ -201,9 +215,13 @@ export function planImport(
   decisions: Record<number, RowDecision>,
 ): PlannedRow[] {
   const index = indexOf(collection);
+  // 版を作る行の、planned での位置
   const creators = new EditionIndex<number>(index.keyOf);
+  const planned: PlannedRow[] = [];
+  for (const row of rows) planned.push(planRow(row, planned.length));
+  return planned;
 
-  return rows.map((row): PlannedRow => {
+  function planRow(row: ImportRow, at: number): PlannedRow {
     const lookup = lookups[row.rowNumber];
     const decision = decisions[row.rowNumber] ?? initialDecision(lookup);
     const resolved = resolveRow(row, lookup, decision.candidate);
@@ -242,15 +260,23 @@ export function planImport(
 
     const [creator] = creators.find(resolved);
     if (creator !== undefined) {
+      const creatorRow = planned[creator];
+      if (resolved.jan && creatorRow.resolved && !creatorRow.resolved.jan) {
+        planned[creator] = {
+          ...creatorRow,
+          resolved: { ...creatorRow.resolved, jan: resolved.jan },
+        };
+        creators.assignJan(creator, resolved.jan);
+      }
       return {
         ...base,
-        action: { kind: "register", target: { kind: "row", rowNumber: creator } },
+        action: { kind: "register", target: { kind: "row", rowNumber: creatorRow.rowNumber } },
       };
     }
 
     const similarWorks = similarWorksOf(collection, index, resolved);
     const chosen = similarWorks.find((w) => w.workId === decision.workId);
-    creators.add(row.rowNumber, resolved);
+    creators.add(at, resolved);
     return {
       ...base,
       similarWorks,
@@ -261,5 +287,5 @@ export function planImport(
           : { kind: "new" },
       },
     };
-  });
+  }
 }

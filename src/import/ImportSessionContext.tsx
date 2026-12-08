@@ -18,7 +18,7 @@ import { useCollectionApi } from "@/collection/CollectionApiContext";
 import type { Collection, Platform } from "@/collection/types";
 import { useRelayApi } from "@/relay/RelayApiContext";
 import { decodeCsv, parseCsvRecords } from "./csv";
-import { LookupStopped, runLookups, type LookupPace } from "./lookup";
+import { LookupStopped, runLookups, sleepUnless, type LookupPace } from "./lookup";
 import { planImport } from "./plan";
 import { registerPlan } from "./register";
 import { importReducer, initialImportState, type ImportAction, type ImportState } from "./session";
@@ -43,22 +43,6 @@ const ImportSessionContext = createContext<ImportSession | null>(null);
 const NO_DATA = "データの行がありません。1行目を見出しにした CSV を選んでください";
 const READ_FAILED = "ファイルを読み込めませんでした";
 const STOPPED = "問い合わせを止めました";
-
-// signal が中断されたら、すぐに解決する sleep
-function sleepUnless(signal: AbortSignal) {
-  return (ms: number) =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      signal.addEventListener(
-        "abort",
-        () => {
-          clearTimeout(timer);
-          resolve();
-        },
-        { once: true },
-      );
-    });
-}
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 

@@ -20,6 +20,7 @@ type MappingState = Extract<ImportState, { step: "mapping" }>;
 
 const NONE = "none";
 const SKIP = "skip";
+const DEFAULT = "default";
 const PREVIEW_ROWS = 5;
 const CONDITIONS: Condition[] = [5, 4, 3, 2, 1];
 const FLAG_CHOICES: Choice[] = [
@@ -79,25 +80,26 @@ export function MappingStep({
   const flagSection = (field: "box" | "manual") => {
     const column = columns[field];
     if (column === null) return null;
+    const defaultLabel = `初期値（${flagText(field === "box" ? options.defaults.hasBox : options.defaults.hasManual)}）`;
     return (
       <Section key={field} title={`${FIELD_LABELS[field]}の値`}>
         <ValueTable>
           {distinctValues(records, column).map((value) => {
             const mapped = valueOf(options.flagValues[field], value);
+            const table = options.flagValues[field];
+            // 初期値を選んだら、その値を対応表から外す
+            const nextTable = (v: string) =>
+              v === DEFAULT
+                ? Object.fromEntries(Object.entries(table).filter(([k]) => k !== value))
+                : { ...table, [value]: v === "yes" };
             return (
               <ValueRow key={value} value={value} count={countOf(column, value)}>
                 <ChoiceSelect
                   label={`「${valueText(value)}」の${FIELD_LABELS[field]}`}
-                  value={mapped === undefined ? undefined : mapped ? "yes" : "no"}
-                  placeholder={`初期値（${flagText(field === "box" ? options.defaults.hasBox : options.defaults.hasManual)}）`}
-                  choices={FLAG_CHOICES}
+                  value={mapped === undefined ? DEFAULT : mapped ? "yes" : "no"}
+                  choices={[{ value: DEFAULT, label: defaultLabel }, ...FLAG_CHOICES]}
                   onChange={(v) =>
-                    setOptions({
-                      flagValues: {
-                        ...options.flagValues,
-                        [field]: { ...options.flagValues[field], [value]: v === "yes" },
-                      },
-                    })
+                    setOptions({ flagValues: { ...options.flagValues, [field]: nextTable(v) } })
                   }
                 />
               </ValueRow>

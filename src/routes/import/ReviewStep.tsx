@@ -248,14 +248,16 @@ export function ReviewStep({
                     </td>
                     <td
                       className={cn(
-                        "px-3 py-2.5 whitespace-nowrap",
+                        "px-3 py-2.5",
                         status === "error" && "text-destructive",
                         (status === "multiple" || status === "not_found") &&
                           "text-muted-foreground",
                       )}
-                      title={lookup?.status === "error" ? lookup.message : undefined}
                     >
-                      {STATUS_LABELS[status]}
+                      <span className="whitespace-nowrap">{STATUS_LABELS[status]}</span>
+                      {lookup?.status === "error" && (
+                        <span className="mt-1 block max-w-56 text-[13px]">{lookup.message}</span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <ResolvedCell

@@ -6,6 +6,12 @@ test("UTF-8（BOM なし）を読む", () => {
   expect(decodeCsv(bytes("タイトル\n星"))).toBe("タイトル\n星");
 });
 
+test("正しい UTF-8 に置換文字（U+FFFD）そのものがあっても UTF-8 として読む", () => {
+  expect(decodeCsv(bytes("Title,Platform\nGame\uFFFD,DS\n"))).toBe(
+    "Title,Platform\nGame\uFFFD,DS\n",
+  );
+});
+
 test("UTF-8 の BOM を外す", () => {
   expect(decodeCsv(bytes("\uFEFFタイトル\n星"))).toBe("タイトル\n星");
 });
@@ -16,6 +22,21 @@ const SHIFT_JIS_SAMPLE = "835e83438367838b2c64732f3364730d0a90af82cc834a815b8372
 test("Shift_JIS の見本を読む", () => {
   const sample = new Uint8Array(SHIFT_JIS_SAMPLE.match(/../g)!.map((h) => parseInt(h, 16)));
   expect(decodeCsv(sample.buffer)).toBe("タイトル,ds/3ds\r\n星のカービィ,DS\r\n");
+});
+
+test("UTF-8 に壊れたバイトが1つあっても、Shift_JIS にせず UTF-8 として読む", () => {
+  const head = new TextEncoder().encode("タイトル,機種\n星のカービィ,DS\n");
+  const tail = new TextEncoder().encode("月,3DS\n");
+  const broken = new Uint8Array([...head, 0xff, ...tail]);
+  expect(decodeCsv(broken.buffer)).toBe("タイトル,機種\n星のカービィ,DS\n�月,3DS\n");
+});
+
+// 「ﾊｻﾊｻﾊｻﾊﾞ,PS\r\n」を Shift_JIS にしたもの。半角カナの2バイトずつが UTF-8 の2バイト文字としても読める
+const HALF_WIDTH_SAMPLE = "cabbcabbcabbcade2c50530d0a";
+
+test("UTF-8 としても一部読める半角カナの Shift_JIS は、Shift_JIS として読む", () => {
+  const sample = new Uint8Array(HALF_WIDTH_SAMPLE.match(/../g)!.map((h) => parseInt(h, 16)));
+  expect(decodeCsv(sample.buffer)).toBe("ﾊｻﾊｻﾊｻﾊﾞ,PS\r\n");
 });
 
 test("囲んだ値の中のカンマ・改行・二重の引用符", () => {
