@@ -222,7 +222,8 @@ export function planImport(
 ): PlannedRow[] {
   const index = indexOf(collection);
   const wishlistItemOf = new Map((collection.wishlist ?? []).map((i) => [i.editionId, i.id]));
-  // 購入予定から外す行を決めた版。同じ版になる後の行は、もう外れているので外さない
+  // 購入予定から外す行を決めた版。外すのは同じ版になる最初の行に付ける（その行が登録できな
+  // かったときは、registerPlan が同じ版に登録できた後の行で外す）
   const unwished = new Set<string>();
   // 版を作る行の、planned での位置
   const creators = new EditionIndex<number>(index.keyOf);
