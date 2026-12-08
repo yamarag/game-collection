@@ -6,7 +6,7 @@
 
 **Architecture:** E2E は手元（CI では同じジョブの中）で起動した Supabase に、実行ごとに作る使い捨てのアカウント（`test-e2e-<uuid>@example.com`）で接続する。見本データは `scripts/seed-sample.ts` の `seedSample` で入れ、終わったらアカウントごと消す（データは `on delete cascade` で消える）。`supabase db reset` は使わない。中継役の代わりに、決まった候補を返す偽の中継役（Node の `http` サーバー）をテストの中で立て、画面は `VITE_RELAY_URL` でそこへつなぐ。カメラは使えないので、テストの側で `getUserMedia` と `BarcodeDetector` を差し替えて「読み取れた」JAN を渡す（アプリのコードは変えない）。PC版の WebDriver の仕組みは Cargo の feature `webdriver` を付けたビルドにだけ入れる。
 
-**Tech Stack:** `@playwright/test` 1.65.1、WebdriverIO 9.33.1（`@wdio/cli`・`@wdio/local-runner`・`@wdio/mocha-framework`・`@wdio/spec-reporter`・`@wdio/globals`）、`@wdio/tauri-service` 1.5.1、Rust の `tauri-plugin-wdio-webdriver` 1.5.1。`@wdio/tauri-service` 1.5.1 は WebdriverIO 9 を前提にするので、WebdriverIO 10 は使わない（2.0 はまだ正式版でない）。
+**Tech Stack:** `@playwright/test` 1.65.1、WebdriverIO 9.33.1（`@wdio/cli`・`@wdio/local-runner`・`@wdio/mocha-framework`・`@wdio/spec-reporter`・`@wdio/globals`）、`@wdio/tauri-service` 2.0.0-next.1、Rust の `tauri-plugin-wdio-webdriver` 2.0.0-next.1（どちらも先行版。版を固定する。下の「着手後に決めたこと」）。
 
 **Spec:** `docs/superpowers/specs/2026-11-30-game-collection-design.md`（「開発・テスト・配布・更新」の「テスト」の表の E2E の2行と、その下の「カメラでの読み取りはE2Eでは使えないので、『読み取れた』結果を差し込んでその後の流れを確かめる」）。全体の順番は `2026-11-30-game-collection-roadmap.md` の P8。P8 のうち、本番の土台・Web版の公開・PC版のリリースはこの計画に含めない。
 
@@ -18,6 +18,12 @@
 4. **CI は Linux で毎回走るジョブとして `ci.yml` に足す**（持ち主の指示）。Mac・Windows でのリリース時の実行は、PC版のリリースの流れを作るときに入れる。shared-workflows への移動は後で行う
 5. **ロードマップと設計書は書き換えない**（持ち主の指示）
 6. **開いているイシューは触らない**。E2E で不具合が見つかったら、このプルリクエストでは直さずにイシューに上げる
+
+## 着手後に決めたこと（2026-12-08）
+
+- **PC版の WebDriver の仕組みは 2.0 の先行版（2.0.0-next.1）を版を固定して使う**（持ち主が選択）。正式版の `tauri-plugin-wdio-webdriver` 1.5.1 は gtk 0.18 を使い、今の Tauri 2.13（gtk 0.19）と同じビルドに入れられなかった。2.0.0-next.1 は Tauri 2.13 以上が前提で、npm の `@wdio/tauri-service` も同じ版にそろえる（WebdriverIO 9.33 以上で動く）。2.0 の正式版が出たら上げる（イシューにする）
+- **テスト用のビルドはアプリの識別子を変える**（`e2e/desktop/tauri.e2e.conf.json` の `io.github.yamarag.game-collection.e2e`）。PC版はログインの状態をアプリのデータに残すので、持ち主の PC版と場所を分け、テストの始めに `localStorage` を消す
+- **サービスが操作のたびにウィンドウの状態を確かめる処理は止める**。この処理は `tauri-plugin-wdio`（画面への組み込みも要る）を前提にし、ないと操作ごとに5秒待つ。ウィンドウは1つなので、テストの始めに明示の `switchToWindow` を呼んで止める（サービスの仕様）
 
 ## 設計書にない細部で、この計画で決めたこと
 
@@ -31,7 +37,7 @@
 - **偽の中継役**：`GET /lookup`（`jan` が一覧にあればその候補、なければ候補なし）、`POST /images/sign`（`urls` は空）、`GET /backups/status`（成功済み・`needsAttention: false`）、`/health`。`authorization: Bearer <何か>` がなければ 401。CORS はどの origin も許す（Tauri の `tauri://localhost` からも呼ぶため）。それ以外は 404 の `ApiError`
 - **偽の候補**：JAN `2000000000015`（先頭 2 は店内用の番号で、実在の商品と重ならない。チェックディジットは合う）、タイトル「E2E 星のかけら」、取得元 `rakuten`、機種 `Nintendo Switch`、画像なし
 - **カメラの差し替え**：`page.addInitScript` で、`navigator.mediaDevices.getUserMedia` を空の `MediaStream` を返すものに、`window.BarcodeDetector` を `getSupportedFormats()` が `["ean_13"]`、`detect()` が `[{ format: "ean_13", rawValue: <JAN> }]` を返すものに置き換える。アプリは同じ値を2回続けて読めたら採用するので、毎回同じ値を返せばよい
-- **PC版の WebDriver**：`src-tauri/Cargo.toml` に feature `webdriver = ["dep:tauri-plugin-wdio-webdriver"]` を足し、`default` には入れない。`lib.rs` で `#[cfg(feature = "webdriver")]` のときだけ `.plugin(tauri_plugin_wdio_webdriver::init())` を足す（`cfg(debug_assertions)` の依存の書き方は Cargo では効かず、配布するビルドにも入ってしまうため使わない）。テスト用ビルドは `tauri build --debug --no-bundle --features webdriver`
+- **PC版の WebDriver**：`src-tauri/Cargo.toml` に feature `webdriver = ["dep:tauri-plugin-wdio-webdriver"]` を足し、`default` には入れない（2.0 ではさらに、環境変数 `TAURI_WEBDRIVER_PORT` がないとサーバーを起動しない）。`lib.rs` で `#[cfg(feature = "webdriver")]` のときだけ `.plugin(tauri_plugin_wdio_webdriver::init())` を足す（`cfg(debug_assertions)` の依存の書き方は Cargo では効かず、配布するビルドにも入ってしまうため使わない）。テスト用ビルドは `tauri build --debug --no-bundle --features webdriver`
 - **CI**：`ci.yml` に `e2e-web` と `e2e-desktop` の2つのジョブを足す（並行して走る）。どちらも自前で Supabase を起動する（`supabase.yml` と同じ `-x` の指定）。失敗したときは Playwright のレポートを artifact に上げる。使う Actions は SHA で固定する
 
 ## Global Constraints
@@ -140,8 +146,8 @@
 ### Task 6: PC版（Tauri）の E2E
 
 **Files:**
-- Modify: `src-tauri/Cargo.toml`（optional の依存 `tauri-plugin-wdio-webdriver = "=1.5.1"` と feature `webdriver`）、`src-tauri/src/lib.rs`、`package.json`（scripts `e2e:desktop:build`・`e2e:desktop`）
-- Create: `e2e/desktop/build.ts`、`e2e/desktop/wdio.conf.ts`、`e2e/desktop/specs/login-register.e2e.ts`
+- Modify: `src-tauri/Cargo.toml`（optional の依存 `tauri-plugin-wdio-webdriver = "=2.0.0-next.1"` と feature `webdriver`）、`src-tauri/src/lib.rs`、`package.json`（scripts `e2e:desktop:build`・`e2e:desktop`）
+- Create: `e2e/desktop/build.ts`、`e2e/desktop/tauri.e2e.conf.json`、`e2e/desktop/wdio.conf.ts`、`e2e/desktop/specs/login-register.e2e.ts`
 - Test: `tests/scripts/tauri-webdriver-feature.test.ts`
 
 **Interfaces:**
