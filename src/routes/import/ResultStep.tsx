@@ -34,7 +34,11 @@ export function ResultStep({
     ];
   });
   const skipped = plan.filter((p) => p.action.kind !== "register").length + state.rejected.length;
-  const coverFailed = Object.values(state.progress).filter((p) => p.coverFailed).length;
+  const coverFailed = plan.flatMap((p) => {
+    const row = rowsByNumber.get(p.rowNumber);
+    if (!row || !state.progress[p.rowNumber]?.coverFailed) return [];
+    return [{ rowNumber: p.rowNumber, title: p.resolved?.title ?? row.title }];
+  });
 
   return (
     <div className="grid gap-6">
@@ -44,12 +48,26 @@ export function ResultStep({
           {state.fileName}：飛ばした行 {skipped}行
           {failed.length > 0 && `、登録できなかった行 ${failed.length}行`}
         </p>
-        {coverFailed > 0 && (
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {coverFailed}行はパッケージ画像を保存できませんでした。詳細の画面から付けられます。
-          </p>
-        )}
       </div>
+
+      {coverFailed.length > 0 && (
+        <div className="grid gap-2">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {`${coverFailed.length}行はパッケージ画像を保存できませんでした。詳細の画面から付けられます。`}
+          </p>
+          <ul
+            aria-label="パッケージ画像を保存できなかった行"
+            className="grid gap-1.5 rounded-[12px] border p-4 text-sm"
+          >
+            {coverFailed.map((f) => (
+              <li key={f.rowNumber} className="flex flex-wrap gap-x-3">
+                <span className="tabular-nums text-muted-foreground">{f.rowNumber}行目</span>
+                <span>{f.title}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {failed.length > 0 && (
         <ul

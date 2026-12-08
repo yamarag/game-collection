@@ -60,6 +60,7 @@ function setup(
     registerSoftware?: (
       input: SoftwareRegistration,
     ) => Promise<{ workId: string; editionId: string }>;
+    lookup?: (req: LookupRequest) => LookupResponse;
   } = {},
 ) {
   let n = 0;
@@ -71,7 +72,7 @@ function setup(
     ),
   };
   const relay = {
-    lookup: vi.fn(async (req: LookupRequest) => lookupByTitle(req)),
+    lookup: vi.fn(async (req: LookupRequest) => (opts.lookup ?? lookupByTitle)(req)),
     fetchImage: vi.fn(),
     uploadImage: vi.fn(),
     signImages: vi.fn(),
@@ -250,6 +251,28 @@ test("登録すると結果に登録した本数と失敗した行を出し、�
   await user.click(screen.getByRole("button", { name: "失敗した行をもう一度登録" }));
   expect(await screen.findByText("4本を登録しました")).toBeInTheDocument();
   expect(screen.queryByRole("list", { name: "登録できなかった行" })).not.toBeInTheDocument();
+});
+
+test("パッケージ画像を保存できなかった行を、行番号とタイトルで出す", async () => {
+  const { user, relay } = setup({
+    lookup: (req) => {
+      const res = lookupByTitle(req);
+      return {
+        ...res,
+        candidates: res.candidates.map((c) => ({ ...c, imageUrl: "https://img.test/1.jpg" })),
+      };
+    },
+  });
+  relay.fetchImage.mockRejectedValue(new Error("取り込めません"));
+  await upload(user);
+  await startLookups(user);
+  await user.click(screen.getByRole("button", { name: "未選択の行をCSVの内容で登録" }));
+  await user.click(screen.getByRole("button", { name: "4本を登録する" }));
+  expect(await screen.findByText("4本を登録しました")).toBeInTheDocument();
+  const rows = screen.getByRole("list", { name: "パッケージ画像を保存できなかった行" });
+  expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
+  expect(rows).toHaveTextContent("2行目");
+  expect(rows).toHaveTextContent("星 公式");
 });
 
 test("段が変わったら画面の上に戻す", async () => {
