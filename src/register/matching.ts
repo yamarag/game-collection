@@ -89,7 +89,7 @@ const EDITION_WORDS =
   /初回生産限定版|初回限定版|数量限定版|限定版|通常版|特装版|豪華版|廉価版|新価格版|ベスト版|コレクターズエディション|デラックスエディション|the best|best price/gi;
 
 // 比べるための形：機種の語・かっこ書き・版の語を除き、かなと全角半角をそろえ、記号を除く
-function titleKey(title: string): string {
+export function titleKey(title: string): string {
   const cleaned = cleanWorkTitle(title)
     .replace(new RegExp(`${OPEN}[^\\)）】\\]］]*${CLOSE}`, "g"), " ")
     .replace(EDITION_WORDS, " ");

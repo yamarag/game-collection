@@ -1,0 +1,262 @@
+import type { Candidate } from "../../relay/src/api-types";
+import { collection, work } from "@/collection/testHelpers";
+import type { Collection } from "@/collection/types";
+import type { LookupResult } from "./lookup";
+import type { ImportRow } from "./mapping";
+import * as matching from "@/register/matching";
+import { initialDecision, isSameEdition, planImport, resolveRow, type RowDecision } from "./plan";
+
+// 呼んだ回数を数えるため、中身はそのままで包む
+vi.mock("@/register/matching", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/register/matching")>();
+  return {
+    ...actual,
+    titleKey: vi.fn(actual.titleKey),
+    registrationTargets: vi.fn(actual.registrationTargets),
+  };
+});
+
+const row = (rowNumber: number, over: Partial<ImportRow> = {}): ImportRow => ({
+  rowNumber,
+  title: "星降る丘",
+  platformId: "sw",
+  jan: null,
+  condition: 3,
+  hasBox: true,
+  hasManual: false,
+  memo: "",
+  count: 1,
+  ...over,
+});
+
+const candidate = (over: Partial<Candidate> = {}): Candidate => ({
+  source: "yahoo",
+  sourceRef: "y-1",
+  title: "星降る丘 【Switch】",
+  rawTitle: "星降る丘 【Switch】",
+  platformName: "Nintendo Switch",
+  rawPlatform: "Switch",
+  jan: "4902370548495",
+  imageUrl: "https://img.test/1.jpg",
+  itemUrl: null,
+  ...over,
+});
+
+const found = (c = candidate()): LookupResult => ({ status: "found", candidates: [c] });
+
+// 所持品の版に JAN を付ける
+function withJan(c: Collection, editionId: string, jan: string): Collection {
+  return {
+    ...c,
+    works: c.works.map((w) => ({
+      ...w,
+      editions: w.editions.map((e) => (e.id === editionId ? { ...e, jan } : e)),
+    })),
+  };
+}
+
+const empty = collection([]);
+
+describe("resolveRow", () => {
+  test("候補を使うと、機種の語を除いた候補のタイトル・JAN・画像・取得元", () => {
+    expect(resolveRow(row(2), found(), 0)).toEqual({
+      title: "星降る丘",
+      platformId: "sw",
+      jan: "4902370548495",
+      source: "yahoo",
+      sourceRef: "y-1",
+      imageUrl: "https://img.test/1.jpg",
+    });
+  });
+
+  test("候補に JAN がなければ CSV の JAN", () => {
+    expect(resolveRow(row(2, { jan: "12345678" }), found(candidate({ jan: null })), 0)?.jan).toBe(
+      "12345678",
+    );
+  });
+
+  test("csv は CSV の内容と manual", () => {
+    expect(resolveRow(row(2, { title: "ほしふる" }), found(), "csv")).toEqual({
+      title: "ほしふる",
+      platformId: "sw",
+      jan: null,
+      source: "manual",
+      sourceRef: null,
+      imageUrl: null,
+    });
+  });
+
+  test("未選択と飛ばすは null", () => {
+    expect(resolveRow(row(2), found(), null)).toBeNull();
+    expect(resolveRow(row(2), found(), "skip")).toBeNull();
+  });
+});
+
+test("initialDecision：found は候補 0、multiple は未選択、not_found と error は csv", () => {
+  expect(initialDecision(found()).candidate).toBe(0);
+  expect(
+    initialDecision({ status: "multiple", candidates: [candidate(), candidate()] }).candidate,
+  ).toBeNull();
+  expect(initialDecision({ status: "not_found" }).candidate).toBe("csv");
+  expect(initialDecision({ status: "error", message: "x" }).candidate).toBe("csv");
+  expect(initialDecision(undefined)).toEqual({ candidate: "csv", duplicate: "skip", workId: null });
+});
+
+describe("isSameEdition", () => {
+  const a = { platformId: "sw", jan: null, title: "逆転裁判" };
+  test("JAN が同じなら同じ版", () => {
+    expect(isSameEdition({ ...a, jan: "1" }, { ...a, title: "別", jan: "1" })).toBe(true);
+  });
+  test("JAN が両方あって違えば別の版", () => {
+    expect(isSameEdition({ ...a, jan: "1" }, { ...a, jan: "2" })).toBe(false);
+  });
+  test("JAN がなければ、同じ機種で比べる形のタイトルが同じなら同じ版", () => {
+    expect(isSameEdition(a, { ...a, title: "逆転裁判 【Switch】" })).toBe(true);
+    expect(isSameEdition(a, { ...a, platformId: "ps4" })).toBe(false);
+  });
+  test("続編（片方がもう片方を含むだけ）は別の版", () => {
+    expect(isSameEdition(a, { ...a, title: "逆転裁判2" })).toBe(false);
+  });
+});
+
+describe("planImport", () => {
+  const plan = (
+    c: Collection,
+    rows: ImportRow[],
+    lookups: Record<number, LookupResult> = {},
+    decisions: Record<number, RowDecision> = {},
+  ) => planImport(c, rows, lookups, decisions);
+
+  test("重なりがなければ新しい作品", () => {
+    expect(plan(empty, [row(2)])[0]).toMatchObject({
+      rowNumber: 2,
+      action: { kind: "register", target: { kind: "new" } },
+      duplicate: null,
+      similarWorks: [],
+    });
+  });
+
+  test("同じ JAN の版があれば duplicate が付き、初期値は skip", () => {
+    const c = withJan(
+      collection([work("w1", "ほしふるおか", [{ pf: "sw", copies: 2 }])]),
+      "w1-e0",
+      "4902370548495",
+    );
+    expect(plan(c, [row(2)], { 2: found() })[0]).toMatchObject({
+      action: { kind: "skip", reason: "すでに持っています" },
+      duplicate: { editionId: "w1-e0", workTitle: "ほしふるおか", copies: 2 },
+    });
+  });
+
+  test("duplicate を add にすると、その版への登録になる", () => {
+    const c = withJan(
+      collection([work("w1", "星降る丘", [{ pf: "sw", copies: 1 }])]),
+      "w1-e0",
+      "4902370548495",
+    );
+    const decisions = { 2: { candidate: 0, duplicate: "add", workId: null } satisfies RowDecision };
+    expect(plan(c, [row(2)], { 2: found() }, decisions)[0].action).toEqual({
+      kind: "register",
+      target: { kind: "edition", editionId: "w1-e0", workTitle: "星降る丘" },
+    });
+  });
+
+  test("JAN がなくても、同じ機種でタイトルが同じ版は重なり。別の機種なら重ならない", () => {
+    const c = collection([work("w1", "星降る丘", [{ pf: "sw", copies: 1 }])]);
+    expect(plan(c, [row(2)])[0].duplicate?.editionId).toBe("w1-e0");
+    expect(plan(c, [row(2, { platformId: "ps4" })])[0].duplicate).toBeNull();
+  });
+
+  test("JAN が両方あって違えば、タイトルが同じでも重ならない", () => {
+    const c = withJan(
+      collection([work("w1", "星降る丘", [{ pf: "sw", copies: 1 }])]),
+      "w1-e0",
+      "11111111",
+    );
+    expect(plan(c, [row(2)], { 2: found() })[0].duplicate).toBeNull();
+  });
+
+  test("購入予定にだけある版（1本もない）は重なりにせず、その版に登録する", () => {
+    const c = {
+      ...collection([work("w1", "星降る丘", [{ pf: "sw", copies: 0 }])]),
+      wishlistEditionIds: ["w1-e0"],
+    };
+    expect(plan(c, [row(2)])[0]).toMatchObject({
+      duplicate: null,
+      action: { kind: "register", target: { kind: "edition", editionId: "w1-e0" } },
+    });
+  });
+
+  test("似たタイトルの作品は similarWorks に出し、初期値は new、workId を選ぶと work", () => {
+    const c = collection([work("w1", "星降る丘", [{ pf: "ps4", copies: 1 }])]);
+    expect(plan(c, [row(2)])[0]).toMatchObject({
+      similarWorks: [{ workId: "w1", title: "星降る丘" }],
+      action: { kind: "register", target: { kind: "new" } },
+    });
+    const decisions = {
+      2: { candidate: "csv", duplicate: "skip", workId: "w1" } satisfies RowDecision,
+    };
+    expect(plan(c, [row(2)], {}, decisions)[0].action).toEqual({
+      kind: "register",
+      target: { kind: "work", workId: "w1", title: "星降る丘" },
+    });
+  });
+
+  test("ファイルの中で同じ版になる後の行は、最初の行への row になる", () => {
+    const result = plan(empty, [row(2), row(3, { title: "月" }), row(4)]);
+    expect(result.map((r) => r.action)).toEqual([
+      { kind: "register", target: { kind: "new" } },
+      { kind: "register", target: { kind: "new" } },
+      { kind: "register", target: { kind: "row", rowNumber: 2 } },
+    ]);
+  });
+
+  test("最初の行を飛ばしたら、後の行がその版を作る", () => {
+    const decisions = {
+      2: { candidate: "skip", duplicate: "skip", workId: null } satisfies RowDecision,
+    };
+    const result = plan(empty, [row(2), row(3)], {}, decisions);
+    expect(result.map((r) => r.action)).toEqual([
+      { kind: "skip", reason: "飛ばす" },
+      { kind: "register", target: { kind: "new" } },
+    ]);
+  });
+
+  test("multiple で未選択なら unresolved", () => {
+    const multiple: LookupResult = { status: "multiple", candidates: [candidate(), candidate()] };
+    expect(plan(empty, [row(2)], { 2: multiple })[0]).toMatchObject({
+      resolved: null,
+      action: { kind: "unresolved" },
+    });
+  });
+
+  test("同じ CSV の2回目：前回の登録が所持品にあれば全行が skip", () => {
+    // 1回目：星降る丘（候補あり、JAN つき）と 月（見つからない）を登録した後の所持品
+    const c = withJan(
+      collection([
+        work("w1", "星降る丘", [{ pf: "sw", copies: 2 }]),
+        work("w2", "月", [{ pf: "sw", copies: 1 }]),
+      ]),
+      "w1-e0",
+      "4902370548495",
+    );
+    const rows = [row(2, { count: 2 }), row(3, { title: "月" })];
+    const lookups = { 2: found(), 3: { status: "not_found" } as const };
+    expect(plan(c, rows, lookups).map((r) => r.action.kind)).toEqual(["skip", "skip"]);
+  });
+});
+
+test("planImport：所持品が多くても、作品の比べる形と似た作品は、所持品ごとに1回だけ求める", () => {
+  const works = Array.from({ length: 200 }, (_, i) =>
+    work(`w${i}`, `持っている作品 ${i}`, [{ pf: "sw", copies: 1 }]),
+  );
+  const many = collection(works);
+  const rows = Array.from({ length: 50 }, (_, i) => row(i + 2, { title: `新しい作品 ${i}` }));
+  vi.mocked(matching.titleKey).mockClear();
+  vi.mocked(matching.registrationTargets).mockClear();
+  // 問い合わせの結果が届くたびに計画を作り直す
+  planImport(many, rows, {}, {});
+  planImport(many, rows, {}, {});
+  expect(vi.mocked(matching.titleKey).mock.calls.length).toBeLessThanOrEqual(200 + 50);
+  expect(matching.registrationTargets).toHaveBeenCalledTimes(50);
+});

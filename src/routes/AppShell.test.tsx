@@ -46,13 +46,13 @@ test("メニューの設定から /settings に進み、設定が選ばれる", 
   expect(menu().getByRole("link", { name: "登録" })).not.toHaveAttribute("aria-current");
 });
 
-test("上部のメニューに一覧・検索・購入予定・登録・設定が並ぶ", async () => {
+test("上部のメニューに一覧・検索・購入予定・登録・設定・取り込みが並ぶ", async () => {
   renderAt("/");
   expect(
     menu()
       .getAllByRole("link")
       .map((l) => l.textContent),
-  ).toEqual(["一覧", "検索", "購入予定", "登録", "設定"]);
+  ).toEqual(["一覧", "検索", "購入予定", "登録", "設定", "取り込み"]);
   await userEvent.click(menu().getByRole("link", { name: "検索" }));
   expect(screen.getByTestId("where")).toHaveTextContent("/search");
   await userEvent.click(menu().getByRole("link", { name: "購入予定" }));
@@ -79,4 +79,13 @@ test("「買った」の登録の画面では、登録が選ばれる", () => {
   expect(tabs().getByRole("link", { name: "登録" })).toHaveAttribute("aria-current", "page");
   expect(menu().getByRole("link", { name: "登録" })).toHaveAttribute("aria-current", "page");
   expect(tabs().getByRole("link", { name: "購入予定" })).not.toHaveAttribute("aria-current");
+});
+
+test("上のメニューの取り込みから /import に進む（PC 向けなので下のタブには出さない）", async () => {
+  renderAt("/");
+  expect(tabs().queryByRole("link", { name: "取り込み" })).not.toBeInTheDocument();
+  const link = menu().getByRole("link", { name: "取り込み" });
+  expect(link).toHaveAttribute("href", "/import");
+  await userEvent.click(link);
+  expect(screen.getByTestId("where")).toHaveTextContent("/import");
 });

@@ -1,6 +1,14 @@
 import type { ReactNode } from "react";
 import { NavLink } from "react-router";
-import { Bookmark, LayoutGrid, ScanBarcode, Search, Settings, type LucideIcon } from "lucide-react";
+import {
+  Bookmark,
+  FileUp,
+  LayoutGrid,
+  ScanBarcode,
+  Search,
+  Settings,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type MenuItem = { to: string; label: string; end: boolean; icon: LucideIcon };
@@ -11,9 +19,10 @@ const SEARCH: MenuItem = { to: "/search", label: "検索", end: false, icon: Sea
 const WISHLIST: MenuItem = { to: "/wishlist", label: "購入予定", end: false, icon: Bookmark };
 const REGISTER: MenuItem = { to: "/register", label: "登録", end: false, icon: ScanBarcode };
 const SETTINGS: MenuItem = { to: "/settings", label: "設定", end: false, icon: Settings };
+const IMPORT: MenuItem = { to: "/import", label: "取り込み", end: false, icon: FileUp };
 
-// 画面上部のメニュー（600px 以上）
-const MENU = [LIST, SEARCH, WISHLIST, REGISTER, SETTINGS];
+// 画面上部のメニュー（600px 以上）。取り込みは PC 向けの画面なので、下のタブには入れない
+const MENU = [LIST, SEARCH, WISHLIST, REGISTER, SETTINGS, IMPORT];
 // 下のタブ（600px 未満）。片手で届くよう、よく使う検索を左に置く
 const TABS = [SEARCH, WISHLIST, REGISTER, LIST, SETTINGS];
 
