@@ -110,7 +110,7 @@ export default function WorkPage() {
           workImageKey(shownWork),
           ...shownWork.editions.flatMap((e) => [
             e.imageKey,
-            ...e.copies.flatMap((c) => (c.photos ?? []).map((p) => p.imageKey)),
+            ...e.copies.flatMap((c) => c.photos.map((p) => p.imageKey)),
           ]),
         ]
       : [],
@@ -224,7 +224,7 @@ export default function WorkPage() {
           initial={target.edition}
           platforms={collection.platforms}
           image={{
-            savedKey: target.edition.imageKey ?? null,
+            savedKey: target.edition.imageKey,
             savedUrl:
               target.edition.imageKey != null
                 ? imageUrls.get(target.edition.imageKey)?.original
@@ -240,7 +240,7 @@ export default function WorkPage() {
               editionId: target.edition.id,
               input,
               cover,
-              savedKey: target.edition.imageKey ?? null,
+              savedKey: target.edition.imageKey,
               makeCover,
             })
           }
@@ -286,7 +286,7 @@ export default function WorkPage() {
           onOpenChange={onOpenChange}
           mode="edit"
           initial={target.copy}
-          photos={target.copy.photos ?? []}
+          photos={target.copy.photos}
           photoUrls={imageUrls}
           canUpload={relay !== null}
           onSave={(input, edit) => updateCopy.mutateAsync({ copyId: target.copy.id, input, edit })}
@@ -474,7 +474,7 @@ function CopyRow({
           {copy.memo}
         </span>
       )}
-      {copy.photos && copy.photos.length > 0 && (
+      {copy.photos.length > 0 && (
         <div className="col-span-full">
           <PhotoStrip photos={copy.photos} urls={imageUrls} />
         </div>

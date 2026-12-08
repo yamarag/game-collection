@@ -1,6 +1,6 @@
 import { compareTitles } from "@/collection/shelf";
-import { collection, work } from "@/collection/testHelpers";
-import type { Collection, ConsoleModel, Work } from "@/collection/types";
+import { collection, makeConsoleModel, makeConsoleUnit, work } from "@/collection/testHelpers";
+import type { Collection, Work } from "@/collection/types";
 import { parseSearchInput, searchCollection } from "./search";
 
 // 作品「ゼルダの伝説」：Switch 版（JAN あり、2本）と PS4 版（購入予定だけ、JAN あり）
@@ -14,25 +14,21 @@ function sample(): Collection {
   const moon: Work = work("w2", "月の庭", [{ pf: "steam", copies: 0 }]);
   moon.editions[0].jan = "4901234567894";
   const star = work("w3", "星の海", [{ pf: "sw", copies: 1 }]);
-  const console: ConsoleModel = {
+  const console = makeConsoleModel({
     id: "m1",
     platformId: "sw",
-    modelNumber: null,
     colorEdition: "ネオン",
     jan: "4902370542912",
     units: [
-      {
+      makeConsoleUnit({
         id: "u1",
         consoleModelId: "m1",
         condition: 4,
-        hasBox: true,
         hasManual: true,
         hasAccessories: true,
-        memo: "",
-        createdAt: "2026-01-01T00:00:00Z",
-      },
+      }),
     ],
-  };
+  });
   const c = collection([zelda, moon, star], [console]);
   c.wishlist = [
     { id: "i1", editionId: "w1-e1", memo: "", createdAt: "2026-02-01T00:00:00Z" },

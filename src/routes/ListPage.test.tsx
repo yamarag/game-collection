@@ -5,33 +5,30 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
-import { collection, work } from "@/collection/testHelpers";
-import type { Collection, ConsoleModel } from "@/collection/types";
+import { collection, makeConsoleModel, makeConsoleUnit, work } from "@/collection/testHelpers";
+import type { Collection } from "@/collection/types";
 import type { RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
 import { fakeSigningRelay } from "@/test/fakeRelay";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
 import ListPage from "./ListPage";
 
-const whiteSwitch: ConsoleModel = {
+const whiteSwitch = makeConsoleModel({
   id: "m1",
   platformId: "sw",
   modelNumber: "HEG-001",
   colorEdition: "ホワイト",
-  jan: null,
   units: [
-    {
+    makeConsoleUnit({
       id: "u1",
       consoleModelId: "m1",
       condition: 4,
-      hasBox: true,
       hasManual: true,
       hasAccessories: true,
-      memo: "",
       createdAt: "2026-01-15T00:00:00Z",
-    },
+    }),
   ],
-};
+});
 
 const sample = collection(
   [

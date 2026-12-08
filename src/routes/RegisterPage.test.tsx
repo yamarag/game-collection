@@ -7,7 +7,7 @@ import type { LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { NotFoundError, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
-import { platforms } from "@/collection/testHelpers";
+import { makeCopy, makeEdition, makeWork, platforms } from "@/collection/testHelpers";
 import type { Collection } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
 import { RelayError, type RelayApi } from "@/relay/client";
@@ -401,32 +401,28 @@ test("同じ JAN を続けて登録すると、2本目では1本目の版への�
   const registered: Collection = {
     ...empty,
     works: [
-      {
+      makeWork({
         id: "w-new",
         title: "星降る丘",
         createdAt: "2026-12-04T00:00:00Z",
         editions: [
-          {
+          makeEdition({
             id: "e-new",
             workId: "w-new",
             platformId: "sw",
-            editionName: null,
             jan: "4902370548495",
             copies: [
-              {
+              makeCopy({
                 id: "c1",
                 editionId: "e-new",
-                format: "package",
                 condition: 4,
                 hasBox: false,
-                hasManual: false,
-                memo: "",
                 createdAt: "2026-12-04T00:00:00Z",
-              },
+              }),
             ],
-          },
+          }),
         ],
-      },
+      }),
     ],
   };
   api.fetchCollection.mockResolvedValueOnce(empty).mockResolvedValue(registered);
@@ -543,14 +539,11 @@ describe("「買った」から登録", () => {
   const wished: Collection = {
     platforms,
     works: [
-      {
+      makeWork({
         id: "w1",
         title: "星降る丘",
-        createdAt: "2026-01-01T00:00:00Z",
-        editions: [
-          { id: "w1-e0", workId: "w1", platformId: "sw", editionName: null, jan: null, copies: [] },
-        ],
-      },
+        editions: [makeEdition({ id: "w1-e0", workId: "w1", platformId: "sw" })],
+      }),
     ],
     consoleModels: [],
     wishlistEditionIds: ["w1-e0"],

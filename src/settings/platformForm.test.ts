@@ -1,5 +1,10 @@
-import { collection, platforms, work } from "@/collection/testHelpers";
-import type { ConsoleModel } from "@/collection/types";
+import {
+  collection,
+  makeConsoleModel,
+  makeConsoleUnit,
+  platforms,
+  work,
+} from "@/collection/testHelpers";
 import {
   labelLength,
   platformUsage,
@@ -49,23 +54,14 @@ test("shouldWarnRename：初期値の名前を変えるときだけ true", () =>
   expect(shouldWarnRename("自作の機種", "別の名前")).toBe(false);
 });
 
-const model = (id: string, platformId: string, units: number): ConsoleModel => ({
-  id,
-  platformId,
-  modelNumber: null,
-  colorEdition: null,
-  jan: null,
-  units: Array.from({ length: units }, (_, i) => ({
-    id: `${id}-u${i}`,
-    consoleModelId: id,
-    condition: 3,
-    hasBox: true,
-    hasManual: true,
-    hasAccessories: true,
-    memo: "",
-    createdAt: "2026-01-01T00:00:00Z",
-  })),
-});
+const model = (id: string, platformId: string, units: number) =>
+  makeConsoleModel({
+    id,
+    platformId,
+    units: Array.from({ length: units }, (_, i) =>
+      makeConsoleUnit({ id: `${id}-u${i}`, consoleModelId: id }),
+    ),
+  });
 
 test("platformUsage は機種ごとにソフトの本数とゲーム機の台数を数える", () => {
   const usage = platformUsage(

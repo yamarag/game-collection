@@ -1,8 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
-import { platforms } from "@/collection/testHelpers";
-import type { Edition } from "@/collection/types";
+import { makeEdition, platforms } from "@/collection/testHelpers";
 import { Toaster } from "@/components/ui/sonner";
 import { NO_RELAY } from "./imageEdits";
 import { EditionDialog, parseJan } from "./EditionDialog";
@@ -28,14 +27,13 @@ const noImage = {
   isCover: false,
 };
 
-const edition: Edition = {
+const edition = makeEdition({
   id: "e1",
   workId: "w1",
   platformId: "sw",
   editionName: "通常版",
   jan: "4902370551234",
-  copies: [],
-};
+});
 
 test("版を直すと、機種・版の名前・JANを送る。名前を空にすると null", async () => {
   const user = userEvent.setup();

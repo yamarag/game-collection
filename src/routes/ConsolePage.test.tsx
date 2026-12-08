@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
-import { platforms } from "@/collection/testHelpers";
+import { makeConsoleModel, makeConsoleUnit, platforms } from "@/collection/testHelpers";
 import type { Collection, ConsoleUnit } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
 import type { RelayApi } from "@/relay/client";
@@ -24,23 +24,24 @@ const unit = (
   hasManual: boolean,
   hasAccessories: boolean,
   memo = "",
-): ConsoleUnit => ({
-  id,
-  consoleModelId: modelId,
-  condition,
-  hasBox,
-  hasManual,
-  hasAccessories,
-  memo,
-  createdAt: at,
-});
+): ConsoleUnit =>
+  makeConsoleUnit({
+    id,
+    consoleModelId: modelId,
+    condition,
+    hasBox,
+    hasManual,
+    hasAccessories,
+    memo,
+    createdAt: at,
+  });
 
 const sample: Collection = {
   platforms,
   wishlistEditionIds: [],
   works: [],
   consoleModels: [
-    {
+    makeConsoleModel({
       id: "m1",
       platformId: "sw",
       modelNumber: "HEG-001",
@@ -50,15 +51,12 @@ const sample: Collection = {
         unit("u1", "m1", 4, true, true, false, "付属品はそろっている"),
         unit("u2", "m1", 2, false, false, true),
       ],
-    },
-    {
+    }),
+    makeConsoleModel({
       id: "m2",
       platformId: "ps4",
-      modelNumber: null,
-      colorEdition: null,
-      jan: null,
       units: [unit("u3", "m2", 5, true, true, true)],
-    },
+    }),
   ],
 };
 

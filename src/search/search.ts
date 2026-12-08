@@ -77,7 +77,7 @@ export function searchCollection(collection: Collection, query: SearchQuery): Se
       kind: "console",
       id: model.id,
       title,
-      imageKey: model.imageKey ?? null,
+      imageKey: model.imageKey,
       platformIds: [model.platformId],
       count: model.units.length,
       status: "owned",
