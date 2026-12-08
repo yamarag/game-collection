@@ -62,9 +62,6 @@ export type ConsoleRegistration = {
   photoKeys: string[];
 };
 
-export const DEFAULT_SOURCE_PRIORITY: SourceId[] = ["rakuten", "yahoo", "igdb"];
-const SOURCE_IDS = new Set<string>(DEFAULT_SOURCE_PRIORITY);
-
 export interface CollectionApi {
   fetchCollection(): Promise<Collection>;
   updateWorkTitle(workId: string, title: string): Promise<void>;
@@ -85,8 +82,6 @@ export interface CollectionApi {
   deleteConsoleUnit(unitId: string): Promise<"unit" | "model">;
   registerSoftware(input: SoftwareRegistration): Promise<{ workId: string; editionId: string }>;
   registerConsole(input: ConsoleRegistration): Promise<{ modelId: string }>;
-  /** user_settings.source_priority。行がなければ既定の順。知らない名前と重複は除く */
-  fetchSourcePriority(): Promise<SourceId[]>;
   /** 購入予定に入れる。同じ版がすでにあれば新しい行は作らず already: true */
   addWishlistItem(input: {
     target: WishlistTarget;
@@ -438,16 +433,6 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
         p_photo_keys: photoKeys,
       });
       return { modelId: result.model_id };
-    },
-    async fetchSourcePriority() {
-      const { data, error } = await client
-        .from("user_settings")
-        .select("source_priority")
-        .maybeSingle();
-      check(error, loadFailed);
-      const saved = (data?.source_priority ?? DEFAULT_SOURCE_PRIORITY) as string[];
-      const order = [...new Set(saved)].filter((s): s is SourceId => SOURCE_IDS.has(s));
-      return order.length > 0 ? order : DEFAULT_SOURCE_PRIORITY;
     },
     async addWishlistItem({ target, memo }) {
       const result = await rpc<{ item_id: string; already: boolean }>("add_wishlist_item", {

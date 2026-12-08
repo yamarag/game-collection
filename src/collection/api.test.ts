@@ -371,37 +371,6 @@ test("registerConsole：既存の機種の情報への追加は p_model_id だ�
   );
 });
 
-function fakeSettingsClient(row: { source_priority: string[] } | null) {
-  const maybeSingle = vi.fn(async () => ({ data: row, error: null }));
-  const select = vi.fn(() => ({ maybeSingle }));
-  const from = vi.fn(() => ({ select }));
-  return { client: { from } as unknown as SupabaseClient, from, select };
-}
-
-test("fetchSourcePriority：行がなければ既定の順", async () => {
-  const { client, from } = fakeSettingsClient(null);
-  expect(await createCollectionApi(client).fetchSourcePriority()).toEqual([
-    "rakuten",
-    "yahoo",
-    "igdb",
-  ]);
-  expect(from).toHaveBeenCalledWith("user_settings");
-});
-
-test("fetchSourcePriority：保存した順を返し、知らない名前と重複は除く", async () => {
-  const { client } = fakeSettingsClient({ source_priority: ["yahoo", "amazon", "igdb", "yahoo"] });
-  expect(await createCollectionApi(client).fetchSourcePriority()).toEqual(["yahoo", "igdb"]);
-});
-
-test("fetchSourcePriority：知らない名前しかなければ既定の順", async () => {
-  const { client } = fakeSettingsClient({ source_priority: ["amazon"] });
-  expect(await createCollectionApi(client).fetchSourcePriority()).toEqual([
-    "rakuten",
-    "yahoo",
-    "igdb",
-  ]);
-});
-
 const newEdition = {
   platformId: "ps5",
   editionName: "限定版",

@@ -6,6 +6,20 @@ import type { Collection, Platform } from "@/collection/types";
 const ALNUM = "A-Za-z0-9Ａ-Ｚａ-ｚ０-９";
 const KATAKANA = "\\u30A1-\\u30FA\\u30FC";
 
+// 半角の英数字・記号には、対応する全角の文字（Ａ、３、｜、．）にも合わせる。空白は全角の空白にも合わせる。
+// 照合だけ全角と半角を区別せず、タイトルの残りは書き換えない（NFKC をかけると、残す部分の見た目も変わるため）
+function widthInsensitive(text: string): string {
+  return [...text]
+    .map((char) => {
+      if (char === " ") return "[ \\u3000]";
+      const code = char.charCodeAt(0);
+      if (code <= 0x20 || code >= 0x7f) return char;
+      const half = /[A-Za-z0-9]/.test(char) ? char : `\\${char}`;
+      return `[${half}${String.fromCharCode(code + 0xfee0)}]`;
+    })
+    .join("");
+}
+
 // 語の境目でだけ合わせる。英数字で始まる・終わる語は隣が英数字でないとき（中継役の guessPlatform と同じ）、
 // カタカナで始まる・終わる語は隣がカタカナ・英数字でないときだけ合う（カタカナの境目はここで足したもの）。
 // 長い機種名の途中の短い語（ゲームボーイアドバンスSP の ゲームボーイ、ニューファミコン の ファミコン）を除かない
@@ -18,23 +32,31 @@ function bounded(word: string): string {
         : null;
   const before = side(word[0]);
   const after = side(word[word.length - 1]);
-  return `${before ? `(?<!${before})` : ""}${word}${after ? `(?!${after})` : ""}`;
+  return `${before ? `(?<!${before})` : ""}${widthInsensitive(word)}${after ? `(?!${after})` : ""}`;
 }
 
 // 商品名に付く機種の語（長い順に並べ替えて、長いものから照合する）。古い機種の語は、機種マスターの初期値
 // （scripts/lib/default-platforms.ts）と中継役の guessPlatform の別名（relay/src/sources/normalize.ts）から選ぶ。
-// GB・GC・FC・MD・SS・DC・64 のような短い略称は、ほかの語とまぎれやすいので入れない
+// GB・GC・FC・MD・SS・DC・64 のような短い略称は、ほかの語とまぎれやすいので入れない。
+// 語は正規表現ではなくそのままの文字で書く（記号は widthInsensitive で文字として扱う）
 const PLATFORM_WORDS = [
   "Nintendo Switch 2",
   "Nintendo Switch2",
-  "Nintendo Switch",
+  "ニンテンドースイッチ 2",
+  "ニンテンドースイッチ2",
+  "スイッチ2",
   "Switch 2",
   "Switch2",
+  "Nintendo Switch",
+  "ニンテンドースイッチ",
   "Switch",
   "PlayStation Vita",
   "PlayStation 5",
+  "PlayStation5",
   "PlayStation 4",
+  "PlayStation4",
   "PlayStation 3",
+  "PlayStation3",
   "PS Vita",
   "PSVita",
   "PS5",
@@ -93,8 +115,9 @@ const PLATFORM_WORDS = [
   "PCエンジン",
   "PC Engine",
   "PCEngine",
-  "Xbox Series X\\|S",
+  "Xbox Series X|S",
   "Xbox Series X",
+  "Xbox Series S",
   "Xbox One",
   "Xbox 360",
   "Xbox360",
@@ -102,6 +125,8 @@ const PLATFORM_WORDS = [
   "WiiU",
   "Wii",
   "Steam",
+  "Epic Games",
+  "Battle.net",
 ]
   .sort((a, b) => b.length - a.length)
   .map(bounded)
@@ -116,14 +141,17 @@ const CLOSE = "[\\)）】\\]］]";
 //   語の途中は除く（for Nintendo Switch ポケットモンスター仕様）。有機EL は後ろに語が続いてもよい（有機ELモデル）
 // ソフト・ダウンロード版 などの語は続きではないので、機種名を除く
 const MODEL_WORDS =
-  "Lite|LL|XL|SP|micro|VR|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ";
+  "Lite|LL|XL|SP|micro|VR|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ"
+    .split("|")
+    .map(widthInsensitive)
+    .join("|");
 const PLATFORM_CONTINUES = [
   `[${ALNUM}®™]`,
-  "[(（](?:R|TM)[)）]",
+  `[(（](?:${widthInsensitive("R")}|${widthInsensitive("TM")})[)）]`,
   `[-‐－/／][${ALNUM}]`,
   `\\s+[0-9０-９](?=\\s|$|${OPEN}|${CLOSE})`,
   `\\s*${OPEN}?\\s*(?:${MODEL_WORDS})(?![A-Za-zＡ-Ｚａ-ｚ${KATAKANA}])`,
-  `\\s*${OPEN}?\\s*有機EL`,
+  `\\s*${OPEN}?\\s*有機${widthInsensitive("EL")}`,
 ].join("|");
 
 const PLATFORM_PATTERNS = [
@@ -135,8 +163,11 @@ const PLATFORM_PATTERNS = [
   // 機種名は、語の境目で合う最長のものに先読みで確定し、短い語に戻らない
   // （for Nintendo Switch 2通常版 を 2 だけ残さない。for Nintendo Switch 2025年版 は Nintendo Switch で確定する）。
   // 機種名に続きがあれば途中で切らずに残す
-  new RegExp(`\\s+for\\s+(?=((?:${PLATFORM_WORDS})(?:\\s*版)?))\\1(?!${PLATFORM_CONTINUES})`, "gi"),
-  // Switch2版（語の途中は除く：３DS版 の DS、ニューファミコン版 の ファミコン だけを除かない）
+  new RegExp(
+    `\\s+${widthInsensitive("for")}\\s+(?=((?:${PLATFORM_WORDS})(?:\\s*版)?))\\1(?!${PLATFORM_CONTINUES})`,
+    "gi",
+  ),
+  // Switch2版（語の途中は除く：２DS版 の DS、ニューファミコン版 の ファミコン だけを除かない）
   new RegExp(`\\s*(?:${PLATFORM_WORDS})\\s*版`, "gi"),
 ];
 

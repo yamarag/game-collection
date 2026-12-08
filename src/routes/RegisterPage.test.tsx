@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { LookupResponse } from "../../relay/src/api-types";
-import { AuthProvider } from "@/auth/AuthProvider";
+import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { NotFoundError, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { platforms } from "@/collection/testHelpers";
@@ -11,7 +12,14 @@ import type { Collection } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
 import { RelayError, type RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
+import {
+  SettingsApiProvider,
+  sourcePriorityQuery,
+  useSaveSourcePriority,
+} from "@/settings/SettingsApiContext";
+import type { SourceId } from "@/settings/sources";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
+import { deferred, fakeSettingsApi } from "@/test/settingsProviders";
 import RegisterPage from "./RegisterPage";
 
 // カメラの読み取りは偽物にする（wasm を読まない）
@@ -53,14 +61,12 @@ const found: LookupResponse = {
 function fakeApi(collection: Collection = empty) {
   return {
     fetchCollection: vi.fn(async () => collection),
-    fetchSourcePriority: vi.fn(async () => ["yahoo", "rakuten", "igdb"]),
     registerSoftware: vi.fn(async () => ({ workId: "w-new", editionId: "e-new" })),
     registerConsole: vi.fn(async () => ({ modelId: "m-new" })),
     addWishlistItem: vi.fn(async () => ({ itemId: "i-new", already: false })),
     registerPurchase: vi.fn(async () => ({ workId: "w1", editionId: "w1-e0" })),
   } as unknown as CollectionApi & {
     fetchCollection: ReturnType<typeof vi.fn>;
-    fetchSourcePriority: ReturnType<typeof vi.fn>;
     registerSoftware: ReturnType<typeof vi.fn>;
     registerConsole: ReturnType<typeof vi.fn>;
     addWishlistItem: ReturnType<typeof vi.fn>;
@@ -85,36 +91,41 @@ function fakeRelay(lookup: RelayApi["lookup"] = async () => found) {
 function renderPage({
   api = fakeApi(),
   relay = fakeRelay() as RelayApi | null,
+  settings = fakeSettingsApi(["yahoo", "rakuten", "igdb"]).api,
   entry = "/register",
   purpose = "own",
+  queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
 }: {
   api?: ReturnType<typeof fakeApi>;
   relay?: RelayApi | null;
+  settings?: ReturnType<typeof fakeSettingsApi>["api"];
   entry?: string;
   purpose?: "own" | "wish";
+  queryClient?: QueryClient;
 } = {}) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
-          <RelayApiProvider api={relay}>
-            <MemoryRouter initialEntries={[entry]}>
-              <Routes>
-                <Route path="/register" element={<RegisterPage />} />
-                <Route path="/wishlist/new" element={<RegisterPage purpose={purpose} />} />
-                <Route path="*" element={<p>ほかの画面</p>} />
-              </Routes>
-              <Where />
-              <Link to="/register">メニューの登録</Link>
-            </MemoryRouter>
-          </RelayApiProvider>
+          <SettingsApiProvider api={settings}>
+            <RelayApiProvider api={relay}>
+              <MemoryRouter initialEntries={[entry]}>
+                <Routes>
+                  <Route path="/register" element={<RegisterPage />} />
+                  <Route path="/wishlist/new" element={<RegisterPage purpose={purpose} />} />
+                  <Route path="*" element={<p>ほかの画面</p>} />
+                </Routes>
+                <Where />
+                <Link to="/register">メニューの登録</Link>
+              </MemoryRouter>
+            </RelayApiProvider>
+          </SettingsApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
       <Toaster />
     </QueryClientProvider>,
   );
-  return { api, relay, queryClient };
+  return { api, relay, settings, queryClient, view };
 }
 
 async function searchJan(text: string) {
@@ -125,8 +136,8 @@ async function searchJan(text: string) {
 }
 
 test("番号を入れて Enter で、優先順の sources と直した JAN で探す", async () => {
-  const { api, relay } = renderPage();
-  await waitFor(() => expect(api.fetchSourcePriority).toHaveBeenCalled());
+  const { settings, relay } = renderPage();
+  await waitFor(() => expect(settings.fetchSourcePriority).toHaveBeenCalled());
   await searchJan("４９０２３７０５４８４９５");
   await waitFor(() =>
     expect(relay!.lookup).toHaveBeenCalledWith({
@@ -137,10 +148,10 @@ test("番号を入れて Enter で、優先順の sources と直した JAN で�
 });
 
 test("取得元の順を読み込む前に探したら、読み込んでからその順で探す", async () => {
-  const api = fakeApi();
-  let resolve: (v: string[]) => void = () => {};
-  api.fetchSourcePriority.mockImplementation(() => new Promise((r) => (resolve = r)));
-  const { relay } = renderPage({ api });
+  const settings = fakeSettingsApi().api;
+  let resolve: (v: SourceId[]) => void = () => {};
+  settings.fetchSourcePriority.mockImplementation(() => new Promise((r) => (resolve = r)));
+  const { relay } = renderPage({ settings });
   await searchJan("4902370548495");
   expect(relay!.lookup).not.toHaveBeenCalled();
   resolve(["igdb", "yahoo", "rakuten"]);
@@ -153,9 +164,9 @@ test("取得元の順を読み込む前に探したら、読み込んでから�
 });
 
 test("取得元の順を読めなければ、既定の順で探す", async () => {
-  const api = fakeApi();
-  api.fetchSourcePriority.mockRejectedValue(new Error("network"));
-  const { relay } = renderPage({ api });
+  const settings = fakeSettingsApi(["igdb", "yahoo", "rakuten"]).api;
+  settings.fetchSourcePriority.mockRejectedValue(new Error("network"));
+  const { relay } = renderPage({ settings });
   await searchJan("4902370548495");
   await waitFor(() =>
     expect(relay!.lookup).toHaveBeenCalledWith({
@@ -163,6 +174,85 @@ test("取得元の順を読めなければ、既定の順で探す", async () =>
       sources: ["rakuten", "yahoo", "igdb"],
     }),
   );
+});
+
+test("設定画面で変えた順は、登録画面を開き直すとすぐ効く", async () => {
+  const { api: settings, state } = fakeSettingsApi(["yahoo", "rakuten", "igdb"]);
+  const first = renderPage({ settings });
+  await waitFor(() => expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(1));
+  first.view.unmount();
+  // 設定画面で並べ替えて保存した
+  state.sourcePriority = ["igdb", "rakuten", "yahoo"];
+  const { relay } = renderPage({ settings, queryClient: first.queryClient });
+  await waitFor(() => expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(2));
+  await searchJan("4902370548495");
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      jan: "4902370548495",
+      sources: ["igdb", "rakuten", "yahoo"],
+    }),
+  );
+});
+
+// 設定画面の「下へ」などと同じ保存を、別の画面（同じ QueryClient）から始める
+function startSave(
+  queryClient: QueryClient,
+  settings: ReturnType<typeof fakeSettingsApi>["api"],
+  order: SourceId[],
+) {
+  function Saver() {
+    const save = useSaveSourcePriority();
+    const { session } = useAuth();
+    // 設定画面と同じく、ログインの状態を読み終えてから保存する
+    useEffect(() => {
+      if (session) save.mutate(order);
+    }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
+    return null;
+  }
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider client={createFakeClient(fakeSession()).client}>
+        <SettingsApiProvider api={settings}>
+          <Saver />
+        </SettingsApiProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+}
+
+test("設定画面の保存が終わる前に開いても、並べ替えた順で探す", async () => {
+  const { api: settings, state } = fakeSettingsApi(["yahoo", "rakuten", "igdb"]);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // 設定画面で読み込んでから並べ替え、保存がまだ終わっていない
+  await queryClient.fetchQuery(sourcePriorityQuery(settings, "user-1"));
+  const save = deferred();
+  settings.saveSourcePriority.mockImplementation(async (order: SourceId[]) => {
+    await save.promise;
+    state.sourcePriority = [...order];
+  });
+  const saver = startSave(queryClient, settings, ["igdb", "rakuten", "yahoo"]);
+  await waitFor(() => expect(settings.saveSourcePriority).toHaveBeenCalled());
+  saver.unmount();
+
+  const { relay } = renderPage({ settings, queryClient });
+  await searchJan("4902370548495");
+  await waitFor(() =>
+    expect(relay!.lookup).toHaveBeenCalledWith({
+      jan: "4902370548495",
+      sources: ["igdb", "rakuten", "yahoo"],
+    }),
+  );
+  // 保存前の順を読み直して、並べ替えた順を上書きしない
+  expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(1);
+
+  // 保存が終わったら読み直す
+  save.resolve();
+  await waitFor(() => expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(2));
+  expect(queryClient.getQueryData(sourcePriorityQuery(settings, "user-1").queryKey)).toEqual([
+    "igdb",
+    "rakuten",
+    "yahoo",
+  ]);
 });
 
 test("JAN の桁が違うと探さずに理由を出す", async () => {

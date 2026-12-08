@@ -137,13 +137,13 @@ export default function App({
         <ClearCacheOnLogout>
           <CollectionApiProvider api={collectionApi}>
             <RelayApiProvider api={relay ?? null}>
-              <ImportSessionProvider>
-                <SettingsApiProvider api={settings}>
+              <SettingsApiProvider api={settings}>
+                <ImportSessionProvider>
                   <BrowserRouter>
                     <AppRoutes />
                   </BrowserRouter>
-                </SettingsApiProvider>
-              </ImportSessionProvider>
+                </ImportSessionProvider>
+              </SettingsApiProvider>
             </RelayApiProvider>
           </CollectionApiProvider>
         </ClearCacheOnLogout>

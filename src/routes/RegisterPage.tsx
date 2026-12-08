@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@/auth/AuthProvider";
-import type { SourceId } from "../../relay/src/api-types";
-import { DEFAULT_SOURCE_PRIORITY } from "@/collection/api";
-import { useCollection, useCollectionApi } from "@/collection/CollectionApiContext";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCollection } from "@/collection/CollectionApiContext";
 import type { Platform } from "@/collection/types";
 import { Button } from "@/components/ui/button";
 import { canUseCamera, prefersCamera } from "@/register/camera";
@@ -17,6 +14,7 @@ import {
 } from "@/register/state";
 import { RelayError, type LookupRequest } from "@/relay/client";
 import { useRelayApi } from "@/relay/RelayApiContext";
+import { useSearchSourcePriority } from "@/settings/SettingsApiContext";
 import { CandidatesStep } from "./register/CandidatesStep";
 import { FormStep } from "./register/FormStep";
 import { SearchStep } from "./register/SearchStep";
@@ -62,28 +60,14 @@ function RegisterScreen({ purpose }: { purpose: Purpose }) {
   // 「買った」の保存が「見つからない」で失敗した（ほかの画面で外された・登録された）
   const [purchaseGone, setPurchaseGone] = useState(false);
   const relay = useRelayApi();
-  const api = useCollectionApi();
-  const { session } = useAuth();
-  const userId = session?.user.id;
   const queryClient = useQueryClient();
   const collectionQuery = useCollection();
   const collection = collectionQuery.data;
   const platforms = collection?.platforms ?? NO_PLATFORMS;
 
-  const priorityKey = ["source-priority", userId];
-  const loadPriority = () => api.fetchSourcePriority();
-  // 画面を開いたら読み始める。設定画面（P7）で変えた順を、開くたびに読み直す
-  useQuery({
-    queryKey: priorityKey,
-    queryFn: loadPriority,
-    enabled: Boolean(userId && relay),
-    staleTime: 0,
-  });
-  // 取得元の順は、読み込み中なら読み終わるのを待つ（中継役は見つかった取得元で止めるため、順が違うと候補が変わる）
-  const resolveSources = (): Promise<SourceId[]> =>
-    queryClient
-      .fetchQuery({ queryKey: priorityKey, queryFn: loadPriority, staleTime: 60_000 })
-      .catch(() => DEFAULT_SOURCE_PRIORITY);
+  // 取得元の順は設定画面（P7）と同じ問い合わせ・同じキャッシュで読む。画面を開いたら読み始め、開くたびに読み直す。
+  // 探すときは、読み込み中なら読み終わるのを待つ（中継役は見つかった取得元で止めるため、順が違うと候補が変わる）
+  const resolveSources = useSearchSourcePriority(Boolean(relay));
 
   const modes = useMemo<SearchMode[]>(
     () =>
