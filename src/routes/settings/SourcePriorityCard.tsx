@@ -4,7 +4,7 @@ import { SortableList } from "@/components/settings/SortableList";
 import { Button } from "@/components/ui/button";
 import { moveItem } from "@/settings/reorder";
 import { useSaveSourcePriority, useSourcePriority } from "@/settings/SettingsApiContext";
-import { SOURCE_IDS, SOURCE_LABELS, type SourceId } from "@/settings/sources";
+import { DEFAULT_SOURCE_PRIORITY, SOURCE_LABELS, type SourceId } from "@/settings/sources";
 import { SettingsCard } from "./SettingsCard";
 
 const LIST_LABEL = "情報の取得元の順番";
@@ -13,8 +13,8 @@ export function SourcePriorityCard() {
   const query = useSourcePriority();
   const save = useSaveSourcePriority();
   const [saved, setSaved] = useState(false);
-  const order = query.data ?? [...SOURCE_IDS];
-  const isDefault = order.every((id, i) => id === SOURCE_IDS[i]);
+  const order = query.data ?? [...DEFAULT_SOURCE_PRIORITY];
+  const isDefault = order.every((id, i) => id === DEFAULT_SOURCE_PRIORITY[i]);
 
   const saveOrder = (next: SourceId[]) => {
     setSaved(false);
@@ -59,7 +59,7 @@ export function SourcePriorityCard() {
           variant="outline"
           className="h-10 rounded-[10px] px-3.5 font-normal"
           disabled={isDefault || !query.data}
-          onClick={() => saveOrder([...SOURCE_IDS])}
+          onClick={() => saveOrder([...DEFAULT_SOURCE_PRIORITY])}
         >
           初期の順（楽天→Yahoo!→IGDB）に戻す
         </Button>

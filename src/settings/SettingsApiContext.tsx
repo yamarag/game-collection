@@ -1,11 +1,18 @@
 /* eslint-disable react-refresh/only-export-components -- フックはプロバイダと同じファイルに置く */
 import { createContext, useContext, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/AuthProvider";
 import type { Collection } from "@/collection/types";
 import type { PlatformInput, SettingsApi } from "./api";
-import type { SourceId } from "./sources";
+import { orDefaultSourcePriority, type SourceId } from "./sources";
 
 const SettingsApiContext = createContext<SettingsApi | null>(null);
 
@@ -21,16 +28,55 @@ export function useSettingsApi(): SettingsApi {
 
 const sourcePriorityKey = (userId: string | undefined) => ["settings", "sourcePriority", userId];
 
-// 取得元の優先順（登録で候補を探す順）。P4 の登録画面もこれで読む
+// 取得元の優先順（登録で候補を探す順）の問い合わせ。設定画面と登録画面で同じキャッシュを使うので、
+// 設定画面で並べ替えると（保存で画面を先に並べ替えるときも）、登録画面で探す順にそのまま効く
+export function sourcePriorityQuery(api: SettingsApi, userId: string | undefined) {
+  return queryOptions({
+    queryKey: sourcePriorityKey(userId),
+    queryFn: () => api.fetchSourcePriority(),
+  });
+}
+
+// 設定画面の取得元の優先順
 export function useSourcePriority() {
   const api = useSettingsApi();
   const { session } = useAuth();
   const userId = session?.user.id;
-  return useQuery({
-    queryKey: sourcePriorityKey(userId),
-    queryFn: () => api.fetchSourcePriority(),
-    enabled: Boolean(userId),
+  return useQuery({ ...sourcePriorityQuery(api, userId), enabled: Boolean(userId) });
+}
+
+// 登録画面・取り込みで候補を探す順を決める。
+// - 設定画面の保存がまだ終わっていなければ、画面で並べ替えた順（キャッシュ）を使う。読み直すと保存前の順になるため
+// - そうでなければ読む。maxAge より新しいキャッシュがあればそれを使い、読み込み中なら読み終わるのを待つ
+// - 読めなかったら初期の順
+export function resolveSourcePriority(
+  queryClient: QueryClient,
+  api: SettingsApi,
+  userId: string | undefined,
+  maxAge: number,
+): Promise<SourceId[]> {
+  const query = sourcePriorityQuery(api, userId);
+  const pending = queryClient.getQueryData(query.queryKey);
+  if (pending && queryClient.isMutating({ mutationKey: SAVE_SOURCE_PRIORITY }) > 0) {
+    return Promise.resolve(pending);
+  }
+  return orDefaultSourcePriority(queryClient.fetchQuery({ ...query, staleTime: maxAge }));
+}
+
+// 登録画面で候補を探す順。開くたびに読み直し、探すときは resolveSourcePriority で決める。
+// 設定画面の保存中は読み直さず、終わったら読み直す（保存の onSettled でも取り直す）
+export function useSearchSourcePriority(enabled: boolean): () => Promise<SourceId[]> {
+  const api = useSettingsApi();
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const saving = useIsMutating({ mutationKey: SAVE_SOURCE_PRIORITY }) > 0;
+  useQuery({
+    ...sourcePriorityQuery(api, userId),
+    enabled: enabled && Boolean(userId) && !saving,
+    staleTime: 0,
   });
+  return () => resolveSourcePriority(queryClient, api, userId, 60_000);
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

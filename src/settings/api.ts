@@ -1,10 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PlatformColor } from "../collection/types";
-import { normalizeSourcePriority, SOURCE_IDS, type SourceId } from "./sources";
+import { normalizeSourcePriority, type SourceId } from "./sources";
 
 export type PlatformInput = { name: string; shortLabel: string; color: PlatformColor };
 
 export interface SettingsApi {
+  /** user_settings.source_priority を normalizeSourcePriority で整えて返す。行がなければ初期の順 */
   fetchSourcePriority(): Promise<SourceId[]>;
   saveSourcePriority(order: SourceId[]): Promise<void>;
   addPlatform(input: PlatformInput, sortOrder: number): Promise<string>;
@@ -42,7 +43,7 @@ export function createSettingsApi(client: SupabaseClient): SettingsApi {
         .select("source_priority")
         .maybeSingle();
       check(error, loadFailed);
-      return data ? normalizeSourcePriority(data.source_priority) : [...SOURCE_IDS];
+      return normalizeSourcePriority(data?.source_priority);
     },
     async saveSourcePriority(order) {
       // 行がなければ作る（owner_id は既定の auth.uid()）
