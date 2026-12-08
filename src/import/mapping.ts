@@ -108,7 +108,7 @@ const MAX_COUNT = 99;
 export function parseCount(value: string): number | null {
   const raw = value.normalize("NFKC").trim();
   if (raw === "") return 1;
-  const v = raw.replace(/本$/, "");
+  const v = raw.replace(/\s*本$/, "");
   if (!/^\d+$/.test(v)) return null;
   const n = Number(v);
   return n <= MAX_COUNT ? n : null;
