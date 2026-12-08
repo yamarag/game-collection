@@ -124,9 +124,10 @@ test("deleteCopy で消えた版が代表だった画像は、代表から外れ
     .insert({ work_id: w!.id, platform_id: first, image_key: oldKey })
     .select("id")
     .single();
-  await client
+  const { error } = await client
     .from("editions")
     .insert({ work_id: w!.id, platform_id: second, image_key: otherKey });
+  expect(error).toBeNull();
   const { data: c } = await client
     .from("copies")
     .insert({

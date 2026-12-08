@@ -84,6 +84,7 @@ declare
   v_work_id uuid;
   v_locked_work_id uuid;
   v_image text;
+  v_cover text;
   v_other text;
 begin
   select edition_id into v_edition_id from public.copies where id = p_copy_id;
@@ -116,15 +117,15 @@ begin
 
   if exists (select 1 from public.editions where work_id = v_work_id) then
     -- 消えた版が代表だった：残った版の画像に見直す（作品の行は上でロック済み）
-    if v_image is not null then
+    select cover_image_key into v_cover from public.works where id = v_work_id;
+    if v_image is not null and v_cover = v_image then
       select e.image_key into v_other
         from public.editions e
         join public.platforms p on p.id = e.platform_id
         where e.work_id = v_work_id and e.image_key is not null
         order by p.sort_order, e.created_at, e.id
         limit 1;
-      update public.works set cover_image_key = v_other
-        where id = v_work_id and cover_image_key = v_image;
+      update public.works set cover_image_key = v_other where id = v_work_id;
     end if;
     return 'edition';
   end if;

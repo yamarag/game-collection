@@ -4,7 +4,7 @@
 -- 同じ作品のほかの版で画像があるもの（機種の並び順、同じなら版の作成順、それも同じなら版のIDで最初）の画像にする。なければ null。
 -- 移した先の作品の代表画像が空なら、移した版の画像を入れる（register_software・update_edition と同じ）。
 begin;
-select plan(28);
+select plan(31);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test');
@@ -30,6 +30,7 @@ $f$;
 -- m4：代表 m4-b。版 E1（Switch・m4-a）、E2（PS5・m4-b）。E1（代表でない）を新しい作品として独立させる
 -- m5：代表 m5-b。版 E1（Switch・画像なし）、E2（PS5・m5-b）。E1 を代表が空の作品 m5t へ移す
 -- m6：代表 m6-a。版 E1（Switch・m6-a）だけ。E1 を代表が空の作品 m6t へ移す（m6 は消える）
+-- m7：代表 m7-x。版 E0（Switch・m7-x）、L（PS5・m7-late、後に作成）、F（PS5・m7-early、先に作成）。E0 を独立させる
 insert into public.works (id, owner_id, title, cover_image_key) values
   ('e1000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm1', 'm1-a'),
   ('e1f00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm1t', null),
@@ -40,7 +41,8 @@ insert into public.works (id, owner_id, title, cover_image_key) values
   ('e5000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm5', 'm5-b'),
   ('e5f00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm5t', null),
   ('e6000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm6', 'm6-a'),
-  ('e6f00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm6t', null);
+  ('e6f00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm6t', null),
+  ('e7000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'm7', 'm7-x');
 insert into public.editions (id, owner_id, work_id, platform_id, image_key, created_at) values
   ('e1e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e1000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'm1-a', now()),
   ('e1e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e1000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'm1-b', now() + interval '1 second'),
@@ -54,7 +56,10 @@ insert into public.editions (id, owner_id, work_id, platform_id, image_key, crea
   ('e4e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e4000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'm4-b', now() + interval '1 second'),
   ('e5e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e5000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', null, now()),
   ('e5e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e5000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'm5-b', now() + interval '1 second'),
-  ('e6e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e6000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'm6-a', now());
+  ('e6e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e6000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'm6-a', now()),
+  ('e7e00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e7000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'm7-x', now()),
+  ('e7e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e7000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'm7-late', now() - interval '5 second'),
+  ('e7e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'e7000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'm7-early', now() - interval '10 second');
 
 -- ===== delete_copy の材料：作品 d1〜d5 =====
 -- d1：代表 d1-old。版 E1（Switch・d1-old、1本 c1）、E2（PS5・d1-b、1本）。c1 を消す
@@ -62,12 +67,14 @@ insert into public.editions (id, owner_id, work_id, platform_id, image_key, crea
 -- d3：代表 d3-old。版 E1（Switch・d3-old、1本 c1）、E2（PS5・画像なし）。c1 を消す
 -- d4：代表 d4-b。版 E1（Switch・d4-old、1本 c1）、E2（PS5・d4-b）。c1（代表でない版）を消す
 -- d5：代表 d5-a。版 E1（Switch・d5-a、1本 c1・c2）。c1 を消す（版は残る）
+-- d8：代表 d8-x。版 E0（Switch・d8-x、1本 c0）、L（PS5・d8-late、後に作成）、F（PS5・d8-early、先に作成）。c0 を消す
 insert into public.works (id, owner_id, title, cover_image_key) values
   ('f1000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd1', 'd1-old'),
   ('f2000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd2', 'd2-x'),
   ('f3000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd3', 'd3-old'),
   ('f4000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd4', 'd4-b'),
-  ('f5000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd5', 'd5-a');
+  ('f5000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd5', 'd5-a'),
+  ('f8000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd8', 'd8-x');
 insert into public.editions (id, owner_id, work_id, platform_id, image_key, created_at) values
   ('f1e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f1000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'd1-old', now()),
   ('f1e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f1000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'd1-b', now() + interval '1 second'),
@@ -78,7 +85,10 @@ insert into public.editions (id, owner_id, work_id, platform_id, image_key, crea
   ('f3e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f3000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', null, now() + interval '1 second'),
   ('f4e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f4000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'd4-old', now()),
   ('f4e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f4000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'd4-b', now() + interval '1 second'),
-  ('f5e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f5000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'd5-a', now());
+  ('f5e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f5000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'd5-a', now()),
+  ('f8e00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f8000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'd8-x', now()),
+  ('f8e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f8000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'd8-late', now() - interval '5 second'),
+  ('f8e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f8000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'd8-early', now() - interval '10 second');
 insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
   ('f1c10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f1e10000-0000-0000-0000-000000000000', 'package', 3, true, true),
   ('f1c20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f1e20000-0000-0000-0000-000000000000', 'package', 3, true, true),
@@ -86,7 +96,8 @@ insert into public.copies (id, owner_id, edition_id, format, condition, has_box,
   ('f3c10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f3e10000-0000-0000-0000-000000000000', 'package', 3, true, true),
   ('f4c10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f4e10000-0000-0000-0000-000000000000', 'package', 3, true, true),
   ('f5c10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f5e10000-0000-0000-0000-000000000000', 'package', 3, true, true),
-  ('f5c20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f5e10000-0000-0000-0000-000000000000', 'package', 3, true, true);
+  ('f5c20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f5e10000-0000-0000-0000-000000000000', 'package', 3, true, true),
+  ('f8c00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f8e00000-0000-0000-0000-000000000000', 'package', 3, true, true);
 
 -- ===== move_edition =====
 set local role authenticated;
@@ -116,6 +127,9 @@ select public.move_edition('e6e10000-0000-0000-0000-000000000000', 'e6f00000-000
 select is((select count(*)::int from public.works where id = 'e6000000-0000-0000-0000-000000000000'), 0, 'move_edition：最後の版を移すと元の作品は消える');
 select is((select cover_image_key from public.works where id = 'e6f00000-0000-0000-0000-000000000000'), 'm6-a', 'move_edition：最後の版を移しても、移した先の代表が空なら移した版の画像が代表になる');
 
+select public.move_edition('e7e00000-0000-0000-0000-000000000000', null);
+select is((select cover_image_key from public.works where id = 'e7000000-0000-0000-0000-000000000000'), 'm7-early', 'move_edition：同じ機種なら、代わりの代表は版の作成順で選ぶ');
+
 -- ===== delete_copy =====
 select is(public.delete_copy('f1c10000-0000-0000-0000-000000000000'), 'edition', 'delete_copy：代表だった版の最後の1本を消すと版も消える');
 select is((select cover_image_key from public.works where id = 'f1000000-0000-0000-0000-000000000000'), 'd1-b', 'delete_copy：消えた版が代表なら、代表はほかの版の画像になる');
@@ -131,6 +145,9 @@ select is((select cover_image_key from public.works where id = 'f4000000-0000-00
 
 select is(public.delete_copy('f5c10000-0000-0000-0000-000000000000'), 'copy', 'delete_copy：1本が残る版の1本を消すと1本だけ消える');
 select is((select cover_image_key from public.works where id = 'f5000000-0000-0000-0000-000000000000'), 'd5-a', 'delete_copy：版が残れば代表は変わらない');
+
+select is(public.delete_copy('f8c00000-0000-0000-0000-000000000000'), 'edition', 'delete_copy：同じ機種の版が残る作品の版の最後の1本を消すと版も消える');
+select is((select cover_image_key from public.works where id = 'f8000000-0000-0000-0000-000000000000'), 'd8-early', 'delete_copy：同じ機種なら、代わりの代表は版の作成順で選ぶ');
 
 -- 消えた版の画像が、どの行からも参照されなくなる（中継役の30日後の削除の対象になる）
 reset role;
