@@ -170,6 +170,23 @@ test("問い合わせの結果を、見つかった・候補が複数・見つ�
   expect(screen.getAllByRole("row")).toHaveLength(2); // 見出しと月の行
 });
 
+test("失敗した行は、失敗の理由を画面に出す", async () => {
+  const { user } = setup({
+    lookup: (req) =>
+      "title" in req && req.title === "雲"
+        ? { candidates: [], attempts: [{ source: "yahoo", status: "rate_limited" }] }
+        : lookupByTitle(req),
+  });
+  await upload(user);
+  await startLookups(user);
+  await act(() => vi.advanceTimersByTimeAsync(30000));
+  expect(
+    screen.getByText(
+      "Yahoo!が回数の制限にかかりました。少し待ってから、失敗した行をもう一度問い合わせてください",
+    ),
+  ).toBeVisible();
+});
+
 test("候補が複数の行は、ダイアログで選ぶまで登録できない", async () => {
   const { user } = setup();
   await upload(user);
