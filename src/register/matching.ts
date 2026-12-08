@@ -84,6 +84,18 @@ const PLATFORM_WORDS = [
   .sort((a, b) => b.length - a.length)
   .join("|");
 
+// 機種名の続き：すき間なく続く英数字・®・™・(R)・(TM)（for PlayStation®5）、カタカナ（for ゲームボーイポケット。
+// ダウンロード版 のように「版」で終わるものは版の表記なので除く）、空白の後の型の語（for Nintendo DS Lite）
+const KATAKANA = "\\u30A0-\\u30FF";
+const MODEL_WORDS =
+  "Lite|LL|XL|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ|有機EL";
+const PLATFORM_CONTINUES = [
+  "[A-Za-z0-9®™]",
+  "[(（](?:R|TM)[)）]",
+  `[${KATAKANA}](?![${KATAKANA}]*版)`,
+  `\\s+(?:${MODEL_WORDS})(?![A-Za-z0-9])`,
+].join("|");
+
 const OPEN = "[\\(（【\\[［]";
 const CLOSE = "[\\)）】\\]］]";
 const PLATFORM_PATTERNS = [
@@ -93,13 +105,8 @@ const PLATFORM_PATTERNS = [
   new RegExp(`\\s*[-－―–/／|｜]\\s*(?:${PLATFORM_WORDS})\\s*(?:版)?\\s*$`, "i"),
   // for Nintendo Switch、for Nintendo DS版（版までまとめて除くため、下の「版」より先に当てる）。
   // 機種名は先読みで最長のものに確定し、短い語に戻らない（for Nintendo Switch 2通常版 を 2 だけ残さない）。
-  // 機種名の途中で切らない：すき間なく続く英数字・カタカナ・®・™・(R)・(TM)（for PlayStation®5、
-  // for ゲームボーイポケット）と、空白の後の型の語（for Nintendo DS Lite、for ニンテンドー3DS LL）があれば残す
-  new RegExp(
-    `\\s+for\\s+(?=((?:${PLATFORM_WORDS})(?:\\s*版)?))\\1` +
-      `(?![A-Za-z0-9®™\\u30A0-\\u30FF]|[(（](?:R|TM)[)）]|\\s+(?:Lite|LL|XL)(?![A-Za-z0-9]))`,
-    "gi",
-  ),
+  // 機種名に続きがあれば途中で切らずに残す
+  new RegExp(`\\s+for\\s+(?=((?:${PLATFORM_WORDS})(?:\\s*版)?))\\1(?!${PLATFORM_CONTINUES})`, "gi"),
   // Switch2版（英数字の語の途中は除く）
   new RegExp(`(?<![A-Za-z0-9])\\s*(?:${PLATFORM_WORDS})\\s*版`, "gi"),
 ];
