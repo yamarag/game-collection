@@ -65,6 +65,10 @@ test.each([
   ["グランツーリスモ7 for PlayStation(TM)5", "グランツーリスモ7 for PlayStation(TM)5"],
   ["ペルソナ5 ロイヤル for Nintendo Switch【特典付き】", "ペルソナ5 ロイヤル 【特典付き】"],
   ["ピクミン4 for Nintendo Switch 通常版", "ピクミン4 通常版"],
+  ["ピクミン4 for Nintendo Switch HAC-P-AMPYA", "ピクミン4 HAC-P-AMPYA"],
+  ["タイトル for ゲームボーイポケット", "タイトル for ゲームボーイポケット"],
+  ["タイトル for ニンテンドー3DS LL", "タイトル for ニンテンドー3DS LL"],
+  ["タイトル for Nintendo DS版", "タイトル"],
 ])("cleanWorkTitle は for の後の機種名を途中で切らない（%s）", (title, expected) => {
   expect(cleanWorkTitle(title)).toBe(expected);
 });

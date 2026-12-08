@@ -86,11 +86,16 @@ const PLATFORM_PATTERNS = [
   new RegExp(`\\s*${OPEN}\\s*(?:${PLATFORM_WORDS})\\s*(?:版|ソフト)?\\s*${CLOSE}\\s*`, "gi"),
   // 末尾の -Switch、／PS4
   new RegExp(`\\s*[-－―–/／|｜]\\s*(?:${PLATFORM_WORDS})\\s*(?:版)?\\s*$`, "i"),
+  // for Nintendo Switch、for Nintendo DS版（版までまとめて除くため、下の「版」より先に当てる）。
+  // 機種名の途中で切らない：すき間なく続く英数字・かな・漢字・®・™・(R)・(TM)（for PlayStation®5、
+  // for ゲームボーイポケット）と、空白の後の型の語（for Nintendo DS Lite、for ニンテンドー3DS LL）があれば残す
+  new RegExp(
+    `\\s+for\\s+(?:${PLATFORM_WORDS})(?:\\s*版)?` +
+      `(?![A-Za-z0-9®™\\u3040-\\u30FF\\u4E00-\\u9FFF]|[(（](?:R|TM)[)）]|\\s+(?:Lite|LL|XL)(?![A-Za-z0-9]))`,
+    "gi",
+  ),
   // Switch2版（英数字の語の途中は除く）
   new RegExp(`(?<![A-Za-z0-9])\\s*(?:${PLATFORM_WORDS})\\s*版`, "gi"),
-  // for Nintendo Switch。機種名の続き（英数字、®・™・(R)・(TM)）があれば途中で切らない：
-  // for PlayStation®5、for Nintendo DS Lite は残す
-  new RegExp(`\\s+for\\s+(?:${PLATFORM_WORDS})(?!\\s*(?:[A-Za-z0-9®™]|[(（](?:R|TM)[)）]))`, "gi"),
 ];
 
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
