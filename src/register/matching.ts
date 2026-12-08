@@ -90,7 +90,7 @@ const PLATFORM_WORDS = [
 // （for PlayStation®5）、空白の後の数字（for PlayStation ２）、型の語（for Nintendo DS Lite、
 // for ゲームボーイポケット）。ソフト・ダウンロード版 などの語は続きではないので、機種名を除く
 const MODEL_WORDS =
-  "Lite|LL|XL|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ|有機EL";
+  "Lite|LL|XL|SP|micro|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ|有機EL";
 const PLATFORM_CONTINUES = [
   "[A-Za-z0-9Ａ-Ｚａ-ｚ０-９®™]",
   "[(（](?:R|TM)[)）]",
