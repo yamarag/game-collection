@@ -9,3 +9,6 @@ src-tauri/target
 .wrangler
 .claude/worktrees/
 .claude/settings.local.json
+dist-e2e
+dist-e2e-desktop
+e2e/.output
