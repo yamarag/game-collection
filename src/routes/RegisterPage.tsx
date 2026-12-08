@@ -202,15 +202,19 @@ function RegisterScreen({ purpose }: { purpose: Purpose }) {
     );
   }
 
-  // 保存の後などの読み直しに失敗した（invalidateQueries は失敗しても成功として返るので、問い合わせの状態で見る）。
-  // 古いままだと、同じ JAN を続けて登録しても「2本目として追加」が出ず、別の作品ができてしまう
-  const staleCollection = collectionQuery.isRefetchError && (
+  // 保存の後などの読み直しに失敗したか、オフラインで止まっている（invalidateQueries はどちらでも戻ってくるので、
+  // 問い合わせの状態で見る）。古いままだと、同じ JAN を続けて登録しても「2本目として追加」が出ず、別の作品ができてしまう
+  const staleCollection = (collectionQuery.isRefetchError ||
+    (collection !== undefined && collectionQuery.fetchStatus === "paused")) && (
     <div
       role="alert"
       className="grid gap-3 rounded-[10px] bg-muted px-4 py-3 text-sm sm:flex sm:items-center"
     >
       <p className="flex-1">
-        持っているものを読み直せませんでした。このまま同じものを登録すると、2本目として追加できず別の作品になることがあります
+        持っているものを読み直せませんでした。
+        {wish
+          ? "このまま追加すると、すでにある版が候補に出ないことがあります"
+          : "このまま同じものを登録すると、2本目として追加できず別の作品になることがあります"}
       </p>
       <Button
         variant="outline"

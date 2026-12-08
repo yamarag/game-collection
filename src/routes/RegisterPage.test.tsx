@@ -1,7 +1,7 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
@@ -394,6 +394,37 @@ test("保存の後の読み直しに失敗したら注意を出し、読み直�
   await user.click(within(alert).getByRole("button", { name: "もう一度読み込む" }));
   await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
   expect(api.fetchCollection).toHaveBeenCalledTimes(3);
+});
+
+test("保存の後の読み直しがオフラインで止まっている間も注意を出し、つながって読み直せたら消す", async () => {
+  const { api } = renderPage();
+  const user = await searchJan("4902370548495");
+  await user.click(await screen.findByRole("button", { name: "これを登録" }));
+  await user.click(await screen.findByRole("radio", { name: "4 良い" }));
+  onlineManager.setOnline(false);
+  try {
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "持っているものを読み直せませんでした",
+    );
+    expect(api.fetchCollection).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => onlineManager.setOnline(true));
+  }
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(api.fetchCollection).toHaveBeenCalledTimes(2);
+});
+
+test("購入予定の追加では、読み直しに失敗したら購入予定に合った注意を出す", async () => {
+  const api = fakeApi();
+  api.fetchCollection.mockResolvedValueOnce(empty).mockRejectedValue(new Error("network"));
+  const { queryClient } = renderPage({ api, entry: "/wishlist/new", purpose: "wish" });
+  expect(await screen.findByRole("heading", { name: "購入予定に追加" })).toBeInTheDocument();
+  await waitFor(() => expect(api.fetchCollection).toHaveBeenCalledTimes(1));
+  await act(() => queryClient.invalidateQueries({ queryKey: ["collection"] }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "持っているものを読み直せませんでした。このまま追加すると、すでにある版が候補に出ないことがあります",
+  );
 });
 
 test("同じ JAN を続けて登録すると、2本目では1本目の版への追加が候補に出る", async () => {
