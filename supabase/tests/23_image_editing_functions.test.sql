@@ -1,7 +1,7 @@
 -- supabase/tests/23_image_editing_functions.test.sql
 -- 詳細画面からの書き換え：update_copy / update_console_unit / update_edition
 begin;
-select plan(33);
+select plan(40);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test'),
@@ -20,7 +20,7 @@ insert into public.works (id, owner_id, title) values
 insert into public.editions (id, owner_id, work_id, platform_id) values
   ('a1e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a1000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000'),
   ('b1e10000-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b1000000-0000-0000-0000-000000000000', 'b0000001-0000-0000-0000-000000000000');
--- C1：写真3枚、C2：写真1枚（C1 とは別の1本）、C3：写真2枚、C4：写真5枚、C5：写真4枚、C6：写真なし、CB：Bの1本
+-- C1：写真3枚、C2：写真1枚（C1 とは別の1本）、C3：写真2枚、C4：写真5枚、C5：写真4枚、CB：Bの1本
 insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual, memo) values
   ('a1c10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a1e10000-0000-0000-0000-000000000000', 'package', 3, true, true, 'old'),
   ('a1c20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a1e10000-0000-0000-0000-000000000000', 'package', 3, true, true, ''),
@@ -53,12 +53,13 @@ insert into public.photos (id, owner_id, console_unit_id, image_key, created_at)
   ('a1f60001-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a1d10000-0000-0000-0000-000000000000', 'u1-1', now() - interval '2 second'),
   ('a1f60002-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a1d10000-0000-0000-0000-000000000000', 'u1-2', now() - interval '1 second');
 
--- ===== 版・代表画像の材料：作品 S1〜S7、それぞれ版 E1（Switch）・E2（PS5） =====
+-- ===== 版・代表画像の材料：作品 s1〜s11 =====
 -- 作品 s1〜s9：版 E1（Switch）・E2（PS5）。作品の代表画像 / E1 の画像 / E2 の画像
 --   s1 i1/i1/i2  s2 i1/i1/i2  s3 i1/i1/i2  s4 i1/i1/なし  s5 i1/i1/i2
 --   s6 i1/i1/i2  s7 なし/なし/なし  s8 なし/なし/なし  s9 i2/i1/i2
+-- 作品 s10：版 E0（Switch・x、代表）、O1（PS5・o1、先に作成）、O2（Switch・o2、後に作成）。機種の並び順と作成順が食い違う
+-- 作品 s11：版 E1（Switch・y、代表）だけ
 insert into public.works (id, owner_id, title, cover_image_key) values
-
   ('d1000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's1', 'i1'),
   ('d2000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's2', 'i1'),
   ('d3000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's3', 'i1'),
@@ -67,7 +68,9 @@ insert into public.works (id, owner_id, title, cover_image_key) values
   ('d6000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's6', 'i1'),
   ('d7000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's7', null),
   ('d8000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's8', null),
-  ('d9000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's9', 'i2');
+  ('d9000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's9', 'i2'),
+  ('da000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's10', 'x'),
+  ('db000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 's11', 'y');
 
 insert into public.editions (id, owner_id, work_id, platform_id, image_key, created_at) values
   ('d1e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd1000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'i1', now() + interval '0 second'),
@@ -87,7 +90,21 @@ insert into public.editions (id, owner_id, work_id, platform_id, image_key, crea
   ('d8e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd8000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', null, now() + interval '0 second'),
   ('d8e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd8000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', null, now() + interval '1 second'),
   ('d9e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd9000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'i1', now() + interval '0 second'),
-  ('d9e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd9000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'i2', now() + interval '1 second');
+  ('d9e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd9000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'i2', now() + interval '1 second'),
+  ('dae00000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'da000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'x', now() + interval '2 second'),
+  ('dae10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'da000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'o1', now() - interval '10 second'),
+  ('dae20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'da000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'o2', now() - interval '5 second'),
+  ('dbe10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'db000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'y', now());
+
+-- ===== Bの材料：版・作品の画像、台と写真 =====
+update public.editions set image_key = 'b-edition-img' where id = 'b1e10000-0000-0000-0000-000000000000';
+update public.works set cover_image_key = 'b-cover' where id = 'b1000000-0000-0000-0000-000000000000';
+insert into public.console_models (id, owner_id, platform_id) values
+  ('b1b00000-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b0000001-0000-0000-0000-000000000000');
+insert into public.console_units (id, owner_id, console_model_id, condition, has_box, has_manual, has_accessories, memo) values
+  ('b1d10000-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b1b00000-0000-0000-0000-000000000000', 2, true, true, true, 'b-unit');
+insert into public.photos (id, owner_id, console_unit_id, image_key) values
+  ('b1f60001-0000-0000-0000-000000000000', 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', 'b1d10000-0000-0000-0000-000000000000', 'bu-1');
 
 -- ===== 権限 =====
 select function_privs_are('public', f.n, f.args, 'anon', array[]::text[], 'anon は実行できない: ' || f.n)
@@ -231,9 +248,39 @@ select is((select cover_image_key from public.works where id = 'd8000000-0000-00
 select public.update_edition('d9e10000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', null, null, true, 'replaced', null);
 select is((select cover_image_key from public.works where id = 'd9000000-0000-0000-0000-000000000000'), 'i2', 'update_edition：代表がほかの版の画像なら変わらない');
 
+-- s10：代表の版の画像を外すと、ほかの版は機種の並び順（Switch の O2）を先に見る（作成順なら PS5 の O1）
+select public.update_edition('dae00000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', null, null, true, null, null);
+select is((select cover_image_key from public.works where id = 'da000000-0000-0000-0000-000000000000'), 'o2', 'update_edition：代わりの代表は機種の並び順を先に見る');
+
+-- s11：ほかに画像のある版がなく、p_cover = false で新しい画像を付けると、新しい画像が代表になる
+select public.update_edition('dbe10000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', null, null, true, 'z', false);
+select is((select cover_image_key from public.works where id = 'db000000-0000-0000-0000-000000000000'), 'z', 'update_edition：ほかに画像がなければ p_cover = false でも新しい画像が代表になる');
+
 select throws_ok(
   $$select public.update_edition('99999999-9999-9999-9999-999999999999', 'a0000001-0000-0000-0000-000000000000', null, null, false, null, null)$$,
   'P0002', null::text, 'update_edition：ないIDは P0002');
+
+select throws_ok(
+  $$select public.update_edition('b1e10000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'hacked', null, true, 'hack', true)$$,
+  'P0002', null::text, 'update_edition：Bの版は見えず P0002');
+select throws_ok(
+  $$select public.update_console_unit('b1d10000-0000-0000-0000-000000000000', 5::smallint, false, false, false, 'hacked', array['b1f60001-0000-0000-0000-000000000000']::uuid[], array['hack'])$$,
+  'P0002', null::text, 'update_console_unit：Bの台は見えず P0002');
+
+-- Bの行が変わっていないことを、行レベルセキュリティの外（superuser）で確かめる
+reset role;
+select results_eq(
+  $$select e.edition_name, e.image_key, w.cover_image_key from public.editions e join public.works w on w.id = e.work_id where e.id = 'b1e10000-0000-0000-0000-000000000000'$$,
+  $$values (null::text, 'b-edition-img'::text, 'b-cover'::text)$$,
+  'update_edition：失敗してもBの版と作品の代表画像は元のまま');
+select results_eq(
+  $$select condition, has_box, memo from public.console_units where id = 'b1d10000-0000-0000-0000-000000000000'$$,
+  $$values (2::smallint, true, 'b-unit'::text)$$,
+  'update_console_unit：失敗してもBの台は元のまま');
+select results_eq(
+  $$select image_key from public.photos where console_unit_id = 'b1d10000-0000-0000-0000-000000000000' order by created_at$$,
+  $$values ('bu-1'::text)$$,
+  'update_console_unit：失敗してもBの台の写真は元のまま');
 
 select * from finish();
 rollback;

@@ -95,7 +95,7 @@ $$;
 --   1. p_cover が true で new がある：cover を new にする
 --   2. cover が old と同じ（この版が代表だった）で old がある：
 --      new があり p_cover が false でない：new にする（追従）
---      それ以外：同じ作品のほかの版で画像があるもの（機種の並び順、同じなら版の作成順で最初）の画像。
+--      それ以外：同じ作品のほかの版で画像があるもの（機種の並び順、同じなら版の作成順、それも同じなら版のIDで最初）の画像。
 --      なければ、p_cover が false で new があれば new、それもなければ null
 --   3. cover が null で new があり p_cover が false でない：new にする
 --   4. それ以外：変えない
@@ -115,19 +115,31 @@ set search_path = ''
 as $$
 declare
   v_work_id uuid;
+  v_locked_work_id uuid;
   v_old text;
   v_new text;
   v_cover text;
   v_other text;
 begin
-  select work_id, image_key into v_work_id, v_old
-    from public.editions where id = p_edition_id;
+  select work_id into v_work_id from public.editions where id = p_edition_id;
   if not found then
     raise exception 'edition not found' using errcode = 'P0002';
   end if;
 
-  select cover_image_key into v_cover
-    from public.works where id = v_work_id for update;
+  -- 作品→版の順にロックし、ロックしてから版を読み直す（delete_copy の #48 の直しと同じ形）。
+  -- ロックの前に読んだ作品から、間に版が別の作品へ移っていれば、移った先の作品をロックし直して読み直す。
+  -- 古い画像（v_old）は、ロックした後の版から読む。
+  loop
+    select cover_image_key into v_cover
+      from public.works where id = v_work_id for update;
+    select work_id, image_key into v_locked_work_id, v_old
+      from public.editions where id = p_edition_id for update;
+    if not found then
+      raise exception 'edition not found' using errcode = 'P0002';
+    end if;
+    exit when v_locked_work_id = v_work_id;
+    v_work_id := v_locked_work_id;
+  end loop;
 
   if p_set_image then
     v_new := p_image_key;
@@ -151,7 +163,7 @@ begin
         from public.editions e
         join public.platforms p on p.id = e.platform_id
         where e.work_id = v_work_id and e.id <> p_edition_id and e.image_key is not null
-        order by p.sort_order, e.created_at
+        order by p.sort_order, e.created_at, e.id
         limit 1;
       v_cover := coalesce(v_other, case when p_cover is false then v_new end);
     end if;
