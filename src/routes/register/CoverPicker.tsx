@@ -23,11 +23,14 @@ export function CoverPicker({
   onChange,
   candidateUrl,
   disabled,
+  saved,
 }: {
   value: ImageSource | null;
   onChange: (value: ImageSource | null) => void;
   candidateUrl: string | null;
   disabled: boolean;
+  // すでに保存してある画像（詳細画面の編集で使う）。selected なら今の画像として見本に出す
+  saved?: { url: string | undefined; selected: boolean; onSelect: () => void };
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const urlId = useId();
@@ -53,7 +56,19 @@ export function CoverPicker({
       {(labelId) => (
         <div role="group" aria-labelledby={labelId} className="grid gap-3">
           <div className="flex items-start gap-4">
-            {value ? (
+            {saved?.selected ? (
+              <div className="aspect-[5/7] w-24 flex-none overflow-hidden rounded-[4px_8px_8px_4px] bg-muted">
+                {saved.url && (
+                  <img
+                    key={saved.url}
+                    src={saved.url}
+                    alt="パッケージ画像"
+                    referrerPolicy="no-referrer"
+                    className="h-full w-full object-contain"
+                  />
+                )}
+              </div>
+            ) : value ? (
               <div className="aspect-[5/7] w-24 flex-none overflow-hidden rounded-[4px_8px_8px_4px] bg-muted">
                 {value.kind === "url" ? (
                   <img
@@ -118,11 +133,22 @@ export function CoverPicker({
                   候補の画像に戻す
                 </Button>
               )}
+              {saved && !saved.selected && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={ACTION}
+                  disabled={disabled}
+                  onClick={saved.onSelect}
+                >
+                  元の画像に戻す
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="ghost"
                 className={ACTION}
-                disabled={disabled || value === null}
+                disabled={disabled || (value === null && !saved?.selected)}
                 onClick={() => onChange(null)}
               >
                 画像なし

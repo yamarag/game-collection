@@ -97,6 +97,21 @@ const sample: Collection = {
 // sonner は出ている知らせを次に描いた Toaster にも渡すので、テストごとに消す
 afterEach(() => toast.dismiss());
 
+// jsdom には画像の縮小がないので、縮小は偽物にする
+vi.mock("@/images/resize", async (orig) => ({
+  ...(await orig<typeof import("@/images/resize")>()),
+  prepareImage: async () => ({
+    original: new Blob(["o"], { type: "image/jpeg" }),
+    thumb: new Blob(["t"], { type: "image/jpeg" }),
+  }),
+}));
+
+beforeAll(() => {
+  // jsdom には URL.createObjectURL がない
+  URL.createObjectURL = vi.fn(() => "blob:preview");
+  URL.revokeObjectURL = vi.fn();
+});
+
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="url">{location.pathname + location.search}</output>;
@@ -204,7 +219,11 @@ test("ダウンロードに切り替えると状態と付属を押せず、そ�
   expect(within(dialog).getByRole("button", { name: "説明書あり" })).toBeDisabled();
 
   await user.click(within(dialog).getByRole("button", { name: "保存" }));
-  expect(api.updateCopy).toHaveBeenCalledWith("c1", { format: "download", memo: "初回特典つき" });
+  expect(api.updateCopy).toHaveBeenCalledWith(
+    "c1",
+    { format: "download", memo: "初回特典つき" },
+    { removeIds: [], addKeys: [] },
+  );
   expect(await screen.findByText("保存しました")).toBeInTheDocument();
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
@@ -382,11 +401,12 @@ test("版を直すと updateEdition を呼ぶ", async () => {
   await user.type(name, "限定版");
   await user.click(within(dialog).getByRole("button", { name: "保存" }));
 
-  expect(api.updateEdition).toHaveBeenCalledWith("e1", {
-    platformId: "sw",
-    editionName: "限定版",
-    jan: "4902370551234",
-  });
+  expect(api.updateEdition).toHaveBeenCalledWith(
+    "e1",
+    { platformId: "sw", editionName: "限定版", jan: "4902370551234" },
+    { kind: "keep" },
+    null,
+  );
   expect(await screen.findByText("保存しました")).toBeInTheDocument();
 });
 
@@ -533,5 +553,283 @@ test("表紙に版の画像を出し、1本の行に写真を並べて、押す�
   expect(within(dialog).getByRole("img", { name: "写真1" })).toHaveAttribute(
     "src",
     "https://r2.test/photo-1",
+  );
+});
+
+// 1本目（c1）に写真ph1が1枚ある見本
+function withPhoto(): Collection {
+  const [w1, ...rest] = sample.works;
+  const [e1, e2] = w1!.editions;
+  return {
+    ...sample,
+    works: [
+      {
+        ...w1!,
+        editions: [
+          {
+            ...e1!,
+            copies: [
+              { ...e1!.copies[0]!, photos: [{ id: "ph1", imageKey: "photo-1" }] },
+              e1!.copies[1]!,
+            ],
+          },
+          e2!,
+        ],
+      },
+      ...rest,
+    ],
+  };
+}
+
+async function openCopyEdit(index = 0) {
+  const user = userEvent.setup();
+  await screen.findByRole("heading", { name: "星のレーサー" });
+  await user.click(
+    within(rows("Nintendo Switch 通常版")[index]).getByRole("button", { name: "編集" }),
+  );
+  return { user, dialog: screen.getByRole("dialog", { name: "この1本を編集" }) };
+}
+
+test("1本の編集で、保存済みの写真を小さい画像で出し、外して保存すると removeIds で渡す", async () => {
+  const relay = fakeSigningRelay();
+  const api = renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  expect(within(dialog).getByRole("group", { name: "写真（1/5）" })).toBeInTheDocument();
+  await waitFor(() =>
+    expect(within(dialog).getByRole("img", { name: "写真1" })).toHaveAttribute(
+      "src",
+      "https://r2.test/t/photo-1",
+    ),
+  );
+  await user.click(within(dialog).getByRole("button", { name: "写真1を外す" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.updateCopy).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ format: "package" }),
+      {
+        removeIds: ["ph1"],
+        addKeys: [],
+      },
+    ),
+  );
+  expect(relay.uploadImage).not.toHaveBeenCalled();
+});
+
+test("新しい写真を選んで保存すると、アップロードのあとに addKeys で渡す", async () => {
+  const relay = fakeSigningRelay();
+  relay.uploadImage.mockResolvedValue("key");
+  const api = renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  expect(within(dialog).getByRole("group", { name: "写真（2/5）" })).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.updateCopy).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ format: "package" }),
+      {
+        removeIds: [],
+        addKeys: ["key"],
+      },
+    ),
+  );
+  expect(relay.uploadImage).toHaveBeenCalledTimes(1);
+});
+
+test("写真のある1本をダウンロード版にすると、理由を出して写真の欄を押せず、保存では何も送らない", async () => {
+  const relay = fakeSigningRelay();
+  const api = renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  expect(within(dialog).getByText("保存すると写真はすべて外れます")).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "写真1を外す" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "写真を選ぶ" })).toBeDisabled();
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.updateCopy).toHaveBeenCalledWith(
+      "c1",
+      { format: "download", memo: "初回特典つき" },
+      { removeIds: [], addKeys: [] },
+    ),
+  );
+  expect(relay.uploadImage).not.toHaveBeenCalled();
+});
+
+test("新しい写真を選んだあとダウンロード版にして保存すると、アップロードせず何も送らない", async () => {
+  const relay = fakeSigningRelay();
+  const api = renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.updateCopy).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ format: "download" }),
+      { removeIds: [], addKeys: [] },
+    ),
+  );
+  expect(relay.uploadImage).not.toHaveBeenCalled();
+});
+
+test("写真のアップロードに失敗すると、ダイアログを閉じず、理由を出して何も保存しない", async () => {
+  const relay = fakeSigningRelay();
+  relay.uploadImage.mockRejectedValueOnce(new Error("test-upload-failed"));
+  const api = renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    /^画像を保存できませんでした：/,
+  );
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(api.updateCopy).not.toHaveBeenCalled();
+});
+
+test("写真のない1本をダウンロード版にすると、付けられない理由を出す", async () => {
+  renderWork("w1", { relay: fakeSigningRelay() });
+  const { user, dialog } = await openCopyEdit();
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  expect(within(dialog).getByText("ダウンロード版には写真を付けられません")).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "写真を選ぶ" })).toBeDisabled();
+});
+
+test("パッケージ版に戻すと、外していない写真と新しい写真がそのまま戻る", async () => {
+  const relay = fakeSigningRelay();
+  renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  expect(within(dialog).getByRole("group", { name: "写真（2/5）" })).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  await user.click(within(dialog).getByRole("radio", { name: "パッケージ" }));
+  expect(within(dialog).getByRole("group", { name: "写真（2/5）" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "写真1を外す" })).toBeEnabled();
+});
+
+test("外した写真は、ダウンロード版を経由してもパッケージ版に戻したときに外れたまま", async () => {
+  renderWork("w1", { collection: withPhoto(), relay: fakeSigningRelay() });
+  const { user, dialog } = await openCopyEdit();
+  await user.click(within(dialog).getByRole("button", { name: "写真1を外す" }));
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  expect(within(dialog).getByText("ダウンロード版には写真を付けられません")).toBeInTheDocument();
+  await user.click(within(dialog).getByRole("radio", { name: "パッケージ" }));
+  expect(within(dialog).getByRole("group", { name: "写真（0/5）" })).toBeInTheDocument();
+});
+
+test("中継役がなくても、写真が残っているダウンロード版には外れる警告を出す", async () => {
+  renderWork("w1", { collection: withPhoto() });
+  const { user, dialog } = await openCopyEdit();
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  expect(within(dialog).getByText("保存すると写真はすべて外れます")).toBeInTheDocument();
+});
+
+test("中継役がないと、写真の欄に理由を出して押せない", async () => {
+  renderWork("w1", { collection: withPhoto() });
+  const { dialog } = await openCopyEdit();
+  expect(
+    within(dialog).getByText("中継役のURLが設定されていないので、画像は付けられません"),
+  ).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "写真を選ぶ" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "写真1を外す" })).toBeDisabled();
+});
+
+test("「もう1本追加」には写真の欄を出さない", async () => {
+  renderWork("w1", { relay: fakeSigningRelay() });
+  const user = userEvent.setup();
+  await screen.findByRole("heading", { name: "星のレーサー" });
+  await user.click(
+    within(section("Nintendo Switch 通常版")).getByRole("button", { name: "もう1本追加" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "もう1本追加" });
+  expect(within(dialog).queryByText(/^写真/)).toBeNull();
+});
+
+// e1 に画像、購入予定にだけある版 e9 にも画像がある作品
+function withEditionImages(coverImageKey: string | null): Collection {
+  const [w1, ...rest] = sample.works;
+  const [e1, e2] = w1!.editions;
+  return {
+    ...sample,
+    works: [
+      {
+        ...w1!,
+        coverImageKey,
+        editions: [
+          { ...e1!, imageKey: "cover-e1" },
+          e2!,
+          {
+            id: "e9",
+            workId: "w1",
+            platformId: "ps4",
+            editionName: null,
+            jan: null,
+            imageKey: "cover-e9",
+            copies: [],
+          },
+        ],
+      },
+      ...rest,
+    ],
+  };
+}
+
+test("版を直すで、今のパッケージ画像を見本に出し、画像なしで保存すると画像を外す", async () => {
+  const user = userEvent.setup();
+  const relay = fakeSigningRelay();
+  const api = renderWork("w1", { collection: withEditionImages("cover-e1"), relay });
+  await screen.findByRole("heading", { name: "星のレーサー" });
+  await user.click(
+    within(section("Nintendo Switch 通常版")).getByRole("button", { name: "版を直す" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "版を直す" });
+  await waitFor(() =>
+    expect(within(dialog).getByRole("img", { name: "パッケージ画像" })).toHaveAttribute(
+      "src",
+      "https://r2.test/cover-e1",
+    ),
+  );
+  // 購入予定にだけある版 e9 の画像も数えるので、チェックが出る。e1 は代表なので入っている
+  expect(within(dialog).getByRole("checkbox", { name: "作品の代表画像にする" })).toBeChecked();
+  await user.click(within(dialog).getByRole("button", { name: "画像なし" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  expect(api.updateEdition).toHaveBeenCalledWith(
+    "e1",
+    { platformId: "sw", editionName: "通常版", jan: "4902370551234" },
+    { kind: "set", imageKey: null },
+    null,
+  );
+});
+
+test("代表のチェックを外して保存すると、makeCover に false を渡す", async () => {
+  const user = userEvent.setup();
+  const api = renderWork("w1", {
+    collection: withEditionImages("cover-e1"),
+    relay: fakeSigningRelay(),
+  });
+  await screen.findByRole("heading", { name: "星のレーサー" });
+  await user.click(
+    within(section("Nintendo Switch 通常版")).getByRole("button", { name: "版を直す" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "版を直す" });
+  await user.click(within(dialog).getByRole("checkbox", { name: "作品の代表画像にする" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  expect(api.updateEdition).toHaveBeenCalledWith(
+    "e1",
+    { platformId: "sw", editionName: "通常版", jan: "4902370551234" },
+    { kind: "keep" },
+    false,
   );
 });

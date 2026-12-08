@@ -64,6 +64,21 @@ const sample: Collection = {
 
 afterEach(() => toast.dismiss());
 
+// jsdom には画像の縮小がないので、縮小は偽物にする
+vi.mock("@/images/resize", async (orig) => ({
+  ...(await orig<typeof import("@/images/resize")>()),
+  prepareImage: async () => ({
+    original: new Blob(["o"], { type: "image/jpeg" }),
+    thumb: new Blob(["t"], { type: "image/jpeg" }),
+  }),
+}));
+
+beforeAll(() => {
+  // jsdom には URL.createObjectURL がない
+  URL.createObjectURL = vi.fn(() => "blob:preview");
+  URL.revokeObjectURL = vi.fn();
+});
+
 function LocationProbe() {
   const location = useLocation();
   return <output data-testid="url">{location.pathname + location.search}</output>;
@@ -184,13 +199,17 @@ test("編集は今の値を入れて開き、変えた分を送る", async () =>
   await user.click(within(dialog).getByRole("button", { name: "付属品あり" }));
   await user.click(within(dialog).getByRole("button", { name: "保存" }));
 
-  expect(api.updateConsoleUnit).toHaveBeenCalledWith("u1", {
-    condition: 4,
-    hasBox: true,
-    hasManual: true,
-    hasAccessories: true,
-    memo: "付属品はそろっている",
-  });
+  expect(api.updateConsoleUnit).toHaveBeenCalledWith(
+    "u1",
+    {
+      condition: 4,
+      hasBox: true,
+      hasManual: true,
+      hasAccessories: true,
+      memo: "付属品はそろっている",
+    },
+    { removeIds: [], addKeys: [] },
+  );
   expect(await screen.findByText("保存しました")).toBeInTheDocument();
 });
 
@@ -212,12 +231,16 @@ test("機種の情報を直すと、型番と色・エディションの空は n
   await user.click(await screen.findByRole("option", { name: "PlayStation 4" }));
   await user.click(within(dialog).getByRole("button", { name: "保存" }));
 
-  expect(api.updateConsoleModel).toHaveBeenCalledWith("m1", {
-    platformId: "ps4",
-    modelNumber: null,
-    colorEdition: null,
-    jan: "4902370548495",
-  });
+  expect(api.updateConsoleModel).toHaveBeenCalledWith(
+    "m1",
+    {
+      platformId: "ps4",
+      modelNumber: null,
+      colorEdition: null,
+      jan: "4902370548495",
+    },
+    { kind: "keep" },
+  );
   expect(await screen.findByText("保存しました")).toBeInTheDocument();
 });
 
@@ -327,4 +350,116 @@ test("ゲーム機の詳細に機種の情報の画像と1台ごとの写真を�
     "src",
     "https://r2.test/t/unit-photo-1",
   );
+});
+
+function withUnitPhoto(): Collection {
+  const [m1, m2] = sample.consoleModels;
+  return {
+    ...sample,
+    consoleModels: [
+      {
+        ...m1!,
+        imageKey: "model-1",
+        units: [
+          { ...m1!.units[0]!, photos: [{ id: "ph1", imageKey: "unit-photo-1" }] },
+          m1!.units[1]!,
+        ],
+      },
+      m2!,
+    ],
+  };
+}
+
+test("1台の編集で、写真を1枚外して1枚足すと removeIds と addKeys で渡す", async () => {
+  const user = userEvent.setup();
+  const relay = fakeSigningRelay();
+  relay.uploadImage.mockResolvedValue("key");
+  const api = renderConsole("m1", { data: withUnitPhoto(), relay });
+  await screen.findByRole("heading", { name: "Nintendo Switch ホワイト" });
+
+  await user.click(
+    within(screen.getByText("付属品はそろっている").closest("li")!).getByRole("button", {
+      name: "編集",
+    }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "この1台を編集" });
+  expect(within(dialog).getByRole("group", { name: "写真（1/5）" })).toBeInTheDocument();
+  await waitFor(() =>
+    expect(within(dialog).getByRole("img", { name: "写真1" })).toHaveAttribute(
+      "src",
+      "https://r2.test/t/unit-photo-1",
+    ),
+  );
+  await user.click(within(dialog).getByRole("button", { name: "写真1を外す" }));
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.updateConsoleUnit).toHaveBeenCalledWith(
+      "u1",
+      expect.objectContaining({ condition: 4 }),
+      {
+        removeIds: ["ph1"],
+        addKeys: ["key"],
+      },
+    ),
+  );
+  expect(relay.uploadImage).toHaveBeenCalledTimes(1);
+});
+
+test("中継役がないと、1台の写真の欄は押せない。もう1台追加には写真の欄が出ない", async () => {
+  const user = userEvent.setup();
+  renderConsole("m1");
+  await screen.findByRole("heading", { name: "Nintendo Switch ホワイト" });
+
+  await user.click(within(rows()[0]).getByRole("button", { name: "編集" }));
+  const edit = screen.getByRole("dialog", { name: "この1台を編集" });
+  expect(within(edit).getByRole("button", { name: "写真を選ぶ" })).toBeDisabled();
+  expect(
+    within(edit).getByText("中継役のURLが設定されていないので、画像は付けられません"),
+  ).toBeInTheDocument();
+  await user.click(within(edit).getByRole("button", { name: "やめる" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  await user.click(screen.getByRole("button", { name: "もう1台追加" }));
+  const add = screen.getByRole("dialog", { name: "もう1台追加" });
+  expect(within(add).queryByRole("button", { name: "写真を選ぶ" })).toBeNull();
+});
+
+test("機種の情報を直すで、今の画像を見本に出し、画像なしで保存すると画像を外す", async () => {
+  const user = userEvent.setup();
+  const api = renderConsole("m1", { data: withUnitPhoto(), relay: fakeSigningRelay() });
+  await screen.findByRole("heading", { name: "Nintendo Switch ホワイト" });
+
+  await user.click(screen.getByRole("button", { name: "機種の情報を直す" }));
+  const dialog = screen.getByRole("dialog", { name: "機種の情報を直す" });
+  await waitFor(() =>
+    expect(within(dialog).getByRole("img", { name: "パッケージ画像" })).toHaveAttribute(
+      "src",
+      "https://r2.test/model-1",
+    ),
+  );
+  await user.click(within(dialog).getByRole("button", { name: "画像なし" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.updateConsoleModel).toHaveBeenCalledWith(
+      "m1",
+      expect.objectContaining({ platformId: "sw" }),
+      { kind: "set", imageKey: null },
+    ),
+  );
+});
+
+test("機種の情報を直すで中継役がないと、画像の欄は押せず理由を出す", async () => {
+  const user = userEvent.setup();
+  renderConsole("m1");
+  await screen.findByRole("heading", { name: "Nintendo Switch ホワイト" });
+
+  await user.click(screen.getByRole("button", { name: "機種の情報を直す" }));
+  const dialog = screen.getByRole("dialog", { name: "機種の情報を直す" });
+  expect(
+    within(dialog).getByText("中継役のURLが設定されていないので、画像は付けられません"),
+  ).toBeInTheDocument();
 });

@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createCollectionApi, NotFoundError } from "./api";
+import { createCollectionApi, NotFoundError, type UnitInput } from "./api";
 
 // from(table).update(row).eq("id", id).select("id") と insert(row)、rpc を記録する偽クライアント
 function fakeTableClient(
@@ -14,18 +14,123 @@ function fakeTableClient(
   return { client: { from, rpc } as unknown as SupabaseClient, from, update, insert, eq, rpc };
 }
 
-test("パッケージからダウンロードに直すと、状態・箱・説明書を null で送る", async () => {
-  const { client, from, update, eq } = fakeTableClient();
-  await createCollectionApi(client).updateCopy("c1", { format: "download", memo: "" });
-  expect(from).toHaveBeenCalledWith("copies");
-  expect(update).toHaveBeenCalledWith({
-    format: "download",
-    condition: null,
-    has_box: null,
-    has_manual: null,
-    memo: "",
+test("1本を直すと、update_copy に内容と写真の変更を渡す（ダウンロードは状態を null）", async () => {
+  const { client, rpc } = fakeTableClient();
+  await createCollectionApi(client).updateCopy("c1", { format: "download", memo: "" }, undefined);
+  expect(rpc).toHaveBeenCalledWith("update_copy", {
+    p_copy_id: "c1",
+    p_format: "download",
+    p_condition: null,
+    p_has_box: null,
+    p_has_manual: null,
+    p_memo: "",
+    p_remove_photo_ids: [],
+    p_add_photo_keys: [],
   });
-  expect(eq).toHaveBeenCalledWith("id", "c1");
+});
+
+test("1本を直すとき、外す写真のIDと足す写真のキーを渡す", async () => {
+  const { client, rpc } = fakeTableClient();
+  await createCollectionApi(client).updateCopy(
+    "c1",
+    { format: "package", condition: 3, hasBox: true, hasManual: false, memo: "m" },
+    { removeIds: ["ph1"], addKeys: ["k1"] },
+  );
+  expect(rpc).toHaveBeenCalledWith("update_copy", {
+    p_copy_id: "c1",
+    p_format: "package",
+    p_condition: 3,
+    p_has_box: true,
+    p_has_manual: false,
+    p_memo: "m",
+    p_remove_photo_ids: ["ph1"],
+    p_add_photo_keys: ["k1"],
+  });
+});
+
+test("1台を直すと、update_console_unit に内容と写真の変更を渡す", async () => {
+  const { client, rpc } = fakeTableClient();
+  const unit = { condition: 4, hasBox: true, hasManual: false, hasAccessories: true, memo: "m" };
+  const api = createCollectionApi(client);
+  await api.updateConsoleUnit("u1", unit as UnitInput, { removeIds: ["ph1"], addKeys: ["k1"] });
+  expect(rpc).toHaveBeenCalledWith("update_console_unit", {
+    p_unit_id: "u1",
+    p_condition: 4,
+    p_has_box: true,
+    p_has_manual: false,
+    p_has_accessories: true,
+    p_memo: "m",
+    p_remove_photo_ids: ["ph1"],
+    p_add_photo_keys: ["k1"],
+  });
+  await api.updateConsoleUnit("u1", unit as UnitInput);
+  expect(rpc).toHaveBeenLastCalledWith(
+    "update_console_unit",
+    expect.objectContaining({ p_remove_photo_ids: [], p_add_photo_keys: [] }),
+  );
+});
+
+test("版を直すと、update_edition に画像の変更と代表の指定を渡す", async () => {
+  const { client, rpc } = fakeTableClient();
+  const input = { platformId: "p1", editionName: "限定版", jan: "4902370548495" };
+  const api = createCollectionApi(client);
+  await api.updateEdition("e1", input);
+  expect(rpc).toHaveBeenLastCalledWith("update_edition", {
+    p_edition_id: "e1",
+    p_platform_id: "p1",
+    p_edition_name: "限定版",
+    p_jan: "4902370548495",
+    p_set_image: false,
+    p_image_key: null,
+    p_cover: null,
+  });
+  await api.updateEdition("e1", input, { kind: "set", imageKey: null }, false);
+  expect(rpc).toHaveBeenLastCalledWith("update_edition", {
+    p_edition_id: "e1",
+    p_platform_id: "p1",
+    p_edition_name: "限定版",
+    p_jan: "4902370548495",
+    p_set_image: true,
+    p_image_key: null,
+    p_cover: false,
+  });
+});
+
+test("機種を直すとき、画像を変えるときだけ image_key を送る", async () => {
+  const { client, update } = fakeTableClient();
+  const input = { platformId: "p1", modelNumber: "M", colorEdition: null, jan: null };
+  const api = createCollectionApi(client);
+  await api.updateConsoleModel("m1", input, { kind: "set", imageKey: "k" });
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ image_key: "k" }));
+  await api.updateConsoleModel("m1", input, { kind: "keep" });
+  expect(update).toHaveBeenLastCalledWith(
+    expect.not.objectContaining({ image_key: expect.anything() }),
+  );
+  await api.updateConsoleModel("m1", input);
+  expect(update).toHaveBeenLastCalledWith(
+    expect.not.objectContaining({ image_key: expect.anything() }),
+  );
+  expect(update).toHaveBeenLastCalledWith(expect.not.objectContaining({ image_key: null }));
+});
+
+test("保存の関数が理由を英語で返したら、日本語の文にする", async () => {
+  const dl = fakeTableClient({ error: { message: "download copies cannot have photos" } });
+  await expect(
+    createCollectionApi(dl.client).updateCopy("c1", { format: "download", memo: "" }),
+  ).rejects.toThrow("保存できませんでした：ダウンロード版には写真を付けられません");
+  const limit = fakeTableClient({ error: { message: "photo limit exceeded" } });
+  await expect(
+    createCollectionApi(limit.client).updateCopy("c1", { format: "download", memo: "" }),
+  ).rejects.toThrow("保存できませんでした：写真は5枚までです");
+});
+
+test("更新の関数が P0002 を返したら NotFoundError", async () => {
+  const { client } = fakeTableClient({
+    error: { message: "copy not found", code: "P0002" } as { message: string },
+  });
+  await expect(
+    createCollectionApi(client).updateCopy("c1", { format: "download", memo: "" }),
+  ).rejects.toBeInstanceOf(NotFoundError);
 });
 
 test("パッケージの1本を足すと、版のIDと状態を送る", async () => {

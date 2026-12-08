@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- 入力欄と下書きの型・変換は、版を追加するダイアログでも使うので一緒に置く */
 import { useId, useState, type ReactNode } from "react";
 import type { CopyInput } from "@/collection/api";
-import type { Copy } from "@/collection/types";
+import type { Copy, Photo } from "@/collection/types";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,8 +13,11 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Toggle } from "@/components/ui/toggle";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type { ImageUrls } from "@/images/useImageUrls";
 import { CONDITION_LABELS, type Condition } from "@/lib/condition";
+import { PhotoPicker } from "@/routes/register/PhotoPicker";
 import { FORMAT_LABELS } from "@/routes/list/labels";
+import { NO_RELAY, PHOTO_MAX, type PhotoEdit } from "./imageEdits";
 import { useSubmit } from "./useSubmit";
 
 // 入力中の1本。ダウンロードに切り替えても、状態と付属は戻したときのために持っておく
@@ -177,23 +180,71 @@ export function CopyFields({
   );
 }
 
+type CopyDialogProps = { open: boolean; onOpenChange: (open: boolean) => void } & (
+  | { mode: "add"; onSave: (input: CopyInput) => Promise<void> }
+  | {
+      mode: "edit";
+      initial: Copy;
+      photos: Photo[];
+      photoUrls: ImageUrls;
+      // 中継役があって、新しい写真を保存できるか
+      canUpload: boolean;
+      onSave: (input: CopyInput, edit: PhotoEdit) => Promise<void>;
+    }
+);
+
 // 開くたびに中身を作り直すので、呼ぶ側は開くごとに key を変えて描く
-export function CopyDialog({
-  open,
-  onOpenChange,
-  mode,
-  initial,
-  onSave,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  mode: "add" | "edit";
-  initial?: Copy;
-  onSave: (input: CopyInput) => Promise<void>;
-}) {
+export function CopyDialog(props: CopyDialogProps) {
+  const { open, onOpenChange } = props;
+  const initial = props.mode === "edit" ? props.initial : undefined;
   const [draft, setDraft] = useState(() => (initial ? copyDraftFrom(initial) : emptyCopyDraft()));
+  // 写真の下書き。ダウンロード版に切り替えても消さず、パッケージ版に戻したら元の並びに戻る
+  const [keptIds, setKeptIds] = useState(() =>
+    props.mode === "edit" ? props.photos.map((p) => p.id) : [],
+  );
+  const [newFiles, setNewFiles] = useState<File[]>([]);
   const { pending, error, submit, guardedOpenChange } = useSubmit(onOpenChange);
   const input = toCopyInput(draft);
+
+  const photoSection = (() => {
+    if (props.mode !== "edit") return null;
+    const kept = props.photos.filter((p) => keptIds.includes(p.id));
+    // 写真が外れる警告は、中継役がなくても出す
+    const downloading = draft.format === "download";
+    const reason =
+      downloading && kept.length > 0
+        ? "保存すると写真はすべて外れます"
+        : !props.canUpload
+          ? NO_RELAY
+          : downloading
+            ? "ダウンロード版には写真を付けられません"
+            : null;
+    return (
+      <PhotoPicker
+        value={newFiles}
+        onChange={setNewFiles}
+        max={PHOTO_MAX}
+        disabledReason={reason}
+        saved={kept.map((p) => ({ id: p.id, url: props.photoUrls.get(p.imageKey)?.thumb }))}
+        onRemoveSaved={(id) => setKeptIds((ids) => ids.filter((i) => i !== id))}
+      />
+    );
+  })();
+
+  const save = () => {
+    if (!input) return;
+    if (props.mode === "add") {
+      const { onSave } = props;
+      void submit(() => onSave(input), "追加しました");
+      return;
+    }
+    const { onSave, photos } = props;
+    const edit: PhotoEdit = {
+      removeIds: photos.map((p) => p.id).filter((id) => !keptIds.includes(id)),
+      addFiles: newFiles,
+    };
+    void submit(() => onSave(input, edit), "保存しました");
+  };
 
   return (
     <Dialog open={open} onOpenChange={guardedOpenChange}>
@@ -203,10 +254,11 @@ export function CopyDialog({
       >
         <DialogHeader>
           <DialogTitle className="text-[19px]">
-            {mode === "add" ? "もう1本追加" : "この1本を編集"}
+            {props.mode === "add" ? "もう1本追加" : "この1本を編集"}
           </DialogTitle>
         </DialogHeader>
         <CopyFields value={draft} onChange={setDraft} />
+        {photoSection}
         {error && (
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -221,14 +273,7 @@ export function CopyDialog({
           >
             やめる
           </Button>
-          <Button
-            className="h-10 rounded-[10px] px-4"
-            disabled={!input || pending}
-            onClick={() => {
-              if (input)
-                void submit(() => onSave(input), mode === "add" ? "追加しました" : "保存しました");
-            }}
-          >
+          <Button className="h-10 rounded-[10px] px-4" disabled={!input || pending} onClick={save}>
             保存
           </Button>
         </DialogFooter>
