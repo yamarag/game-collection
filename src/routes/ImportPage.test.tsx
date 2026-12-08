@@ -10,7 +10,9 @@ import type { Collection, Platform } from "@/collection/types";
 import { ImportSessionProvider } from "@/import/ImportSessionContext";
 import type { LookupRequest, RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { SettingsApiProvider } from "@/settings/SettingsApiContext";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
+import { fakeSettingsApi } from "@/test/settingsProviders";
 import ImportPage from "./ImportPage";
 
 const platforms: Platform[] = [
@@ -66,7 +68,6 @@ function setup(
   let n = 0;
   const api = {
     fetchCollection: vi.fn(async () => opts.collection ?? empty),
-    fetchSourcePriority: vi.fn(async () => ["yahoo"]),
     registerSoftware: vi.fn(
       opts.registerSoftware ?? (async () => ({ workId: `w${++n}`, editionId: `e${n}` })),
     ),
@@ -82,13 +83,15 @@ function setup(
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api as unknown as CollectionApi}>
-          <RelayApiProvider api={relay}>
-            <ImportSessionProvider>
-              <MemoryRouter>
-                <ImportPage />
-              </MemoryRouter>
-            </ImportSessionProvider>
-          </RelayApiProvider>
+          <SettingsApiProvider api={fakeSettingsApi(["yahoo", "rakuten", "igdb"]).api}>
+            <RelayApiProvider api={relay}>
+              <ImportSessionProvider>
+                <MemoryRouter>
+                  <ImportPage />
+                </MemoryRouter>
+              </ImportSessionProvider>
+            </RelayApiProvider>
+          </SettingsApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
     </QueryClientProvider>,

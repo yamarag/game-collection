@@ -95,8 +95,3 @@ test("registerConsole で作った機種の情報・1台・写真が fetchCollec
   expect(model.units).toHaveLength(2);
   expect(model.units.flatMap((u) => u.photos!.map((p) => p.imageKey))).toEqual(["cp-1"]);
 });
-
-test("fetchSourcePriority は user_settings の行がなければ既定の順", async () => {
-  const { api } = await setup();
-  expect(await api.fetchSourcePriority()).toEqual(["rakuten", "yahoo", "igdb"]);
-});

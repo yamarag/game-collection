@@ -1,6 +1,12 @@
 /* eslint-disable react-refresh/only-export-components -- フックはプロバイダと同じファイルに置く */
 import { createContext, useContext, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useAuth } from "@/auth/AuthProvider";
 import type { Collection } from "@/collection/types";
@@ -21,16 +27,21 @@ export function useSettingsApi(): SettingsApi {
 
 const sourcePriorityKey = (userId: string | undefined) => ["settings", "sourcePriority", userId];
 
-// 取得元の優先順（登録で候補を探す順）。P4 の登録画面もこれで読む
+// 取得元の優先順（登録で候補を探す順）の問い合わせ。設定画面と登録画面で同じキャッシュを使うので、
+// 設定画面で並べ替えると（保存で画面を先に並べ替えるときも）、登録画面で探す順にそのまま効く
+export function sourcePriorityQuery(api: SettingsApi, userId: string | undefined) {
+  return queryOptions({
+    queryKey: sourcePriorityKey(userId),
+    queryFn: () => api.fetchSourcePriority(),
+  });
+}
+
+// 設定画面の取得元の優先順
 export function useSourcePriority() {
   const api = useSettingsApi();
   const { session } = useAuth();
   const userId = session?.user.id;
-  return useQuery({
-    queryKey: sourcePriorityKey(userId),
-    queryFn: () => api.fetchSourcePriority(),
-    enabled: Boolean(userId),
-  });
+  return useQuery({ ...sourcePriorityQuery(api, userId), enabled: Boolean(userId) });
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));

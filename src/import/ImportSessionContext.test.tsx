@@ -8,7 +8,9 @@ import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import type { Collection, Platform } from "@/collection/types";
 import { RelayError, type RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
+import { SettingsApiProvider } from "@/settings/SettingsApiContext";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
+import { fakeSettingsApi } from "@/test/settingsProviders";
 import { ImportSessionProvider, useImportSession } from "./ImportSessionContext";
 
 const platforms: Platform[] = [
@@ -29,7 +31,6 @@ const notFound: LookupResponse = {
 function fakeApi() {
   return {
     fetchCollection: vi.fn(async () => emptyCollection),
-    fetchSourcePriority: vi.fn(async () => ["yahoo", "rakuten"]),
     registerSoftware: vi.fn(async () => ({ workId: "w", editionId: "e" })),
   };
 }
@@ -61,6 +62,7 @@ function Probe() {
 
 function setup(opts: { relay?: RelayApi | null } = {}) {
   const api = fakeApi();
+  const settings = fakeSettingsApi(["yahoo", "rakuten", "igdb"]).api;
   const relay = opts.relay === undefined ? fakeRelay() : opts.relay;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const fake = createFakeClient(fakeSession());
@@ -69,9 +71,11 @@ function setup(opts: { relay?: RelayApi | null } = {}) {
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={client}>
         <CollectionApiProvider api={api as unknown as CollectionApi}>
-          <RelayApiProvider api={relay}>
-            <ImportSessionProvider>{children}</ImportSessionProvider>
-          </RelayApiProvider>
+          <SettingsApiProvider api={settings}>
+            <RelayApiProvider api={relay}>
+              <ImportSessionProvider>{children}</ImportSessionProvider>
+            </RelayApiProvider>
+          </SettingsApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
     </QueryClientProvider>
@@ -81,7 +85,7 @@ function setup(opts: { relay?: RelayApi | null } = {}) {
       <Probe />
     </Wrapper>,
   );
-  return { api, relay, queryClient, view, Wrapper, emit: fake.emit };
+  return { api, relay, settings, queryClient, view, Wrapper, emit: fake.emit };
 }
 
 async function loadAndStart() {
@@ -97,20 +101,32 @@ afterEach(() => {
 });
 
 test("問い合わせは fetchSourcePriority の順で、1行ずつ進む", async () => {
-  const { api, relay } = setup();
+  const { settings, relay } = setup();
   await loadAndStart();
   await act(() => vi.advanceTimersByTimeAsync(0));
-  expect(api.fetchSourcePriority).toHaveBeenCalledTimes(1);
+  expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(1);
   expect(relay!.lookup).toHaveBeenCalledTimes(1);
   expect(relay!.lookup).toHaveBeenCalledWith({
     title: "星",
     platform: "ニンテンドーDS",
-    sources: ["yahoo", "rakuten"],
+    sources: ["yahoo", "rakuten", "igdb"],
   });
   expect(screen.getByText("lookup:1:")).toBeInTheDocument();
   await act(() => vi.advanceTimersByTimeAsync(1000));
   expect(relay!.lookup).toHaveBeenCalledTimes(2);
   expect(screen.getByText("ready:2:")).toBeInTheDocument();
+});
+
+test("取得元の順を読めなければ、既定の順で問い合わせる", async () => {
+  const { settings, relay } = setup();
+  settings.fetchSourcePriority.mockRejectedValue(new Error("network"));
+  await loadAndStart();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(relay!.lookup).toHaveBeenCalledWith({
+    title: "星",
+    platform: "ニンテンドーDS",
+    sources: ["rakuten", "yahoo", "igdb"],
+  });
 });
 
 test("取り込みの画面から離れて戻っても、続きが見える", async () => {

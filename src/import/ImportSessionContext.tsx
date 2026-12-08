@@ -13,10 +13,11 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/auth/AuthProvider";
-import { DEFAULT_SOURCE_PRIORITY } from "@/collection/api";
 import { useCollectionApi } from "@/collection/CollectionApiContext";
 import type { Collection, Platform } from "@/collection/types";
 import { useRelayApi } from "@/relay/RelayApiContext";
+import { useSettingsApi } from "@/settings/SettingsApiContext";
+import { orDefaultSourcePriority } from "@/settings/sources";
 import { decodeCsv, parseCsvRecords } from "./csv";
 import { LookupStopped, runLookups, sleepUnless, type LookupPace } from "./lookup";
 import { planImport } from "./plan";
@@ -52,6 +53,7 @@ const reason = (error: unknown) => (error instanceof Error ? error.message : Str
  */
 export function ImportSessionProvider({ children }: { children: ReactNode }) {
   const api = useCollectionApi();
+  const settingsApi = useSettingsApi();
   const relay = useRelayApi();
   const { session, loading } = useAuth();
   const queryClient = useQueryClient();
@@ -93,7 +95,8 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
 
     void (async () => {
       try {
-        const sources = await api.fetchSourcePriority().catch(() => DEFAULT_SOURCE_PRIORITY);
+        // 問い合わせを始めるたびに読む。設定画面で変えた順がすぐ効く
+        const sources = await orDefaultSourcePriority(settingsApi.fetchSourcePriority());
         await runLookups({
           rows,
           platforms: current.platforms,
@@ -115,7 +118,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
         if (controllerRef.current === controller) controllerRef.current = null;
       }
     })();
-  }, [lookupPhase, lookupRequest, relay, api]);
+  }, [lookupPhase, lookupRequest, relay, settingsApi]);
 
   // ログアウトしたら途中の取り込みを捨てる
   useEffect(() => {
