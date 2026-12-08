@@ -6,6 +6,12 @@ test("UTF-8（BOM なし）を読む", () => {
   expect(decodeCsv(bytes("タイトル\n星"))).toBe("タイトル\n星");
 });
 
+test("正しい UTF-8 に置換文字（U+FFFD）そのものがあっても UTF-8 として読む", () => {
+  expect(decodeCsv(bytes("Title,Platform\nGame\uFFFD,DS\n"))).toBe(
+    "Title,Platform\nGame\uFFFD,DS\n",
+  );
+});
+
 test("UTF-8 の BOM を外す", () => {
   expect(decodeCsv(bytes("\uFEFFタイトル\n星"))).toBe("タイトル\n星");
 });
