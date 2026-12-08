@@ -77,6 +77,8 @@ test.each([
   ["タイトル for ゲームボーイ ポケット", "タイトル for ゲームボーイ ポケット"],
   ["ピクミン4 for Nintendo Switchダウンロード版", "ピクミン4 ダウンロード版"],
   ["ピクミン4 for Nintendo Switch・特典付き", "ピクミン4 ・特典付き"],
+  ["ピクミン4 for Nintendo Switchソフト", "ピクミン4 ソフト"],
+  ["タイトル for ゲームボーイポケット版", "タイトル for ゲームボーイポケット版"],
   ["タイトル for PS one", "タイトル"],
   ["タイトル for PlayStation ２", "タイトル for PlayStation ２"],
   ["タイトル for PlayStation５", "タイトル for PlayStation５"],
