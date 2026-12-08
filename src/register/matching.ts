@@ -26,6 +26,8 @@ const PLATFORM_WORDS = [
   "PlayStation2",
   "PlayStation",
   "PS2",
+  "PS one",
+  "PSone",
   "PS1",
   "PSP",
   "PS",
@@ -84,15 +86,17 @@ const PLATFORM_WORDS = [
   .sort((a, b) => b.length - a.length)
   .join("|");
 
-// 機種名の続き：すき間なく続く英数字・®・™・(R)・(TM)（for PlayStation®5）、カタカナ（for ゲームボーイポケット。
-// ダウンロード版 のように「版」で終わるものは版の表記なので除く）、空白の後の型の語（for Nintendo DS Lite）
-const KATAKANA = "\\u30A0-\\u30FF";
+// 機種名の続き：すき間なく続く英数字（全角も）・®・™・(R)・(TM)（for PlayStation®5）、カタカナ（for ゲームボーイポケット。
+// 中黒は区切りなので入れない。ダウンロード版 のように「版」で終わるものは版の表記なので除く）、
+// 空白の後の数字（for PlayStation ２）と型の語（for Nintendo DS Lite）
+const KATAKANA = "\\u30A1-\\u30FA\\u30FC";
 const MODEL_WORDS =
   "Lite|LL|XL|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ|有機EL";
 const PLATFORM_CONTINUES = [
-  "[A-Za-z0-9®™]",
+  "[A-Za-z0-9Ａ-Ｚａ-ｚ０-９®™]",
   "[(（](?:R|TM)[)）]",
   `[${KATAKANA}](?![${KATAKANA}]*版)`,
+  "\\s+[0-9０-９]",
   `\\s+(?:${MODEL_WORDS})(?![A-Za-z0-9])`,
 ].join("|");
 
