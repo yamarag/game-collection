@@ -4,7 +4,12 @@ import type { LookupRequest } from "@/relay/client";
 
 export type SearchMode = "camera" | "jan" | "title" | "manual";
 
-type Common = { mode: SearchMode; round: number };
+type Common = {
+  mode: SearchMode;
+  round: number;
+  /** これまでに入力の段を開いた回数。入力の段の formKey に使う（戻ったり保存したりしても減らさない） */
+  forms: number;
+};
 export type CandidatesState = Common & {
   step: "candidates";
   query: LookupRequest;
@@ -38,20 +43,20 @@ export const initialRegisterState = (mode: SearchMode): RegisterState => ({
   step: "search",
   mode,
   round: 0,
+  forms: 0,
 });
 
-let formKeySeq = 0;
-
 export function registerReducer(state: RegisterState, action: RegisterAction): RegisterState {
-  const { mode, round } = state;
+  const { mode, round, forms } = state;
   switch (action.type) {
     case "mode":
-      return { step: "search", mode: action.mode, round };
+      return { step: "search", mode: action.mode, round, forms };
     case "search":
       return {
         step: "candidates",
         mode,
         round,
+        forms,
         query: action.query,
         response: null,
         error: null,
@@ -76,14 +81,16 @@ export function registerReducer(state: RegisterState, action: RegisterAction): R
         step: "form",
         mode,
         round,
+        forms: forms + 1,
         candidate: action.candidate,
-        formKey: ++formKeySeq,
+        formKey: forms + 1,
         previous: state.step === "candidates" ? state : null,
       };
     case "back":
-      if (state.step === "form" && state.previous) return state.previous;
-      return { step: "search", mode, round };
+      // 戻り先の候補は入力の段を開く前の状態なので、開いた回数だけ今のものにする
+      if (state.step === "form" && state.previous) return { ...state.previous, forms };
+      return { step: "search", mode, round, forms };
     case "saved":
-      return { step: "search", mode, round: round + 1 };
+      return { step: "search", mode, round: round + 1, forms };
   }
 }

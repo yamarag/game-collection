@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
-import type { Condition } from "./types";
-import { collection, platforms, work } from "./testHelpers";
+import { collection, makeConsoleModel, makeConsoleUnit, platforms, work } from "./testHelpers";
 import { consoleTitle, sortShelfItems, toShelfItems } from "./shelf";
 
 describe("toShelfItems", () => {
@@ -35,23 +34,21 @@ describe("toShelfItems", () => {
   });
 
   test("ゲーム機は1台以上あるものだけ、形態はパッケージとして扱う", () => {
-    const model = (id: string, units: number) => ({
-      id,
-      platformId: "sw",
-      modelNumber: null,
-      colorEdition: "ホワイト",
-      jan: null,
-      units: Array.from({ length: units }, (_, i) => ({
-        id: `${id}-u${i}`,
-        consoleModelId: id,
-        condition: 4 as Condition,
-        hasBox: true,
-        hasManual: false,
-        hasAccessories: true,
-        memo: "",
-        createdAt: `2026-02-0${i + 1}T00:00:00Z`,
-      })),
-    });
+    const model = (id: string, units: number) =>
+      makeConsoleModel({
+        id,
+        platformId: "sw",
+        colorEdition: "ホワイト",
+        units: Array.from({ length: units }, (_, i) =>
+          makeConsoleUnit({
+            id: `${id}-u${i}`,
+            consoleModelId: id,
+            condition: 4,
+            hasAccessories: true,
+            createdAt: `2026-02-0${i + 1}T00:00:00Z`,
+          }),
+        ),
+      });
     const items = toShelfItems(collection([], [model("m1", 2), model("m2", 0)]));
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
@@ -74,14 +71,7 @@ describe("toShelfItems", () => {
 
 describe("consoleTitle", () => {
   test("色・エディションがなければ機種名だけ", () => {
-    const m = {
-      id: "m",
-      platformId: "sw",
-      modelNumber: null,
-      colorEdition: null,
-      jan: null,
-      units: [],
-    };
+    const m = makeConsoleModel({ id: "m", platformId: "sw" });
     expect(consoleTitle(m, platforms[1])).toBe("Nintendo Switch");
     expect(consoleTitle({ ...m, colorEdition: "ネオン" }, platforms[1])).toBe(
       "Nintendo Switch ネオン",
@@ -144,26 +134,12 @@ test("imageKey は作品の代表画像、なければ画像がある最初の�
 });
 
 test("ゲーム機の imageKey は機種の情報の画像", () => {
-  const model = {
+  const model = makeConsoleModel({
     id: "m1",
     platformId: "sw",
-    modelNumber: null,
-    colorEdition: null,
-    jan: null,
     imageKey: "model-img",
-    units: [
-      {
-        id: "u1",
-        consoleModelId: "m1",
-        condition: 3 as const,
-        hasBox: true,
-        hasManual: true,
-        hasAccessories: true,
-        memo: "",
-        createdAt: "2026-01-01T00:00:00Z",
-      },
-    ],
-  };
+    units: [makeConsoleUnit({ id: "u1", consoleModelId: "m1" })],
+  });
   const [item] = toShelfItems(collection([], [model]));
   expect(item.imageKey).toBe("model-img");
 });

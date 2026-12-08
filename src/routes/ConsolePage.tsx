@@ -79,10 +79,7 @@ export default function ConsolePage() {
   const shownModel = collection?.consoleModels.find((m) => m.id === modelId);
   const imageUrls = useImageUrls(
     shownModel
-      ? [
-          shownModel.imageKey,
-          ...shownModel.units.flatMap((u) => (u.photos ?? []).map((p) => p.imageKey)),
-        ]
+      ? [shownModel.imageKey, ...shownModel.units.flatMap((u) => u.photos.map((p) => p.imageKey))]
       : [],
   );
 
@@ -150,7 +147,7 @@ export default function ConsolePage() {
           platforms={collection.platforms}
           initial={model}
           image={{
-            savedKey: model.imageKey ?? null,
+            savedKey: model.imageKey,
             savedUrl: model.imageKey ? imageUrls.get(model.imageKey)?.original : undefined,
           }}
           canUpload={relay !== null}
@@ -159,7 +156,7 @@ export default function ConsolePage() {
               modelId: model.id,
               input,
               cover,
-              savedKey: model.imageKey ?? null,
+              savedKey: model.imageKey,
             })
           }
         />
@@ -180,7 +177,7 @@ export default function ConsolePage() {
           onOpenChange={onOpenChange}
           mode="edit"
           initial={target.unit}
-          photos={target.unit.photos ?? []}
+          photos={target.unit.photos}
           photoUrls={imageUrls}
           canUpload={relay !== null}
           onSave={(input, edit) => updateUnit.mutateAsync({ unitId: target.unit.id, input, edit })}
@@ -298,7 +295,7 @@ function UnitRow({
           {unit.memo}
         </span>
       )}
-      {unit.photos && unit.photos.length > 0 && (
+      {unit.photos.length > 0 && (
         <div className="col-span-full max-[760px]:order-5">
           <PhotoStrip photos={unit.photos} urls={imageUrls} />
         </div>

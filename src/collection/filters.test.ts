@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { emptyFilters, facetCounts, matchesFilters } from "./filters";
 import { toShelfItems } from "./shelf";
-import { collection, work } from "./testHelpers";
+import { collection, makeConsoleModel, makeConsoleUnit, work } from "./testHelpers";
 import type { Condition } from "./types";
 
 const withFilters = (patch: Partial<ReturnType<typeof emptyFilters>>) => ({
@@ -22,25 +22,12 @@ const items = () =>
         work("w3", "月夜", [{ pf: "ps4", copies: [{ condition: 5 }] }]),
       ],
       [
-        {
+        makeConsoleModel({
           id: "m1",
           platformId: "sw",
-          modelNumber: null,
           colorEdition: "ホワイト",
-          jan: null,
-          units: [
-            {
-              id: "u1",
-              consoleModelId: "m1",
-              condition: 4,
-              hasBox: true,
-              hasManual: false,
-              hasAccessories: false,
-              memo: "",
-              createdAt: "2026-01-01T00:00:00Z",
-            },
-          ],
-        },
+          units: [makeConsoleUnit({ id: "u1", consoleModelId: "m1", condition: 4, hasBox: true })],
+        }),
       ],
     ),
   );

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Candidate } from "../../../relay/src/api-types";
 import { NotFoundError } from "@/collection/api";
@@ -220,6 +220,23 @@ export function FormStep({
     };
   })();
 
+  // 保存を押せないときに、足りないものを画面の順に出す（スマホの長い入力画面で、何が足りないか分かるように）
+  const missing = ((): string[] => {
+    if (draft) return [];
+    const ready = kind === "soft" ? toCopyInput(copy) !== null : toUnitInput(unit) !== null;
+    const condition = ready ? [] : ["状態"];
+    // 登録先によって要る欄が変わるので、選ぶまでは登録先と状態だけを出す
+    if (target === null) return ["登録先", ...condition];
+    const needsNew = target.kind !== "edition" && target.kind !== "model";
+    return [
+      ...(kind === "soft" && target.kind === "new" && title.trim() === "" ? ["タイトル"] : []),
+      ...(needsNew && platformId === "" ? ["機種"] : []),
+      ...(needsNew && !jan.ok ? ["正しいJAN"] : []),
+      ...condition,
+    ];
+  })();
+  const missingId = useId();
+
   const save = async () => {
     if (!draft || pending) return;
     setPending(true);
@@ -391,11 +408,17 @@ export function FormStep({
         <Button
           className="h-10 rounded-[10px] px-4"
           disabled={!draft || pending}
+          aria-describedby={missing.length > 0 ? missingId : undefined}
           onClick={() => void save()}
         >
           {pending ? "保存しています…" : "保存"}
         </Button>
       </div>
+      {missing.length > 0 && (
+        <p id={missingId} className="-mt-3 text-right text-sm text-muted-foreground">
+          足りないもの：{missing.join("・")}
+        </p>
+      )}
       {candidate && <SourceCredits />}
     </div>
   );

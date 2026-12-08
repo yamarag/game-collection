@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
-import { platforms } from "@/collection/testHelpers";
+import { makeCopy, makeEdition, makeWork, platforms } from "@/collection/testHelpers";
 import type { Collection, Copy } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
 import type { RelayApi } from "@/relay/client";
@@ -23,28 +23,19 @@ const pkg = (
   hasBox: boolean,
   hasManual: boolean,
   memo = "",
-): Copy => ({
-  id,
-  editionId,
-  format: "package",
-  condition,
-  hasBox,
-  hasManual,
-  memo,
-  createdAt: at,
-});
+): Copy => makeCopy({ id, editionId, condition, hasBox, hasManual, memo, createdAt: at });
 
 const sample: Collection = {
   platforms,
   wishlistEditionIds: [],
   consoleModels: [],
   works: [
-    {
+    makeWork({
       id: "w1",
       title: "星のレーサー",
       createdAt: at,
       editions: [
-        {
+        makeEdition({
           id: "e1",
           workId: "w1",
           platformId: "sw",
@@ -54,43 +45,38 @@ const sample: Collection = {
             pkg("c1", "e1", 4, true, false, "初回特典つき"),
             pkg("c2", "e1", 2, false, true),
           ],
-        },
-        {
+        }),
+        makeEdition({
           id: "e2",
           workId: "w1",
           platformId: "steam",
-          editionName: null,
-          jan: null,
           copies: [
-            {
+            makeCopy({
               id: "c3",
               editionId: "e2",
               format: "download",
               condition: null,
               hasBox: null,
               hasManual: null,
-              memo: "",
               createdAt: at,
-            },
+            }),
           ],
-        },
+        }),
       ],
-    },
-    {
+    }),
+    makeWork({
       id: "w2",
       title: "ドラゴンの冒険",
       createdAt: at,
       editions: [
-        {
+        makeEdition({
           id: "e3",
           workId: "w2",
           platformId: "sw",
-          editionName: null,
-          jan: null,
           copies: [pkg("c4", "e3", 5, true, true)],
-        },
+        }),
       ],
-    },
+    }),
   ],
 };
 
@@ -477,14 +463,7 @@ test("所持品のある版を移すと作品が一覧から消えるとき、�
             ...w,
             editions: [
               ...w.editions,
-              {
-                id: "e-wish",
-                workId: "w2",
-                platformId: "steam",
-                editionName: null,
-                jan: null,
-                copies: [],
-              },
+              makeEdition({ id: "e-wish", workId: "w2", platformId: "steam" }),
             ],
           }
         : w,
@@ -770,15 +749,7 @@ function withEditionImages(coverImageKey: string | null): Collection {
         editions: [
           { ...e1!, imageKey: "cover-e1" },
           e2!,
-          {
-            id: "e9",
-            workId: "w1",
-            platformId: "ps4",
-            editionName: null,
-            jan: null,
-            imageKey: "cover-e9",
-            copies: [],
-          },
+          makeEdition({ id: "e9", workId: "w1", platformId: "ps4", imageKey: "cover-e9" }),
         ],
       },
       ...rest,

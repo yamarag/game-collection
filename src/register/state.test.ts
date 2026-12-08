@@ -34,7 +34,8 @@ test("入力から戻ると候補に、候補から戻ると探すに戻る", ()
   const candidates = registerReducer(searched(), { type: "results", query, response });
   const form = registerReducer(candidates, { type: "choose", candidate: null });
   expect(form.step).toBe("form");
-  expect(registerReducer(form, { type: "back" })).toEqual(candidates);
+  // 入力の段を開いた回数だけは戻さない（次に開く入力欄の番号を前と変えるため）
+  expect(registerReducer(form, { type: "back" })).toEqual({ ...candidates, forms: 1 });
   expect(registerReducer(candidates, { type: "back" })).toMatchObject({
     step: "search",
     mode: "jan",
@@ -49,13 +50,26 @@ test("探す段から手入力にすると、戻ると探す段に戻る", () =>
 test("保存すると探す段に戻り、探し方は保ち、入力を作り直す回数を進める", () => {
   const form = registerReducer(searched(), { type: "choose", candidate: null });
   const saved = registerReducer(form, { type: "saved" });
-  expect(saved).toEqual({ step: "search", mode: "jan", round: form.round + 1 });
+  expect(saved).toEqual({ step: "search", mode: "jan", round: form.round + 1, forms: 1 });
 });
 
 test("入力に進むたびに入力欄を作り直す", () => {
   const a = registerReducer(searched(), { type: "choose", candidate: null });
   const back = registerReducer(a, { type: "back" });
   const b = registerReducer(back, { type: "choose", candidate: null });
+  expect(a.step === "form" && b.step === "form" && a.formKey !== b.formKey).toBe(true);
+});
+
+test("同じ状態と操作からは同じ状態を返す（StrictMode で2回呼ばれても変わらない）", () => {
+  const state = searched();
+  const action = { type: "choose", candidate: null } as const;
+  expect(registerReducer(state, action)).toEqual(registerReducer(state, action));
+});
+
+test("保存して次の登録に進んでも、入力欄の番号は前と違う", () => {
+  const a = registerReducer(searched(), { type: "choose", candidate: null });
+  const next = registerReducer(registerReducer(a, { type: "saved" }), { type: "search", query });
+  const b = registerReducer(next, { type: "choose", candidate: null });
   expect(a.step === "form" && b.step === "form" && a.formKey !== b.formKey).toBe(true);
 });
 

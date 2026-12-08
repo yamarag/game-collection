@@ -195,6 +195,47 @@ test("機種がマスターにないと未選択で、選ぶまで保存でき�
   expect(save()).toBeEnabled();
 });
 
+describe("保存を押せない理由", () => {
+  const missing = () => screen.queryByText(/^足りないもの：/);
+
+  test("手入力では、足りないものを画面の順に1行で出し、保存ボタンの説明にする", async () => {
+    const { user } = renderForm({ cand: null });
+    expect(missing()).toHaveTextContent("足りないもの：タイトル・機種・状態");
+    expect(save()).toHaveAccessibleDescription("足りないもの：タイトル・機種・状態");
+    await user.type(screen.getByLabelText("タイトル"), "星降る丘");
+    expect(missing()).toHaveTextContent("足りないもの：機種・状態");
+    await user.click(screen.getByRole("combobox", { name: "機種" }));
+    await user.click(await screen.findByRole("option", { name: "PlayStation 4" }));
+    expect(missing()).toHaveTextContent("足りないもの：状態");
+    await user.click(screen.getByRole("radio", { name: "4 良い" }));
+    expect(missing()).not.toBeInTheDocument();
+    expect(save()).toBeEnabled();
+  });
+
+  test("JAN の形が違えば「正しい JAN」を出す", async () => {
+    const { user } = renderForm();
+    await user.click(screen.getByRole("radio", { name: "4 良い" }));
+    await user.clear(screen.getByLabelText("JAN"));
+    await user.type(screen.getByLabelText("JAN"), "123");
+    expect(missing()).toHaveTextContent("足りないもの：正しいJAN");
+  });
+
+  test("登録先を選んでいなければ「登録先」を出す", async () => {
+    renderForm({
+      data: collection([withJan(work("w1", "星降る丘", [{ pf: "sw", copies: 1 }]))]),
+    });
+    expect(missing()).toHaveTextContent("足りないもの：登録先・状態");
+  });
+
+  test("ゲーム機では、1台の状態が足りないと出す", async () => {
+    const { user } = renderForm();
+    await user.click(screen.getByRole("radio", { name: "ゲーム機" }));
+    expect(missing()).toHaveTextContent("足りないもの：状態");
+    await user.click(screen.getByRole("radio", { name: "5 新品同様" }));
+    expect(missing()).not.toBeInTheDocument();
+  });
+});
+
 test("写真は5枚まで、ダウンロードでは付けられない", async () => {
   const { user } = renderForm();
   const files = Array.from(

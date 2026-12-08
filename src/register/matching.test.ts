@@ -1,5 +1,11 @@
-import { collection, platforms, work } from "@/collection/testHelpers";
-import type { Collection, ConsoleModel } from "@/collection/types";
+import {
+  collection,
+  makeConsoleModel,
+  makeConsoleUnit,
+  platforms,
+  work,
+} from "@/collection/testHelpers";
+import type { Collection } from "@/collection/types";
 import {
   cleanWorkTitle,
   consoleColorEdition,
@@ -280,25 +286,14 @@ test("titleSimilarity は同じなら1、まったく違えば0に近い", () =>
 });
 
 test("ゲーム機は同じ JAN の機種の情報を候補に出す", () => {
-  const model: ConsoleModel = {
+  const model = makeConsoleModel({
     id: "m1",
     platformId: "sw",
     modelNumber: "HEG-001",
     colorEdition: "ホワイト",
     jan: "4902370548501",
-    units: [
-      {
-        id: "u1",
-        consoleModelId: "m1",
-        condition: 3,
-        hasBox: true,
-        hasManual: true,
-        hasAccessories: true,
-        memo: "",
-        createdAt: "2026-01-01T00:00:00Z",
-      },
-    ],
-  };
+    units: [makeConsoleUnit({ id: "u1", consoleModelId: "m1" })],
+  });
   const c = collection([], [model]);
   expect(registrationTargets(c, { kind: "console", jan: "4902370548501", title: "" })).toEqual([
     { kind: "model", modelId: "m1", platformId: "sw", units: 1 },

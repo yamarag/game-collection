@@ -1,13 +1,13 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { NotFoundError, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
-import { platforms } from "@/collection/testHelpers";
+import { makeCopy, makeEdition, makeWork, platforms } from "@/collection/testHelpers";
 import type { Collection } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
 import { RelayError, type RelayApi } from "@/relay/client";
@@ -377,37 +377,84 @@ test("保存すると番号の欄に戻り、入力は空になる", async () =>
   expect(api.fetchCollection).toHaveBeenCalledTimes(2);
 });
 
+test("保存の後の読み直しに失敗したら注意を出し、読み直せたら消す", async () => {
+  const api = fakeApi();
+  api.fetchCollection
+    .mockResolvedValueOnce(empty)
+    .mockRejectedValueOnce(new Error("network"))
+    .mockResolvedValue(empty);
+  renderPage({ api });
+  const user = await searchJan("4902370548495");
+  await registerFirstCandidate(user);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "持っているものを読み直せませんでした。このまま同じものを登録すると、2本目として追加できず別の作品になることがあります",
+  );
+  // 次の登録には進める
+  expect(screen.getByLabelText("JAN（バーコードの数字）")).toBeInTheDocument();
+  await user.click(within(alert).getByRole("button", { name: "もう一度読み込む" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(api.fetchCollection).toHaveBeenCalledTimes(3);
+});
+
+test("保存の後の読み直しがオフラインで止まっている間も注意を出し、つながって読み直せたら消す", async () => {
+  const { api } = renderPage();
+  const user = await searchJan("4902370548495");
+  await user.click(await screen.findByRole("button", { name: "これを登録" }));
+  await user.click(await screen.findByRole("radio", { name: "4 良い" }));
+  onlineManager.setOnline(false);
+  try {
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "持っているものを読み直せませんでした",
+    );
+    expect(api.fetchCollection).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => onlineManager.setOnline(true));
+  }
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(api.fetchCollection).toHaveBeenCalledTimes(2);
+});
+
+test("購入予定の追加では、読み直しに失敗したら購入予定に合った注意を出す", async () => {
+  const api = fakeApi();
+  api.fetchCollection.mockResolvedValueOnce(empty).mockRejectedValue(new Error("network"));
+  const { queryClient } = renderPage({ api, entry: "/wishlist/new", purpose: "wish" });
+  expect(await screen.findByRole("heading", { name: "購入予定に追加" })).toBeInTheDocument();
+  await waitFor(() => expect(api.fetchCollection).toHaveBeenCalledTimes(1));
+  await act(() => queryClient.invalidateQueries({ queryKey: ["collection"] }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "持っているものを読み直せませんでした。このまま追加すると、すでにある版が候補に出ないことがあります",
+  );
+});
+
 test("同じ JAN を続けて登録すると、2本目では1本目の版への追加が候補に出る", async () => {
   const api = fakeApi();
   const registered: Collection = {
     ...empty,
     works: [
-      {
+      makeWork({
         id: "w-new",
         title: "星降る丘",
         createdAt: "2026-12-04T00:00:00Z",
         editions: [
-          {
+          makeEdition({
             id: "e-new",
             workId: "w-new",
             platformId: "sw",
-            editionName: null,
             jan: "4902370548495",
             copies: [
-              {
+              makeCopy({
                 id: "c1",
                 editionId: "e-new",
-                format: "package",
                 condition: 4,
                 hasBox: false,
-                hasManual: false,
-                memo: "",
                 createdAt: "2026-12-04T00:00:00Z",
-              },
+              }),
             ],
-          },
+          }),
         ],
-      },
+      }),
     ],
   };
   api.fetchCollection.mockResolvedValueOnce(empty).mockResolvedValue(registered);
@@ -524,14 +571,11 @@ describe("「買った」から登録", () => {
   const wished: Collection = {
     platforms,
     works: [
-      {
+      makeWork({
         id: "w1",
         title: "星降る丘",
-        createdAt: "2026-01-01T00:00:00Z",
-        editions: [
-          { id: "w1-e0", workId: "w1", platformId: "sw", editionName: null, jan: null, copies: [] },
-        ],
-      },
+        editions: [makeEdition({ id: "w1-e0", workId: "w1", platformId: "sw" })],
+      }),
     ],
     consoleModels: [],
     wishlistEditionIds: ["w1-e0"],

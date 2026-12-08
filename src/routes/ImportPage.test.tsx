@@ -6,6 +6,7 @@ import type { Candidate, LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi, SoftwareRegistration } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
+import { makeCopy, makeEdition, makeWork } from "@/collection/testHelpers";
 import type { Collection, Platform } from "@/collection/types";
 import { ImportSessionProvider } from "@/import/ImportSessionContext";
 import type { LookupRequest, RelayApi } from "@/relay/client";
@@ -222,32 +223,18 @@ test("重なる行は初期値で飛ばし、「すべて追加」で登録の�
   const owned: Collection = {
     ...empty,
     works: [
-      {
+      makeWork({
         id: "w0",
         title: "雲",
-        createdAt: "2026-01-01T00:00:00Z",
         editions: [
-          {
+          makeEdition({
             id: "e0",
             workId: "w0",
             platformId: "ds",
-            editionName: null,
-            jan: null,
-            copies: [
-              {
-                id: "c0",
-                editionId: "e0",
-                format: "package",
-                condition: 3,
-                hasBox: true,
-                hasManual: true,
-                memo: "",
-                createdAt: "2026-01-01T00:00:00Z",
-              },
-            ],
-          },
+            copies: [makeCopy({ id: "c0", editionId: "e0", hasManual: true })],
+          }),
         ],
-      },
+      }),
     ],
   };
   const { user } = setup({ collection: owned });

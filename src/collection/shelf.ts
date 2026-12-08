@@ -88,7 +88,7 @@ export function toShelfItems(collection: Collection): ShelfItem[] {
         hasBox: u.hasBox,
         hasManual: u.hasManual,
       })),
-      imageKey: model.imageKey ?? null,
+      imageKey: model.imageKey,
     });
   }
   return items;
