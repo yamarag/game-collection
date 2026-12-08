@@ -20,6 +20,7 @@ export function ResultStep({
   const plan = state.plan ?? [];
   const rowsByNumber = new Map(state.rows.map((r) => [r.rowNumber, r]));
   const registered = Object.values(state.progress).reduce((s, p) => s + p.registered, 0);
+  const unwished = Object.values(state.progress).filter((p) => p.wishlistRemoved).length;
   const failed = plan.flatMap((p) => {
     const row = rowsByNumber.get(p.rowNumber);
     const progress = state.progress[p.rowNumber];
@@ -47,6 +48,7 @@ export function ResultStep({
         <p className="text-sm text-muted-foreground tabular-nums">
           {state.fileName}：飛ばした行 {skipped}行
           {failed.length > 0 && `、登録できなかった行 ${failed.length}行`}
+          {unwished > 0 && `、購入予定から外した ${unwished}本`}
         </p>
       </div>
 

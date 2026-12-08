@@ -141,7 +141,13 @@ test("registering で計画を固定し、progress を記録する", () => {
   state = importReducer(state, {
     type: "progress",
     rowNumber: 2,
-    progress: { registered: 1, editionId: "e1", error: null, coverFailed: false },
+    progress: {
+      registered: 1,
+      editionId: "e1",
+      error: null,
+      coverFailed: false,
+      wishlistRemoved: false,
+    },
   });
   if (state.step !== "review") throw new Error();
   expect(state.phase).toBe("registering");

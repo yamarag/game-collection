@@ -26,7 +26,13 @@ export type ResolvedRow = {
 };
 
 export type RegisterTarget =
-  | { kind: "edition"; editionId: string; workTitle: string }
+  | {
+      kind: "edition";
+      editionId: string;
+      workTitle: string;
+      /** 購入予定にだけある版に登録するとき：登録と一緒に外す購入予定（P5 の「買った」と同じ） */
+      wishlistItemId?: string;
+    }
   | { kind: "work"; workId: string; title: string }
   | { kind: "new" }
   /** ファイルの中の前の行が作る版に足す */
@@ -215,6 +221,10 @@ export function planImport(
   decisions: Record<number, RowDecision>,
 ): PlannedRow[] {
   const index = indexOf(collection);
+  const wishlistItemOf = new Map((collection.wishlist ?? []).map((i) => [i.editionId, i.id]));
+  // 購入予定から外す行を決めた版。外すのは同じ版になる最初の行に付ける（その行が登録できな
+  // かったときは、registerPlan が同じ版に登録できた後の行で外す）
+  const unwished = new Set<string>();
   // 版を作る行の、planned での位置
   const creators = new EditionIndex<number>(index.keyOf);
   const planned: PlannedRow[] = [];
@@ -239,9 +249,17 @@ export function planImport(
         editionId: existing.edition.id,
         workTitle: existing.work.title,
       };
-      // 購入予定にだけある版（まだ1本もない）は重なりにせず、その版に登録する
+      // 購入予定にだけある版（まだ1本もない）は重なりにせず、その版に登録して購入予定から外す
       if (existing.edition.copies.length === 0) {
-        return { ...base, action: { kind: "register", target: editionTarget } };
+        const wishlistItemId = wishlistItemOf.get(existing.edition.id);
+        if (!wishlistItemId || unwished.has(existing.edition.id)) {
+          return { ...base, action: { kind: "register", target: editionTarget } };
+        }
+        unwished.add(existing.edition.id);
+        return {
+          ...base,
+          action: { kind: "register", target: { ...editionTarget, wishlistItemId } },
+        };
       }
       const duplicate = {
         editionId: existing.edition.id,

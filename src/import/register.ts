@@ -14,9 +14,17 @@ export type RowProgress = {
   error: string | null;
   /** パッケージ画像を保存できなかった */
   coverFailed: boolean;
+  /** 登録と一緒に購入予定から外した */
+  wishlistRemoved: boolean;
 };
 
-const EMPTY: RowProgress = { registered: 0, editionId: null, error: null, coverFailed: false };
+const EMPTY: RowProgress = {
+  registered: 0,
+  editionId: null,
+  error: null,
+  coverFailed: false,
+  wishlistRemoved: false,
+};
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -63,7 +71,7 @@ export async function registerPlan(opts: {
     opts.onProgress(rowNumber, progress);
   };
 
-  // 作った版の ID を受け取るため、P4 の登録の処理に渡す API を包む
+  // 登録した版の ID を受け取るため、P4 の登録の処理に渡す API を包む
   let createdEditionId: string | null;
   const api: CollectionApi = {
     ...opts.api,
@@ -72,7 +80,25 @@ export async function registerPlan(opts: {
       createdEditionId = result.editionId;
       return result;
     },
+    registerPurchase: async (wishlistItemId, input) => {
+      const result = await opts.api.registerPurchase(wishlistItemId, input);
+      createdEditionId = result.editionId;
+      return result;
+    },
   };
+
+  // 外す購入予定（版ごと）。計画では最初の行に付くが、その行が失敗しても同じ版に登録できた
+  // 行で外せるよう、実際に最初に登録できた1本で外す。やり直しでは、もう外したものを除く
+  const toUnwish = new Map<string, string>();
+  for (const { action } of opts.plan) {
+    if (action.kind === "register" && action.target.kind === "edition") {
+      const { editionId, wishlistItemId } = action.target;
+      if (wishlistItemId) toUnwish.set(editionId, wishlistItemId);
+    }
+  }
+  for (const p of Object.values(current)) {
+    if (p.wishlistRemoved && p.editionId) toUnwish.delete(p.editionId);
+  }
 
   for (const planned of opts.plan) {
     const row = rowsByNumber.get(planned.rowNumber);
@@ -97,6 +123,7 @@ export async function registerPlan(opts: {
         target = { kind: "edition", editionId };
       }
 
+      const wishlistItemId = target.kind === "edition" ? toUnwish.get(target.editionId) : undefined;
       const draft: RegistrationDraft = {
         kind: "soft",
         target: draftTarget(target, resolved),
@@ -113,15 +140,18 @@ export async function registerPlan(opts: {
         sourceRef: resolved.sourceRef,
         cover: resolved.imageUrl ? { kind: "url", url: resolved.imageUrl } : null,
         photos: [],
+        ...(wishlistItemId ? { wishlistItemId } : {}),
       };
       try {
         createdEditionId = null;
         const result = await saveRegistration({ api, relay: opts.relay, codec: opts.codec }, draft);
+        if (target.kind === "edition") toUnwish.delete(target.editionId);
         progress = {
           registered: progress.registered + 1,
           editionId: createdEditionId ?? progress.editionId,
           error: null,
           coverFailed: progress.coverFailed || result.coverFailed,
+          wishlistRemoved: progress.wishlistRemoved || wishlistItemId !== undefined,
         };
         report(row.rowNumber, progress);
       } catch (error) {
