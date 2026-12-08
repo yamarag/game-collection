@@ -6,8 +6,8 @@ import type { Collection, Platform } from "@/collection/types";
 const ALNUM = "A-Za-z0-9Ａ-Ｚａ-ｚ０-９";
 const KATAKANA = "\\u30A1-\\u30FA\\u30FC";
 
-// 語の境目でだけ合わせる（中継役の guessPlatform と同じ考え方）。英数字で始まる・終わる語は隣が英数字でないとき、
-// カタカナで始まる・終わる語は隣がカタカナ・英数字でないときだけ合う。
+// 語の境目でだけ合わせる。英数字で始まる・終わる語は隣が英数字でないとき（中継役の guessPlatform と同じ）、
+// カタカナで始まる・終わる語は隣がカタカナ・英数字でないときだけ合う（カタカナの境目はここで足したもの）。
 // 長い機種名の途中の短い語（ゲームボーイアドバンスSP の ゲームボーイ、ニューファミコン の ファミコン）を除かない
 function bounded(word: string): string {
   const side = (char: string) =>
@@ -110,18 +110,20 @@ const PLATFORM_WORDS = [
 const OPEN = "[\\(（【\\[［]";
 const CLOSE = "[\\)）】\\]］]";
 // 機種名の続き（for の後の機種名を途中で切らないため）：
-// - すき間なく続く英数字・®・™・(R)・(TM)（for PlayStation®5）
+// - すき間なく続く英数字・®・™・(R)・(TM)（for PlayStation®5）と、-・/ の後の英数字（for PSP-3000、for Nintendo 3DS/2DS）
 // - 空白の後の単独の1けたの数字（for PlayStation ２。2025年版、1本 は除く）
 // - 型の語（for Nintendo DS Lite、for Nintendo DS【Lite】、for PlayStation VR2、for ゲームボーイ ポケット）。
-//   語の途中は除く（for Nintendo Switch ポケットモンスター仕様）
+//   語の途中は除く（for Nintendo Switch ポケットモンスター仕様）。有機EL は後ろに語が続いてもよい（有機ELモデル）
 // ソフト・ダウンロード版 などの語は続きではないので、機種名を除く
 const MODEL_WORDS =
-  "Lite|LL|XL|SP|micro|VR|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ|有機EL";
+  "Lite|LL|XL|SP|micro|VR|Pocket|Slim|Pro|Color|Light|Mini|ライト|ポケット|カラー|ミニ";
 const PLATFORM_CONTINUES = [
   `[${ALNUM}®™]`,
   "[(（](?:R|TM)[)）]",
+  `[-‐－/／][${ALNUM}]`,
   `\\s+[0-9０-９](?=\\s|$|${OPEN}|${CLOSE})`,
   `\\s*${OPEN}?\\s*(?:${MODEL_WORDS})(?![A-Za-zＡ-Ｚａ-ｚ${KATAKANA}])`,
+  `\\s*${OPEN}?\\s*有機EL`,
 ].join("|");
 
 const PLATFORM_PATTERNS = [

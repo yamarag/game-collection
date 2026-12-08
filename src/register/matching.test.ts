@@ -98,6 +98,12 @@ test.each([
     "Horizon Call of the Mountain for PlayStation VR2",
   ],
   ["メトロイド for ゲームボーイアドバンスSP", "メトロイド for ゲームボーイアドバンスSP"],
+  ["タイトル for PSP-3000", "タイトル for PSP-3000"],
+  ["タイトル for Nintendo 3DS/2DS", "タイトル for Nintendo 3DS/2DS"],
+  [
+    "保護フィルム for Nintendo Switch 有機ELモデル",
+    "保護フィルム for Nintendo Switch 有機ELモデル",
+  ],
   ["タイトル for PS one", "タイトル"],
   ["タイトル for PlayStation ２", "タイトル for PlayStation ２"],
   ["タイトル for PlayStation５", "タイトル for PlayStation５"],
