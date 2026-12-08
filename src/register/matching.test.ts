@@ -41,6 +41,8 @@ test.each([
   ["スーパーマリオ64 for NINTENDO64", "スーパーマリオ64"],
   ["ゼルダの伝説 神々のトライフォース（スーパーファミコン）", "ゼルダの伝説 神々のトライフォース"],
   ["バーチャファイター2 -セガサターン", "バーチャファイター2"],
+  ["ゼノブレイド for Newニンテンドー3DS版", "ゼノブレイド"],
+  ["【New ニンテンドー3DS】ゼノブレイド", "ゼノブレイド"],
 ])("cleanWorkTitle は古い機種の語も除く（%s）", (title, expected) => {
   expect(cleanWorkTitle(title)).toBe(expected);
 });
@@ -69,6 +71,7 @@ test.each([
   ["タイトル for ゲームボーイポケット", "タイトル for ゲームボーイポケット"],
   ["タイトル for ニンテンドー3DS LL", "タイトル for ニンテンドー3DS LL"],
   ["タイトル for Nintendo DS版", "タイトル"],
+  ["ゼルダの伝説 for Nintendo Switch 2通常版", "ゼルダの伝説 通常版"],
 ])("cleanWorkTitle は for の後の機種名を途中で切らない（%s）", (title, expected) => {
   expect(cleanWorkTitle(title)).toBe(expected);
 });

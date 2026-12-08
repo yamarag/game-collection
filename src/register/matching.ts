@@ -2,7 +2,7 @@
 import { normalizeForSearch } from "@/collection/search";
 import type { Collection, Platform } from "@/collection/types";
 
-// 商品名に付く機種の語（長いものから照合する）。古い機種の語は、機種マスターの初期値
+// 商品名に付く機種の語（長い順に並べ替えて、長いものから照合する）。古い機種の語は、機種マスターの初期値
 // （scripts/lib/default-platforms.ts）と中継役の guessPlatform の別名（relay/src/sources/normalize.ts）から選ぶ。
 // GB・GC・FC・MD・SS・DC・64 のような短い略称は、ほかの語とまぎれやすいので入れない
 const PLATFORM_WORDS = [
@@ -29,6 +29,9 @@ const PLATFORM_WORDS = [
   "PS1",
   "PSP",
   "PS",
+  "New ニンテンドー3DS",
+  "Newニンテンドー3DS",
+  "New Nintendo 3DS",
   "ニンテンドー3DS",
   "Nintendo 3DS",
   "3DS",
@@ -77,7 +80,9 @@ const PLATFORM_WORDS = [
   "WiiU",
   "Wii",
   "Steam",
-].join("|");
+]
+  .sort((a, b) => b.length - a.length)
+  .join("|");
 
 const OPEN = "[\\(（【\\[［]";
 const CLOSE = "[\\)）】\\]］]";
@@ -87,11 +92,12 @@ const PLATFORM_PATTERNS = [
   // 末尾の -Switch、／PS4
   new RegExp(`\\s*[-－―–/／|｜]\\s*(?:${PLATFORM_WORDS})\\s*(?:版)?\\s*$`, "i"),
   // for Nintendo Switch、for Nintendo DS版（版までまとめて除くため、下の「版」より先に当てる）。
-  // 機種名の途中で切らない：すき間なく続く英数字・かな・漢字・®・™・(R)・(TM)（for PlayStation®5、
+  // 機種名は先読みで最長のものに確定し、短い語に戻らない（for Nintendo Switch 2通常版 を 2 だけ残さない）。
+  // 機種名の途中で切らない：すき間なく続く英数字・カタカナ・®・™・(R)・(TM)（for PlayStation®5、
   // for ゲームボーイポケット）と、空白の後の型の語（for Nintendo DS Lite、for ニンテンドー3DS LL）があれば残す
   new RegExp(
-    `\\s+for\\s+(?:${PLATFORM_WORDS})(?:\\s*版)?` +
-      `(?![A-Za-z0-9®™\\u3040-\\u30FF\\u4E00-\\u9FFF]|[(（](?:R|TM)[)）]|\\s+(?:Lite|LL|XL)(?![A-Za-z0-9]))`,
+    `\\s+for\\s+(?=((?:${PLATFORM_WORDS})(?:\\s*版)?))\\1` +
+      `(?![A-Za-z0-9®™\\u30A0-\\u30FF]|[(（](?:R|TM)[)）]|\\s+(?:Lite|LL|XL)(?![A-Za-z0-9]))`,
     "gi",
   ),
   // Switch2版（英数字の語の途中は除く）
