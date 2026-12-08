@@ -10,6 +10,7 @@ import { CoverArt } from "@/components/collection/CoverArt";
 import { PhotoStrip } from "@/components/collection/PhotoStrip";
 import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import { Button } from "@/components/ui/button";
+import { useRelayApi } from "@/relay/RelayApiContext";
 import { useImageUrls, type ImageUrls } from "@/images/useImageUrls";
 import { CopyDialog } from "./detail/CopyDialog";
 import { DeleteDialog } from "./detail/DeleteDialog";
@@ -23,6 +24,7 @@ import {
 import { EditionDialog } from "./detail/EditionDialog";
 import { MoveEditionDialog } from "./detail/MoveEditionDialog";
 import { TitleDialog } from "./detail/TitleDialog";
+import { saveCopyEdit, type PhotoEdit } from "./detail/imageEdits";
 import { FORMAT_LABELS } from "./list/labels";
 
 type DialogTarget =
@@ -69,8 +71,10 @@ export default function WorkPage() {
   const addCopy = useCollectionMutation((api, a: { editionId: string; input: CopyInput }) =>
     api.addCopy(a.editionId, a.input),
   );
-  const updateCopy = useCollectionMutation((api, a: { copyId: string; input: CopyInput }) =>
-    api.updateCopy(a.copyId, a.input),
+  const relay = useRelayApi();
+  const updateCopy = useCollectionMutation(
+    (api, a: { copyId: string; input: CopyInput; edit: PhotoEdit }) =>
+      saveCopyEdit({ api, relay }, a.copyId, a.input, a.edit),
   );
   const updateEdition = useCollectionMutation(
     (api, a: { editionId: string; input: EditionInput }) => api.updateEdition(a.editionId, a.input),
@@ -90,9 +94,10 @@ export default function WorkPage() {
     shownWork
       ? [
           workImageKey(shownWork),
-          ...shownWork.editions.flatMap((e) =>
-            e.copies.flatMap((c) => (c.photos ?? []).map((p) => p.imageKey)),
-          ),
+          ...shownWork.editions.flatMap((e) => [
+            e.imageKey,
+            ...e.copies.flatMap((c) => (c.photos ?? []).map((p) => p.imageKey)),
+          ]),
         ]
       : [],
   );
@@ -247,7 +252,10 @@ export default function WorkPage() {
           onOpenChange={onOpenChange}
           mode="edit"
           initial={target.copy}
-          onSave={(input) => updateCopy.mutateAsync({ copyId: target.copy.id, input })}
+          photos={target.copy.photos ?? []}
+          photoUrls={imageUrls}
+          canUpload={relay !== null}
+          onSave={(input, edit) => updateCopy.mutateAsync({ copyId: target.copy.id, input, edit })}
         />
       )}
       {dialog && target?.type === "deleteCopy" && (
