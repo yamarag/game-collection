@@ -138,6 +138,17 @@ test("持ち主の形の CSV を選ぶと、列が推測され、問い合わせ
   expect(screen.getByRole("button", { name: "問い合わせを始める" })).toBeEnabled();
 });
 
+test("箱・説明書の値は、一度選んでも初期値に戻せる", async () => {
+  const { user } = setup();
+  await upload(user);
+  const box = screen.getByRole("combobox", { name: "「○」の箱" });
+  expect(box).toHaveTextContent("あり");
+  await choose(user, "「○」の箱", "初期値（なし）");
+  expect(box).toHaveTextContent("初期値（なし）");
+  await choose(user, "箱の初期値", "あり");
+  expect(box).toHaveTextContent("初期値（あり）");
+});
+
 test("推測できない機種の値があると、選ぶまで問い合わせを始められない", async () => {
   const { user } = setup();
   await upload(user, "ds/3ds,タイトル\nDS,星\nGB,雲\n");
