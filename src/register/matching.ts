@@ -88,8 +88,9 @@ const PLATFORM_PATTERNS = [
   new RegExp(`\\s*[-－―–/／|｜]\\s*(?:${PLATFORM_WORDS})\\s*(?:版)?\\s*$`, "i"),
   // Switch2版（英数字の語の途中は除く）
   new RegExp(`(?<![A-Za-z0-9])\\s*(?:${PLATFORM_WORDS})\\s*版`, "gi"),
-  // for Nintendo Switch（機種名の後が末尾か、かっこ・区切りのときだけ。for PlayStation®5 を途中で切らない）
-  new RegExp(`\\s+for\\s+(?:${PLATFORM_WORDS})(?=\\s*(?:$|${OPEN}|[-－―–/／|｜]))`, "gi"),
+  // for Nintendo Switch。機種名の続き（英数字、®・™・(R)・(TM)）があれば途中で切らない：
+  // for PlayStation®5、for Nintendo DS Lite は残す
+  new RegExp(`\\s+for\\s+(?:${PLATFORM_WORDS})(?!\\s*(?:[A-Za-z0-9®™]|[(（](?:R|TM)[)）]))`, "gi"),
 ];
 
 const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
