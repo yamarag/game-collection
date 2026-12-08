@@ -169,7 +169,7 @@ describe("fetchAllRows", () => {
 });
 
 describe("danglingReferences", () => {
-  test("参照先の行がない参照を「表.列=値」で返す。null の参照は数えない", () => {
+  test("参照先の行がない参照を「表.列（行の数）」で返し、値は含めない。null の参照は数えない", () => {
     expect(
       danglingReferences({
         platforms: [{ id: "p1" }],
@@ -177,11 +177,13 @@ describe("danglingReferences", () => {
         editions: [
           { id: "e1", work_id: "w1", platform_id: "p1" },
           { id: "e2", work_id: "w2", platform_id: "p1" },
+          { id: "e3", work_id: "w3", platform_id: "p9" },
+          { id: "e4", work_id: "w3", platform_id: "p1" },
         ],
         copies: [{ id: "c1", edition_id: "e1" }],
         photos: [{ id: "ph1", copy_id: "c1", console_unit_id: null }],
       }),
-    ).toEqual(["editions.work_id=w2"]);
+    ).toEqual(["editions.work_id（3件）", "editions.platform_id（1件）"]);
   });
 
   test("参照がすべてそろっていれば空", () => {
@@ -325,7 +327,9 @@ describe("runBackup", () => {
     const status = (await (await env.DATA.get("state/backup-status.json"))!.json()) as {
       lastError: string;
     };
-    expect(status.lastError).toContain("editions.work_id=w9");
+    expect(status.lastError).toContain("editions.work_id（1件）");
+    expect(status.lastError).not.toContain("w9");
+    expect(status.lastError).not.toContain("e1");
   });
 
   test("主キーが重なる行があれば、全表を読み直す", async () => {

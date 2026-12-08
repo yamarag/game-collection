@@ -133,7 +133,7 @@ export async function restoreSnapshot(
   const dangling = danglingReferences(sourceTables);
   if (dangling.length > 0) {
     throw new Error(
-      `バックアップの表の間で参照が合わない行があります（${dangling.slice(0, 5).join(", ")}）。別の日のバックアップを使ってください`,
+      `バックアップの表の間で参照が合わない行があります（${dangling.join(", ")}）。別の日のバックアップを使ってください`,
     );
   }
   // 画像は R2 の「所有者ID/画像のキー」に置いてあり、所有者が変わると表示できなくなる

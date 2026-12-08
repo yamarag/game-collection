@@ -107,9 +107,15 @@ test("表の間で参照が合わないバックアップは、戻す先に触�
       },
     },
   ) as SupabaseClient;
-  await expect(restoreSnapshot(admin, snap, { targetOwnerId: "a", replace: true })).rejects.toThrow(
-    /参照が合わない.*editions\.work_id=w9/,
+  // 戻しのスクリプトは、この例外のメッセージをそのまま標準エラーに出す
+  const err = await restoreSnapshot(admin, snap, { targetOwnerId: "a", replace: true }).catch(
+    (e: unknown) => e,
   );
+  expect(err).toBeInstanceOf(Error);
+  const { message } = err as Error;
+  expect(message).toMatch(/参照が合わない.*editions\.work_id（1件）/);
+  expect(message).not.toContain("w9");
+  expect(message).not.toContain("e1");
 });
 
 test("主キーが重なる行があるバックアップは、戻す先に触れる前に断る", async () => {

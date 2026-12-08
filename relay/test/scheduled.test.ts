@@ -98,6 +98,36 @@ test("Supabase からの読み出しに失敗した日は、画像の削除処�
   expect(status.lastFailureAt).toBe(T0.toISOString());
 });
 
+test("参照が合わずに失敗した日は、Workers のログにも記録にも行の ID を出さない", async () => {
+  const W = "99999999-9999-4999-8999-999999999999";
+  const E = "88888888-8888-4888-8888-888888888888";
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    await runDaily({
+      images: env.IMAGES,
+      data: env.DATA,
+      read: reader({
+        platforms: [{ id: "p1", owner_id: "user-a" }],
+        editions: [{ id: E, owner_id: "user-a", work_id: W, platform_id: "p1" }],
+      }),
+      encryptionKey: KEY,
+      now: T0,
+    });
+    const logged = error.mock.calls.flat().map(String).join("\n");
+    expect(logged).toContain("editions.work_id（1件）");
+    expect(logged).not.toContain(W);
+    expect(logged).not.toContain(E);
+  } finally {
+    error.mockRestore();
+  }
+  const status = (await (await env.DATA.get("state/backup-status.json"))!.json()) as {
+    lastError: string;
+  };
+  expect(status.lastError).toContain("editions.work_id（1件）");
+  expect(status.lastError).not.toContain(W);
+  expect(status.lastError).not.toContain(E);
+});
+
 test("画像の後始末が失敗しても、バックアップの成功はそのまま", async () => {
   const brokenImages = {
     list: async () => Promise.reject(new Error("r2 down")),
