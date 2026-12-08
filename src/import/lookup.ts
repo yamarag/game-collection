@@ -1,5 +1,6 @@
 // 取り込む行を、取得元に1行ずつ問い合わせて分類する
 import type { Candidate, LookupResponse, SourceId } from "../../relay/src/api-types";
+import { normalizeTitleQuery } from "../../relay/src/sources/normalize";
 import type { Platform } from "@/collection/types";
 import { matchPlatform, titleKey } from "@/register/matching";
 import { RelayError, type LookupRequest, type RelayApi } from "@/relay/client";
@@ -15,8 +16,6 @@ export type LookupResult =
 export const LOOKUP_INTERVAL_MS = 1000;
 export const RETRY_WAIT_MS = 5000;
 export const MAX_RETRIES = 3;
-/** 中継役が受け付けるタイトルの長さ */
-const MAX_TITLE_LENGTH = 100;
 
 const SOURCES_FAILED = "取得元に問い合わせられませんでした";
 
@@ -93,7 +92,8 @@ export async function runLookups(opts: {
 
   for (const row of opts.rows) {
     if (signal.aborted) return;
-    if (!row.jan && row.title.length > MAX_TITLE_LENGTH) {
+    // 中継役が受け付けないタイトル（NFKC にして100文字を超える）は問い合わせない
+    if (!row.jan && normalizeTitleQuery(row.title) === null) {
       opts.onResult(row.rowNumber, { status: "not_found" });
       continue;
     }

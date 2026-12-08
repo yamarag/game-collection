@@ -281,6 +281,19 @@ describe("runLookups", () => {
     expect(t.results).toEqual([[2, { status: "not_found" }]]);
   });
 
+  test("長さは中継役と同じく、NFKC にした後の文字数で数える", async () => {
+    const t = setup(() => response([]));
+    // 「㍿」は NFKC で「株式会社」になり 101 文字。絵文字は UTF-16 では2つ分だが1文字
+    await t.run([
+      row({ title: `${"あ".repeat(97)}㍿` }),
+      row({ rowNumber: 3, title: "🎮".repeat(60) }),
+    ]);
+    expect(t.calls).toEqual([
+      { title: "🎮".repeat(60), platform: "ニンテンドーDS", sources: ["yahoo", "rakuten"] },
+    ]);
+    expect(t.results.map(([n]) => n)).toEqual([2, 3]);
+  });
+
   test("中断したら次の行の前で止まる", async () => {
     const t = setup(() => response([]));
     const rows = [row(), row({ rowNumber: 3 })];
