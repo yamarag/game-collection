@@ -112,6 +112,7 @@ export function PhotoPicker({
                   key={i}
                   file={file}
                   index={saved.length + i}
+                  disabled={disabled}
                   onRemove={() => {
                     setOverflow(false);
                     onChange(value.filter((_, j) => j !== i));

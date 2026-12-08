@@ -83,6 +83,20 @@ describe("PhotoPicker", () => {
     expect(screen.getByText("保存中です")).toBeInTheDocument();
   });
 
+  it("disabledReason があると、新しく選んだ写真の外すボタンも押せない", () => {
+    render(
+      <PhotoPicker
+        value={[file("a.jpg")]}
+        onChange={() => {}}
+        max={5}
+        disabledReason="保存中です"
+        saved={[{ id: "ph1", url: "https://signed.test/1" }]}
+        onRemoveSaved={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "写真2を外す" })).toBeDisabled();
+  });
+
   it("saved を渡さないと今までどおり", () => {
     render(
       <PhotoPicker value={[file("a.jpg")]} onChange={() => {}} max={5} disabledReason={null} />,
