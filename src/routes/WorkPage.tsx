@@ -24,7 +24,12 @@ import {
 import { EditionDialog } from "./detail/EditionDialog";
 import { MoveEditionDialog } from "./detail/MoveEditionDialog";
 import { TitleDialog } from "./detail/TitleDialog";
-import { saveCopyEdit, type PhotoEdit } from "./detail/imageEdits";
+import {
+  saveCopyEdit,
+  saveEditionEdit,
+  type CoverDraft,
+  type PhotoEdit,
+} from "./detail/imageEdits";
 import { FORMAT_LABELS } from "./list/labels";
 
 type DialogTarget =
@@ -77,7 +82,16 @@ export default function WorkPage() {
       saveCopyEdit({ api, relay }, a.copyId, a.input, a.edit),
   );
   const updateEdition = useCollectionMutation(
-    (api, a: { editionId: string; input: EditionInput }) => api.updateEdition(a.editionId, a.input),
+    (
+      api,
+      a: {
+        editionId: string;
+        input: EditionInput;
+        cover: CoverDraft;
+        savedKey: string | null;
+        makeCover: boolean | null;
+      },
+    ) => saveEditionEdit({ api, relay }, a.editionId, a.input, a.cover, a.savedKey, a.makeCover),
   );
   const addEdition = useCollectionMutation(
     (api, a: { workId: string; edition: EditionInput; copy: CopyInput }) =>
@@ -209,7 +223,27 @@ export default function WorkPage() {
           mode="edit"
           initial={target.edition}
           platforms={collection.platforms}
-          onSave={(input) => updateEdition.mutateAsync({ editionId: target.edition.id, input })}
+          image={{
+            savedKey: target.edition.imageKey ?? null,
+            savedUrl:
+              target.edition.imageKey != null
+                ? imageUrls.get(target.edition.imageKey)?.original
+                : undefined,
+            otherEditionHasImage: work.editions.some(
+              (e) => e.id !== target.edition.id && e.imageKey != null,
+            ),
+            isCover: work.coverImageKey != null && work.coverImageKey === target.edition.imageKey,
+          }}
+          canUpload={relay !== null}
+          onSave={(input, cover, makeCover) =>
+            updateEdition.mutateAsync({
+              editionId: target.edition.id,
+              input,
+              cover,
+              savedKey: target.edition.imageKey ?? null,
+              makeCover,
+            })
+          }
         />
       )}
       {dialog && target?.type === "moveEdition" && (

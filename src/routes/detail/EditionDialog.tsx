@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -18,7 +19,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CoverPicker } from "@/routes/register/CoverPicker";
 import { CopyFields, emptyCopyDraft, toCopyInput } from "./CopyDialog";
+import { NO_RELAY, type CoverDraft } from "./imageEdits";
 import { useSubmit } from "./useSubmit";
 
 const JAN_MESSAGE = "JANは8桁か13桁の数字で入れてください";
@@ -38,7 +41,25 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   platforms: Platform[];
 } & (
-  | { mode: "edit"; initial: Edition; onSave: (edition: EditionInput) => Promise<void> }
+  | {
+      mode: "edit";
+      initial: Edition;
+      image: {
+        savedKey: string | null;
+        savedUrl: string | undefined;
+        // この版以外に画像のある版が、作品にあるか（購入予定にだけある版も数える）
+        otherEditionHasImage: boolean;
+        // この版の画像が、作品の代表画像になっているか
+        isCover: boolean;
+      };
+      // 中継役があって、新しい画像を保存できるか
+      canUpload: boolean;
+      onSave: (
+        edition: EditionInput,
+        cover: CoverDraft,
+        makeCover: boolean | null,
+      ) => Promise<void>;
+    }
   | {
       mode: "add";
       initial?: undefined;
@@ -56,6 +77,12 @@ export function EditionDialog(props: Props) {
   const [name, setName] = useState(initial?.editionName ?? "");
   const [janText, setJanText] = useState(initial?.jan ?? "");
   const [copy, setCopy] = useState(emptyCopyDraft);
+  // パッケージ画像の下書き。保存済みの画像があれば、そのまま使う状態から始める
+  const [cover, setCover] = useState<CoverDraft>(
+    props.mode === "edit" && props.image.savedKey !== null ? { kind: "saved" } : null,
+  );
+  const [makeCover, setMakeCover] = useState(props.mode === "edit" ? props.image.isCover : false);
+  const coverCheckId = useId();
   const { pending, error, submit, guardedOpenChange } = useSubmit(onOpenChange);
   const sorted = useMemo(
     () => [...platforms].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -74,7 +101,9 @@ export function EditionDialog(props: Props) {
       jan: jan.jan,
     };
     if (props.mode === "edit") {
-      void submit(() => props.onSave(edition), "保存しました");
+      // 代表画像のチェックは、ほかの版に画像があり、保存後にこの版にも画像があるときだけ出す
+      const showCheck = props.image.otherEditionHasImage && cover !== null;
+      void submit(() => props.onSave(edition, cover, showCheck ? makeCover : null), "保存しました");
     } else if (copyInput) {
       void submit(() => props.onSave(edition, copyInput), "追加しました");
     }
@@ -143,6 +172,38 @@ export function EditionDialog(props: Props) {
               </p>
             )}
           </div>
+          {props.mode === "edit" && (
+            <div className="grid gap-3">
+              <CoverPicker
+                value={cover !== null && cover.kind !== "saved" ? cover : null}
+                onChange={setCover}
+                candidateUrl={null}
+                disabled={!props.canUpload}
+                saved={
+                  props.image.savedKey !== null
+                    ? {
+                        url: props.image.savedUrl,
+                        selected: cover?.kind === "saved",
+                        onSelect: () => setCover({ kind: "saved" }),
+                      }
+                    : undefined
+                }
+              />
+              {!props.canUpload && <p className="text-sm text-muted-foreground">{NO_RELAY}</p>}
+              {props.image.otherEditionHasImage && cover !== null && (
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id={coverCheckId}
+                    checked={makeCover}
+                    onCheckedChange={(v) => setMakeCover(v === true)}
+                  />
+                  <label htmlFor={coverCheckId} className="text-[15px]">
+                    作品の代表画像にする
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
           {mode === "add" && (
             <div className="grid gap-3 border-t pt-4">
               <p className="text-[15px] font-medium">1本目</p>

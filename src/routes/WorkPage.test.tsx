@@ -401,11 +401,12 @@ test("版を直すと updateEdition を呼ぶ", async () => {
   await user.type(name, "限定版");
   await user.click(within(dialog).getByRole("button", { name: "保存" }));
 
-  expect(api.updateEdition).toHaveBeenCalledWith("e1", {
-    platformId: "sw",
-    editionName: "限定版",
-    jan: "4902370551234",
-  });
+  expect(api.updateEdition).toHaveBeenCalledWith(
+    "e1",
+    { platformId: "sw", editionName: "限定版", jan: "4902370551234" },
+    { kind: "keep" },
+    null,
+  );
   expect(await screen.findByText("保存しました")).toBeInTheDocument();
 });
 
@@ -717,4 +718,81 @@ test("「もう1本追加」には写真の欄を出さない", async () => {
   );
   const dialog = screen.getByRole("dialog", { name: "もう1本追加" });
   expect(within(dialog).queryByText(/^写真/)).toBeNull();
+});
+
+// e1 に画像、購入予定にだけある版 e9 にも画像がある作品
+function withEditionImages(coverImageKey: string | null): Collection {
+  const [w1, ...rest] = sample.works;
+  const [e1, e2] = w1!.editions;
+  return {
+    ...sample,
+    works: [
+      {
+        ...w1!,
+        coverImageKey,
+        editions: [
+          { ...e1!, imageKey: "cover-e1" },
+          e2!,
+          {
+            id: "e9",
+            workId: "w1",
+            platformId: "ps4",
+            editionName: null,
+            jan: null,
+            imageKey: "cover-e9",
+            copies: [],
+          },
+        ],
+      },
+      ...rest,
+    ],
+  };
+}
+
+test("版を直すで、今のパッケージ画像を見本に出し、画像なしで保存すると画像を外す", async () => {
+  const user = userEvent.setup();
+  const relay = fakeSigningRelay();
+  const api = renderWork("w1", { collection: withEditionImages("cover-e1"), relay });
+  await screen.findByRole("heading", { name: "星のレーサー" });
+  await user.click(
+    within(section("Nintendo Switch 通常版")).getByRole("button", { name: "版を直す" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "版を直す" });
+  await waitFor(() =>
+    expect(within(dialog).getByRole("img", { name: "パッケージ画像" })).toHaveAttribute(
+      "src",
+      "https://r2.test/cover-e1",
+    ),
+  );
+  // 購入予定にだけある版 e9 の画像も数えるので、チェックが出る。e1 は代表なので入っている
+  expect(within(dialog).getByRole("checkbox", { name: "作品の代表画像にする" })).toBeChecked();
+  await user.click(within(dialog).getByRole("button", { name: "画像なし" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  expect(api.updateEdition).toHaveBeenCalledWith(
+    "e1",
+    { platformId: "sw", editionName: "通常版", jan: "4902370551234" },
+    { kind: "set", imageKey: null },
+    null,
+  );
+});
+
+test("代表のチェックを外して保存すると、makeCover に false を渡す", async () => {
+  const user = userEvent.setup();
+  const api = renderWork("w1", {
+    collection: withEditionImages("cover-e1"),
+    relay: fakeSigningRelay(),
+  });
+  await screen.findByRole("heading", { name: "星のレーサー" });
+  await user.click(
+    within(section("Nintendo Switch 通常版")).getByRole("button", { name: "版を直す" }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "版を直す" });
+  await user.click(within(dialog).getByRole("checkbox", { name: "作品の代表画像にする" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  expect(api.updateEdition).toHaveBeenCalledWith(
+    "e1",
+    { platformId: "sw", editionName: "通常版", jan: "4902370551234" },
+    { kind: "keep" },
+    false,
+  );
 });
