@@ -18,6 +18,21 @@ test("Shift_JIS の見本を読む", () => {
   expect(decodeCsv(sample.buffer)).toBe("タイトル,ds/3ds\r\n星のカービィ,DS\r\n");
 });
 
+test("UTF-8 に壊れたバイトが1つあっても、Shift_JIS にせず UTF-8 として読む", () => {
+  const head = new TextEncoder().encode("タイトル,機種\n星のカービィ,DS\n");
+  const tail = new TextEncoder().encode("月,3DS\n");
+  const broken = new Uint8Array([...head, 0xff, ...tail]);
+  expect(decodeCsv(broken.buffer)).toBe("タイトル,機種\n星のカービィ,DS\n�月,3DS\n");
+});
+
+// 「ﾊｻﾊｻﾊｻﾊﾞ,PS\r\n」を Shift_JIS にしたもの。半角カナの2バイトずつが UTF-8 の2バイト文字としても読める
+const HALF_WIDTH_SAMPLE = "cabbcabbcabbcade2c50530d0a";
+
+test("UTF-8 としても一部読める半角カナの Shift_JIS は、Shift_JIS として読む", () => {
+  const sample = new Uint8Array(HALF_WIDTH_SAMPLE.match(/../g)!.map((h) => parseInt(h, 16)));
+  expect(decodeCsv(sample.buffer)).toBe("ﾊｻﾊｻﾊｻﾊﾞ,PS\r\n");
+});
+
 test("囲んだ値の中のカンマ・改行・二重の引用符", () => {
   expect(parseCsv('a,b\n"x, y","1行目\n2行目"\n"say ""hi""",z')).toEqual([
     ["a", "b"],
