@@ -6,7 +6,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist", "src-tauri/target", ".superpowers", ".claude/worktrees", "node_modules"],
+    ignores: ["dist", "dist-e2e", "e2e/.output", "src-tauri/target", ".superpowers", ".claude/worktrees", "node_modules"],
   },
   {
     files: ["**/*.{ts,tsx}"],
