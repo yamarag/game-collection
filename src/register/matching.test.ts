@@ -57,6 +57,8 @@ test.each([
   "スーパーファミコンウォーズ",
   "PSPgo",
   "星のカービィ ３DS版",
+  "ゼルダの伝説 ニューファミコン版",
+  "メトロイド ゲームボーイアドバンスSP版",
 ])("cleanWorkTitle はタイトルの一部の機種の語を残す（%s）", (title) => {
   expect(cleanWorkTitle(title)).toBe(title);
 });
@@ -91,6 +93,11 @@ test.each([
   ["ポケモン for Nintendo Switch ポケットモンスター仕様", "ポケモン ポケットモンスター仕様"],
   ["逆転裁判 for Nintendo DS【Lite】", "逆転裁判 for Nintendo DS【Lite】"],
   ["逆転裁判 for Nintendo DS[Lite]", "逆転裁判 for Nintendo DS[Lite]"],
+  [
+    "Horizon Call of the Mountain for PlayStation VR2",
+    "Horizon Call of the Mountain for PlayStation VR2",
+  ],
+  ["メトロイド for ゲームボーイアドバンスSP", "メトロイド for ゲームボーイアドバンスSP"],
   ["タイトル for PS one", "タイトル"],
   ["タイトル for PlayStation ２", "タイトル for PlayStation ２"],
   ["タイトル for PlayStation５", "タイトル for PlayStation５"],
