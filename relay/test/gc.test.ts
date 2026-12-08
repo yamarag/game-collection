@@ -109,15 +109,27 @@ test("記録にあって R2 にないものは外す", async () => {
   expect(await orphans()).toEqual({});
 });
 
-test("1000件を超える一覧もカーソルで最後まで見る", async () => {
-  const keys = Array.from(
-    { length: 520 },
-    (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
-  );
-  for (const k of keys) await putPair("user-a", k, 2);
-  const res = await gc([], T0);
-  expect(res.marked).toBe(520);
-});
+// 1000件を超える一覧のテストの制限時間。
+// R2 の一覧は1回に1000件までなので、カーソルで次のページを読むことを確かめるには1000件を超える
+// オブジェクト（ここでは520組、1040件）を置く必要がある。時間はほぼすべて置く処理で、手元では
+// 置くのに約2.4秒、gc 本体は約0.04秒だった（#56）。miniflare の R2 は書き込みを1件ずつ処理するので、
+// Promise.all でまとめて置いても約2.0秒にしかならない。CI では5.2秒かかり、既定の5秒で時間切れになった。
+// CI で混んでいるときの5倍以上の余裕をとり、ほかの重いテストとそろえて30秒にする。
+const manyObjectsTimeout = 30_000;
+
+test(
+  "1000件を超える一覧もカーソルで最後まで見る",
+  async () => {
+    const keys = Array.from(
+      { length: 520 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    for (const k of keys) await putPair("user-a", k, 2);
+    const res = await gc([], T0);
+    expect(res.marked).toBe(520);
+  },
+  manyObjectsTimeout,
+);
 
 test("totalBytes は残った画像の合計", async () => {
   await putPair("user-a", K1, 100);
