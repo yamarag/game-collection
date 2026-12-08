@@ -4,7 +4,8 @@
 -- add_wishlist_item：版を指定せずに入れるとき（新しい作品・既存の作品の新しい版）、同じ JAN の版が
 --   もう購入予定にあれば、新しい版を作らず今の行を already = true で返す。同じ JAN を2つの端末から
 --   同時に入れても、作品・版・購入予定が2組できないよう、JAN ごとのロックで1つずつ動かす。
--- delete_wishlist_item：版を消すときに作品の ID を取り直す（delete_copy と同じ）。
+-- delete_wishlist_item：版を消すときに作品の ID を取り直し、最初に読んだ作品と違えば（間に版が
+--   別の作品へ移っていれば）、その作品もロックしてから空かを確かめる。
 
 -- 購入予定に入れ、{"work_id","edition_id","item_id","already"} を返す。
 -- p_edition_id があれば、その版を入れる（作品・版の引数は使わない）。その版がすでに購入予定にあれば
@@ -98,6 +99,7 @@ as $$
 declare
   v_edition_id uuid;
   v_work_id uuid;
+  v_locked_work_id uuid;
 begin
   select edition_id into v_edition_id from public.wishlist_items where id = p_item_id;
   if not found then
@@ -109,6 +111,7 @@ begin
   -- ON DELETE CASCADE で一緒に消えるのを防ぐ。
   perform 1 from public.works where id = v_work_id for update;
   perform 1 from public.editions where id = v_edition_id for update;
+  v_locked_work_id := v_work_id;
 
   -- ロックを待つ間に、ほかの画面で外されたり「買った」で登録されたりしていないか確かめ直す
   perform 1 from public.wishlist_items where id = p_item_id;
@@ -123,9 +126,13 @@ begin
     return 'item';
   end if;
 
-  -- 作品の ID は消すときに取り直す（delete_copy と同じ）。ロックの前に読んだ作品から、
-  -- 間に版が別の作品へ移っていると、移った先の作品が版なしで残るため
+  -- 作品の ID は消すときに取り直す。ロックの前に読んだ作品から、間に版が別の作品へ移っていると、
+  -- 移った先の作品が版なしで残るため。移っていたら、移った先の作品もロックしてから空かを確かめる
+  -- （ロックなしだと、確かめた後にほかの端末が足した版と1本も ON DELETE CASCADE で消える）
   delete from public.editions where id = v_edition_id returning work_id into v_work_id;
+  if v_work_id is distinct from v_locked_work_id then
+    perform 1 from public.works where id = v_work_id for update;
+  end if;
 
   if exists (select 1 from public.editions where work_id = v_work_id) then
     return 'edition';
