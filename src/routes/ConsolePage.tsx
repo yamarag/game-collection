@@ -10,6 +10,7 @@ import { PhotoStrip } from "@/components/collection/PhotoStrip";
 import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import { Button } from "@/components/ui/button";
 import { useImageUrls, type ImageUrls } from "@/images/useImageUrls";
+import { useRelayApi } from "@/relay/RelayApiContext";
 import { ConsoleModelDialog } from "./detail/ConsoleModelDialog";
 import { DeleteDialog } from "./detail/DeleteDialog";
 import {
@@ -19,6 +20,12 @@ import {
   DetailPage,
   readListSearch,
 } from "./detail/DetailPage";
+import {
+  saveConsoleModelEdit,
+  saveUnitEdit,
+  type CoverDraft,
+  type PhotoEdit,
+} from "./detail/imageEdits";
 import { UnitDialog } from "./detail/UnitDialog";
 
 type DialogTarget =
@@ -48,15 +55,24 @@ export default function ConsolePage() {
   const [leavingId, setLeavingId] = useState<string | null>(null);
   const leaving = leavingId !== null && leavingId === modelId;
 
+  const relay = useRelayApi();
   const updateModel = useCollectionMutation(
-    (api, a: { modelId: string; input: ConsoleModelInput }) =>
-      api.updateConsoleModel(a.modelId, a.input),
+    (
+      api,
+      a: {
+        modelId: string;
+        input: ConsoleModelInput;
+        cover: CoverDraft;
+        savedKey: string | null;
+      },
+    ) => saveConsoleModelEdit({ api, relay }, a.modelId, a.input, a.cover, a.savedKey),
   );
   const addUnit = useCollectionMutation((api, a: { modelId: string; input: UnitInput }) =>
     api.addConsoleUnit(a.modelId, a.input),
   );
-  const updateUnit = useCollectionMutation((api, a: { unitId: string; input: UnitInput }) =>
-    api.updateConsoleUnit(a.unitId, a.input),
+  const updateUnit = useCollectionMutation(
+    (api, a: { unitId: string; input: UnitInput; edit: PhotoEdit }) =>
+      saveUnitEdit({ api, relay }, a.unitId, a.input, a.edit),
   );
   const deleteUnit = useCollectionMutation((api, unitId: string) => api.deleteConsoleUnit(unitId));
 
@@ -133,7 +149,19 @@ export default function ConsolePage() {
           onOpenChange={onOpenChange}
           platforms={collection.platforms}
           initial={model}
-          onSave={(input) => updateModel.mutateAsync({ modelId: model.id, input })}
+          image={{
+            savedKey: model.imageKey ?? null,
+            savedUrl: model.imageKey ? imageUrls.get(model.imageKey)?.original : undefined,
+          }}
+          canUpload={relay !== null}
+          onSave={(input, cover) =>
+            updateModel.mutateAsync({
+              modelId: model.id,
+              input,
+              cover,
+              savedKey: model.imageKey ?? null,
+            })
+          }
         />
       )}
       {dialog && target?.type === "addUnit" && (
@@ -152,7 +180,10 @@ export default function ConsolePage() {
           onOpenChange={onOpenChange}
           mode="edit"
           initial={target.unit}
-          onSave={(input) => updateUnit.mutateAsync({ unitId: target.unit.id, input })}
+          photos={target.unit.photos ?? []}
+          photoUrls={imageUrls}
+          canUpload={relay !== null}
+          onSave={(input, edit) => updateUnit.mutateAsync({ unitId: target.unit.id, input, edit })}
         />
       )}
       {dialog && target?.type === "deleteUnit" && (

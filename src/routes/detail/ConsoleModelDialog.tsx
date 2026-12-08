@@ -17,7 +17,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { CoverPicker } from "@/routes/register/CoverPicker";
 import { parseJan } from "./EditionDialog";
+import { NO_RELAY, type CoverDraft } from "./imageEdits";
 import { useSubmit } from "./useSubmit";
 
 const INPUT = "h-11 rounded-[10px] px-3 text-base md:text-base";
@@ -29,13 +31,18 @@ export function ConsoleModelDialog({
   onOpenChange,
   platforms,
   initial,
+  image,
+  canUpload,
   onSave,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   platforms: Platform[];
   initial: ConsoleModel;
-  onSave: (input: ConsoleModelInput) => Promise<void>;
+  image: { savedKey: string | null; savedUrl: string | undefined };
+  // 中継役があって、新しい画像を保存できるか
+  canUpload: boolean;
+  onSave: (input: ConsoleModelInput, cover: CoverDraft) => Promise<void>;
 }) {
   const platformLabelId = useId();
   const numberId = useId();
@@ -45,6 +52,9 @@ export function ConsoleModelDialog({
   const [modelNumber, setModelNumber] = useState(initial.modelNumber ?? "");
   const [colorEdition, setColorEdition] = useState(initial.colorEdition ?? "");
   const [janText, setJanText] = useState(initial.jan ?? "");
+  const [cover, setCover] = useState<CoverDraft>(
+    image.savedKey !== null ? { kind: "saved" } : null,
+  );
   const { pending, error, submit, guardedOpenChange } = useSubmit(onOpenChange);
   const sorted = useMemo(
     () => [...platforms].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -124,6 +134,24 @@ export function ConsoleModelDialog({
               </p>
             )}
           </div>
+          <div className="grid gap-3">
+            <CoverPicker
+              value={cover !== null && cover.kind !== "saved" ? cover : null}
+              onChange={setCover}
+              candidateUrl={null}
+              disabled={!canUpload}
+              saved={
+                image.savedKey !== null
+                  ? {
+                      url: image.savedUrl,
+                      selected: cover?.kind === "saved",
+                      onSelect: () => setCover({ kind: "saved" }),
+                    }
+                  : undefined
+              }
+            />
+            {!canUpload && <p className="text-sm text-muted-foreground">{NO_RELAY}</p>}
+          </div>
         </div>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -146,12 +174,15 @@ export function ConsoleModelDialog({
               if (!jan.ok) return;
               void submit(
                 () =>
-                  onSave({
-                    platformId,
-                    modelNumber: orNull(modelNumber),
-                    colorEdition: orNull(colorEdition),
-                    jan: jan.jan,
-                  }),
+                  onSave(
+                    {
+                      platformId,
+                      modelNumber: orNull(modelNumber),
+                      colorEdition: orNull(colorEdition),
+                      jan: jan.jan,
+                    },
+                    cover,
+                  ),
                 "保存しました",
               );
             }}
