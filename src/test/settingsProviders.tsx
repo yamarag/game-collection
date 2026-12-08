@@ -6,6 +6,8 @@ import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import type { Collection } from "@/collection/types";
+import type { RelayApi } from "@/relay/client";
+import { RelayApiProvider } from "@/relay/RelayApiContext";
 import { Toaster } from "@/components/ui/sonner";
 import type { SettingsApi } from "@/settings/api";
 import { SettingsApiProvider } from "@/settings/SettingsApiContext";
@@ -53,14 +55,21 @@ const empty: Collection = { platforms: [], works: [], consoleModels: [], wishlis
 export function SettingsProviders({
   settingsApi,
   collectionApi,
+  relay = null,
   children,
 }: {
   settingsApi: SettingsApi;
   collectionApi?: CollectionApi;
+  /** 中継役。渡さなければ null（URL が設定されていないとき） */
+  relay?: RelayApi | null;
   children: ReactNode;
 }) {
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    () =>
+      new QueryClient({
+        // 画面に戻ったときの問い合わせ直しは、アプリ（createQueryClient）と同じく止めておく
+        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+      }),
   );
   const [client] = useState(() => createFakeClient(fakeSession()).client);
   const [fallback] = useState(() => fakeCollectionApi(empty).api);
@@ -68,9 +77,11 @@ export function SettingsProviders({
     <QueryClientProvider client={queryClient}>
       <AuthProvider client={client}>
         <CollectionApiProvider api={collectionApi ?? fallback}>
-          <SettingsApiProvider api={settingsApi}>
-            <MemoryRouter>{children}</MemoryRouter>
-          </SettingsApiProvider>
+          <RelayApiProvider api={relay}>
+            <SettingsApiProvider api={settingsApi}>
+              <MemoryRouter>{children}</MemoryRouter>
+            </SettingsApiProvider>
+          </RelayApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
       <Toaster />

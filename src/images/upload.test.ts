@@ -13,6 +13,7 @@ function fakeRelay() {
     fetchImage: vi.fn(async () => new Blob(["src"], { type: "image/png" })),
     uploadImage: vi.fn(async () => "key-1"),
     signImages: vi.fn(),
+    backupStatus: vi.fn(),
   } satisfies RelayApi;
 }
 

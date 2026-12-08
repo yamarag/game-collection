@@ -214,6 +214,7 @@ describe("runLookups", () => {
       fetchImage: vi.fn(),
       uploadImage: vi.fn(),
       signImages: vi.fn(),
+      backupStatus: vi.fn(),
     } satisfies RelayApi;
     const controller = new AbortController();
     // 実行をまたいで使う、最後に呼び出しを始めた時刻
