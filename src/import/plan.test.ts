@@ -187,6 +187,97 @@ describe("planImport", () => {
     });
   });
 
+  describe("購入予定から外す（wishlistItemId）", () => {
+    // 星降る丘（Switch）は購入予定にだけある版。月（Switch、JAN 11111111）は1本持っている
+    const wished: Collection = {
+      ...withJan(
+        collection([
+          work("w1", "星降る丘", [{ pf: "sw", copies: 0 }]),
+          work("w2", "月", [{ pf: "sw", copies: 1 }]),
+        ]),
+        "w2-e0",
+        "11111111",
+      ),
+      wishlistEditionIds: ["w1-e0"],
+      wishlist: [{ id: "i1", editionId: "w1-e0", memo: "", createdAt: "2026-12-01T00:00:00Z" }],
+    };
+    const csv = (over: Partial<RowDecision> = {}): RowDecision => ({
+      candidate: "csv",
+      duplicate: "skip",
+      workId: null,
+      ...over,
+    });
+
+    test("購入予定にだけある版に登録する行は、その購入予定を外す", () => {
+      expect(plan(wished, [row(2)])[0].action).toEqual({
+        kind: "register",
+        target: {
+          kind: "edition",
+          editionId: "w1-e0",
+          workTitle: "星降る丘",
+          wishlistItemId: "i1",
+        },
+      });
+    });
+
+    test("同じ購入予定の版になる後の行は外さない（外すのは最初の行だけ）", () => {
+      const result = plan(wished, [row(2), row(3)]);
+      expect(result.map((r) => r.action)).toEqual([
+        {
+          kind: "register",
+          target: {
+            kind: "edition",
+            editionId: "w1-e0",
+            workTitle: "星降る丘",
+            wishlistItemId: "i1",
+          },
+        },
+        {
+          kind: "register",
+          target: { kind: "edition", editionId: "w1-e0", workTitle: "星降る丘" },
+        },
+      ]);
+    });
+
+    test("候補を変えて別の登録先・重なりになったら外さない", () => {
+      const other = found(candidate({ title: "雲の上", jan: "22222222" }));
+      const owned = found(candidate({ title: "月", jan: "11111111" }));
+      const lookups = { 2: other, 3: owned };
+      const rows = [row(2), row(3)];
+      // CSV の内容（星降る丘）なら購入予定の版
+      const toWish = plan(wished, rows, lookups, { 2: csv(), 3: csv() });
+      expect(toWish[0].action).toMatchObject({ target: { wishlistItemId: "i1" } });
+      // 候補を選ぶと、2行目は新しい作品、3行目は持っている月との重なり
+      const changed = plan(wished, rows, lookups, {
+        2: csv({ candidate: 0 }),
+        3: csv({ candidate: 0, duplicate: "add" }),
+      });
+      expect(changed.map((r) => r.action)).toEqual([
+        { kind: "register", target: { kind: "new" } },
+        {
+          kind: "register",
+          target: { kind: "edition", editionId: "w2-e0", workTitle: "月" },
+        },
+      ]);
+      expect(changed[1].duplicate?.editionId).toBe("w2-e0");
+    });
+
+    test("購入予定にない版（1本以上持っている版）への登録は外さない", () => {
+      const result = plan(
+        wished,
+        [row(2, { title: "月", jan: "11111111" })],
+        {},
+        {
+          2: csv({ duplicate: "add" }),
+        },
+      );
+      expect(result[0].action).toEqual({
+        kind: "register",
+        target: { kind: "edition", editionId: "w2-e0", workTitle: "月" },
+      });
+    });
+  });
+
   test("似たタイトルの作品は similarWorks に出し、初期値は new、workId を選ぶと work", () => {
     const c = collection([work("w1", "星降る丘", [{ pf: "ps4", copies: 1 }])]);
     expect(plan(c, [row(2)])[0]).toMatchObject({

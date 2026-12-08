@@ -14,9 +14,17 @@ export type RowProgress = {
   error: string | null;
   /** パッケージ画像を保存できなかった */
   coverFailed: boolean;
+  /** 登録と一緒に購入予定から外した */
+  wishlistRemoved: boolean;
 };
 
-const EMPTY: RowProgress = { registered: 0, editionId: null, error: null, coverFailed: false };
+const EMPTY: RowProgress = {
+  registered: 0,
+  editionId: null,
+  error: null,
+  coverFailed: false,
+  wishlistRemoved: false,
+};
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -63,12 +71,17 @@ export async function registerPlan(opts: {
     opts.onProgress(rowNumber, progress);
   };
 
-  // 作った版の ID を受け取るため、P4 の登録の処理に渡す API を包む
+  // 登録した版の ID を受け取るため、P4 の登録の処理に渡す API を包む
   let createdEditionId: string | null;
   const api: CollectionApi = {
     ...opts.api,
     registerSoftware: async (input) => {
       const result = await opts.api.registerSoftware(input);
+      createdEditionId = result.editionId;
+      return result;
+    },
+    registerPurchase: async (wishlistItemId, input) => {
+      const result = await opts.api.registerPurchase(wishlistItemId, input);
       createdEditionId = result.editionId;
       return result;
     },
@@ -83,6 +96,7 @@ export async function registerPlan(opts: {
     while (progress.registered < row.count) {
       if (opts.signal.aborted) return;
       let target: RegisterTarget | { kind: "edition"; editionId: string } = action.target;
+      // 購入予定から外すのは1本目だけ。2本目からと、外した後のやり直しは、その版に足す
       if (progress.editionId) {
         target = { kind: "edition", editionId: progress.editionId };
       } else if (target.kind === "row") {
@@ -97,6 +111,8 @@ export async function registerPlan(opts: {
         target = { kind: "edition", editionId };
       }
 
+      const wishlistItemId =
+        target.kind === "edition" && "wishlistItemId" in target ? target.wishlistItemId : undefined;
       const draft: RegistrationDraft = {
         kind: "soft",
         target: draftTarget(target, resolved),
@@ -113,6 +129,7 @@ export async function registerPlan(opts: {
         sourceRef: resolved.sourceRef,
         cover: resolved.imageUrl ? { kind: "url", url: resolved.imageUrl } : null,
         photos: [],
+        ...(wishlistItemId ? { wishlistItemId } : {}),
       };
       try {
         createdEditionId = null;
@@ -122,6 +139,7 @@ export async function registerPlan(opts: {
           editionId: createdEditionId ?? progress.editionId,
           error: null,
           coverFailed: progress.coverFailed || result.coverFailed,
+          wishlistRemoved: progress.wishlistRemoved || wishlistItemId !== undefined,
         };
         report(row.rowNumber, progress);
       } catch (error) {

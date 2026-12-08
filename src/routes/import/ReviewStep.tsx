@@ -418,7 +418,16 @@ function TargetCell({
   if (action.kind === "skip") return <span className="text-muted-foreground">{action.reason}</span>;
   const { target } = action;
   if (target.kind === "row") return <span>{target.rowNumber}行目と同じ版</span>;
-  if (target.kind === "edition") return <span>購入予定にある版</span>;
+  if (target.kind === "edition") {
+    return (
+      <div className="grid gap-1">
+        <span>購入予定にある版</span>
+        {target.wishlistItemId && (
+          <span className="text-xs text-muted-foreground">購入予定から外します</span>
+        )}
+      </div>
+    );
+  }
   if (similarWorks.length > 0 && !locked) {
     return (
       <ChoiceSelect

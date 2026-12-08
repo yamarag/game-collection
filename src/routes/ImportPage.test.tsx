@@ -72,6 +72,10 @@ function setup(
     registerSoftware: vi.fn(
       opts.registerSoftware ?? (async () => ({ workId: `w${++n}`, editionId: `e${n}` })),
     ),
+    registerPurchase: vi.fn(async (_itemId: string, input: SoftwareRegistration) => ({
+      workId: "w",
+      editionId: input.target.kind === "edition" ? input.target.editionId : "x",
+    })),
   };
   const relay = {
     lookup: vi.fn(async (req: LookupRequest) => (opts.lookup ?? lookupByTitle)(req)),
@@ -292,6 +296,80 @@ test("パッケージ画像を保存できなかった行を、行番号とタ�
   expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
   expect(rows).toHaveTextContent("2行目");
   expect(rows).toHaveTextContent("星 公式");
+});
+
+// 星（DS）と雲（DS）は購入予定にだけある版
+const wished: Collection = {
+  ...empty,
+  works: ["星", "雲"].map((title, i) =>
+    makeWork({
+      id: `w${i}`,
+      title,
+      editions: [makeEdition({ id: `e${i}`, workId: `w${i}`, platformId: "ds", copies: [] })],
+    }),
+  ),
+  wishlistEditionIds: ["e0", "e1"],
+  wishlist: [
+    { id: "i0", editionId: "e0", memo: "", createdAt: "2026-12-01T00:00:00Z" },
+    { id: "i1", editionId: "e1", memo: "", createdAt: "2026-12-01T00:00:00Z" },
+  ],
+};
+
+async function decideCandidate(
+  user: ReturnType<typeof userEvent.setup>,
+  rowNumber: number,
+  name: string | RegExp,
+) {
+  await user.click(screen.getByRole("button", { name: `${rowNumber}行目の候補を選ぶ` }));
+  const dialog = await screen.findByRole("dialog");
+  await user.click(within(dialog).getByRole("radio", { name }));
+  await user.click(within(dialog).getByRole("button", { name: "決める" }));
+}
+
+const rowOf = (rowNumber: number) =>
+  screen.getAllByRole("row").find((r) => r.querySelector("td")?.textContent === String(rowNumber))!;
+
+test("購入予定にだけある版に登録する行には「購入予定から外します」と出し、登録先が変わると消す", async () => {
+  const { user } = setup({ collection: wished });
+  await upload(user);
+  await startLookups(user);
+  // 星は候補（星 公式）が選ばれていて、購入予定の版には登録しない
+  expect(within(rowOf(2)).queryByText("購入予定から外します")).not.toBeInTheDocument();
+  await decideCandidate(user, 2, /CSV の内容/);
+  expect(within(rowOf(2)).getByText("購入予定から外します")).toBeInTheDocument();
+  await decideCandidate(user, 2, /星 公式/);
+  expect(within(rowOf(2)).queryByText("購入予定から外します")).not.toBeInTheDocument();
+  await decideCandidate(user, 2, /CSV の内容/);
+  await decideCandidate(user, 2, "この行は取り込まない");
+  expect(within(rowOf(2)).queryByText("購入予定から外します")).not.toBeInTheDocument();
+});
+
+test("購入予定の版に登録すると購入予定から外し、外した本数を結果に出す", async () => {
+  const { user, api } = setup({ collection: wished });
+  await upload(user);
+  await startLookups(user);
+  await user.click(screen.getByRole("button", { name: "未選択の行をCSVの内容で登録" }));
+  // 雲（4行目）は見つからないので CSV の内容になり、購入予定の版に登録する
+  expect(within(rowOf(4)).getByText("購入予定から外します")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "4本を登録する" }));
+  expect(await screen.findByText("4本を登録しました")).toBeInTheDocument();
+  expect(api.registerPurchase).toHaveBeenCalledTimes(1);
+  expect(api.registerPurchase).toHaveBeenCalledWith(
+    "i1",
+    expect.objectContaining({ target: { kind: "edition", editionId: "e1" } }),
+  );
+  expect(screen.getByText(/購入予定から外した 1本/)).toBeInTheDocument();
+});
+
+test("購入予定から外さなかったときは、結果に外した本数を出さない", async () => {
+  const { user, api } = setup();
+  await upload(user);
+  await startLookups(user);
+  await user.click(screen.getByRole("button", { name: "未選択の行をCSVの内容で登録" }));
+  await user.click(screen.getByRole("button", { name: "4本を登録する" }));
+  expect(await screen.findByText("4本を登録しました")).toBeInTheDocument();
+  expect(api.registerPurchase).not.toHaveBeenCalled();
+  expect(screen.queryByText(/購入予定から外した/)).not.toBeInTheDocument();
 });
 
 test("段が変わったら画面の上に戻す", async () => {
