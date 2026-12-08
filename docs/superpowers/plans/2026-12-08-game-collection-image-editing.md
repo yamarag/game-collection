@@ -14,7 +14,7 @@
 
 - このプルリクエストはイシュー #31 だけ。ほかの直し（#32 の機種の欄の高さなど）は混ぜない
 - 新しい関数は `language plpgsql security invoker set search_path = ''`。対象がなければ `raise exception '... not found' using errcode = 'P0002'`。実行権は `public`・`anon` から外し、`authenticated` に付ける
-- テーブル定義とトリガーは変えない。足すのは関数のマイグレーション `supabase/migrations/20261208120000_image_editing_functions.sql` だけ
+- テーブル定義とトリガーは変えない。足すのは関数のマイグレーション `supabase/migrations/20261208130000_image_editing_functions.sql` だけ
 - 手元の Supabase は共有している。マイグレーションは `mise exec -- supabase migration up` で足すだけ。`supabase db reset` はしない。動いていない・ポートがぶつかるときは自分で起動せず、持ち主に知らせる
 - 登録画面の部品（`src/routes/register/PhotoPicker.tsx`・`CoverPicker.tsx`）は、任意の引数を足すだけにする。登録画面（`FormStep.tsx`・`WishFormStep.tsx`・`src/register/save.ts`）は変えない（#36 が別のセッションで登録画面を触っている）。変えた内容はプルリクエストの本文に書く
 - 画面の文言（設計書のとおり）：「保存すると写真はすべて外れます」「ダウンロード版には写真を付けられません」「中継役のURLが設定されていないので、画像は付けられません」「元の画像に戻す」「作品の代表画像にする」「画像を保存できませんでした：…」「写真は5枚までです」
@@ -34,7 +34,7 @@
 ### Task 1: データベースの関数
 
 **Files:**
-- Create: `supabase/migrations/20261208120000_image_editing_functions.sql`
+- Create: `supabase/migrations/20261208130000_image_editing_functions.sql`
 - Create: `supabase/tests/23_image_editing_functions.test.sql`
 
 **Interfaces:**
@@ -86,7 +86,7 @@ Expected: PASS（既存のテストも含めてすべて）
 - [ ] **Step 5: コミット**
 
 ```bash
-git add supabase/migrations/20261208120000_image_editing_functions.sql supabase/tests/23_image_editing_functions.test.sql
+git add supabase/migrations/20261208130000_image_editing_functions.sql supabase/tests/23_image_editing_functions.test.sql
 git commit -m "feat(db): add update_copy, update_console_unit and update_edition functions"
 ```
 
