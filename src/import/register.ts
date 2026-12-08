@@ -87,6 +87,19 @@ export async function registerPlan(opts: {
     },
   };
 
+  // 外す購入予定（版ごと）。計画では最初の行に付くが、その行が失敗しても同じ版に登録できた
+  // 行で外せるよう、実際に最初に登録できた1本で外す。やり直しでは、もう外したものを除く
+  const toUnwish = new Map<string, string>();
+  for (const { action } of opts.plan) {
+    if (action.kind === "register" && action.target.kind === "edition") {
+      const { editionId, wishlistItemId } = action.target;
+      if (wishlistItemId) toUnwish.set(editionId, wishlistItemId);
+    }
+  }
+  for (const p of Object.values(current)) {
+    if (p.wishlistRemoved && p.editionId) toUnwish.delete(p.editionId);
+  }
+
   for (const planned of opts.plan) {
     const row = rowsByNumber.get(planned.rowNumber);
     const { action, resolved } = planned;
@@ -96,7 +109,6 @@ export async function registerPlan(opts: {
     while (progress.registered < row.count) {
       if (opts.signal.aborted) return;
       let target: RegisterTarget | { kind: "edition"; editionId: string } = action.target;
-      // 購入予定から外すのは1本目だけ。2本目からと、外した後のやり直しは、その版に足す
       if (progress.editionId) {
         target = { kind: "edition", editionId: progress.editionId };
       } else if (target.kind === "row") {
@@ -111,8 +123,7 @@ export async function registerPlan(opts: {
         target = { kind: "edition", editionId };
       }
 
-      const wishlistItemId =
-        target.kind === "edition" && "wishlistItemId" in target ? target.wishlistItemId : undefined;
+      const wishlistItemId = target.kind === "edition" ? toUnwish.get(target.editionId) : undefined;
       const draft: RegistrationDraft = {
         kind: "soft",
         target: draftTarget(target, resolved),
@@ -134,6 +145,7 @@ export async function registerPlan(opts: {
       try {
         createdEditionId = null;
         const result = await saveRegistration({ api, relay: opts.relay, codec: opts.codec }, draft);
+        if (target.kind === "edition") toUnwish.delete(target.editionId);
         progress = {
           registered: progress.registered + 1,
           editionId: createdEditionId ?? progress.editionId,

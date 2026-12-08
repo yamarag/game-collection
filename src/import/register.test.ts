@@ -324,3 +324,51 @@ test("wishlistItemId のない既存の版への登録は、購入予定から�
   expect(api.registerSoftware).toHaveBeenCalledTimes(1);
   expect(progress[2]).toMatchObject({ registered: 1, wishlistRemoved: false });
 });
+
+test("同じ購入予定の版の最初の行が失敗したら、後の行の登録で購入予定から外す", async () => {
+  const api = fakeApi();
+  api.registerPurchase.mockRejectedValueOnce(new Error("つながりませんでした"));
+  const { progress } = await run(
+    [
+      planned(2, { kind: "edition", editionId: "e9", workTitle: "星降る丘", wishlistItemId: "i1" }),
+      planned(3, { kind: "edition", editionId: "e9", workTitle: "星降る丘" }),
+    ],
+    [row(2), row(3, { count: 2 })],
+    { api },
+  );
+  expect(api.registerPurchase).toHaveBeenCalledTimes(2);
+  expect(api.registerPurchase).toHaveBeenLastCalledWith("i1", expect.anything());
+  expect(api.registerSoftware).toHaveBeenCalledTimes(1);
+  expect(progress[2]).toMatchObject({ registered: 0, wishlistRemoved: false });
+  expect(progress[3]).toMatchObject({ registered: 2, wishlistRemoved: true });
+});
+
+test("やり直し：後の行で購入予定から外した後は、最初の行も版に足すだけ", async () => {
+  const { api, targets } = await run(
+    [
+      planned(2, { kind: "edition", editionId: "e9", workTitle: "星降る丘", wishlistItemId: "i1" }),
+      planned(3, { kind: "edition", editionId: "e9", workTitle: "星降る丘" }),
+    ],
+    [row(2), row(3)],
+    {
+      progress: {
+        2: {
+          registered: 0,
+          editionId: null,
+          error: "だめ",
+          coverFailed: false,
+          wishlistRemoved: false,
+        },
+        3: {
+          registered: 1,
+          editionId: "e9",
+          error: null,
+          coverFailed: false,
+          wishlistRemoved: true,
+        },
+      },
+    },
+  );
+  expect(api.registerPurchase).not.toHaveBeenCalled();
+  expect(targets).toEqual([{ kind: "edition", editionId: "e9" }]);
+});
