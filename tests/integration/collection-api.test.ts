@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, test } from "vitest";
+import { fetchAllRows } from "../../relay/src/backup/supabase-rest";
+import { takeSnapshot } from "../../relay/src/backup/tables";
+import { referencedImages } from "../../relay/src/images/references";
 import { createUser } from "../../scripts/create-user";
 import { createCollectionApi } from "../../src/collection/api";
 import { createUserTracker, secretKey, signedInClient, uniqueEmail, url } from "./helpers";
@@ -13,7 +16,7 @@ async function setup() {
   const { userId } = await createUser({ url, secretKey, email, password });
   users.track(userId);
   const client = await signedInClient(email, password);
-  return { client, api: createCollectionApi(client) };
+  return { userId, client, api: createCollectionApi(client) };
 }
 
 const edition = (platformId: string) => ({ platformId, editionName: null, jan: null });
@@ -99,6 +102,58 @@ test("deleteCopy・moveEdition・addEdition が関数を呼び、結果を返す
   const copyOf = (editionId: string) => copies.find((c) => c.editionId === editionId)!;
   expect(await api.deleteCopy(copyOf(e2).id)).toBe("work");
   expect(await api.deleteCopy(copyOf(e1).id)).toBe("work");
+});
+
+test("deleteCopy で消えた版が代表だった画像は、代表から外れて中継役の削除の対象になる（#59）", async () => {
+  const { userId, client, api } = await setup();
+  const { data: platforms } = await client
+    .from("platforms")
+    .select("id")
+    .order("sort_order")
+    .limit(2);
+  const [first, second] = platforms!.map((p) => p.id as string);
+  const oldKey = `old-${randomUUID()}`;
+  const otherKey = `other-${randomUUID()}`;
+  const { data: w } = await client
+    .from("works")
+    .insert({ title: "代表", cover_image_key: oldKey })
+    .select("id")
+    .single();
+  const { data: e1 } = await client
+    .from("editions")
+    .insert({ work_id: w!.id, platform_id: first, image_key: oldKey })
+    .select("id")
+    .single();
+  await client
+    .from("editions")
+    .insert({ work_id: w!.id, platform_id: second, image_key: otherKey });
+  const { data: c } = await client
+    .from("copies")
+    .insert({
+      edition_id: e1!.id,
+      format: "package",
+      condition: 3,
+      has_box: true,
+      has_manual: true,
+    })
+    .select("id")
+    .single();
+
+  expect(await api.deleteCopy(c!.id)).toBe("edition");
+
+  const { data: after } = await client
+    .from("works")
+    .select("cover_image_key")
+    .eq("id", w!.id)
+    .single();
+  expect(after!.cover_image_key).toBe(otherKey);
+  const snapshot = await takeSnapshot(
+    (table) => fetchAllRows(table, { supabaseUrl: url, secretKey, fetch: globalThis.fetch }),
+    new Date(),
+  );
+  const refs = referencedImages(snapshot);
+  expect(refs.has(`${userId}/${oldKey}`)).toBe(false);
+  expect(refs.has(`${userId}/${otherKey}`)).toBe(true);
 });
 
 test("fetchCollection は max_rows（1000）を超える作品も取りこぼさない", async () => {
