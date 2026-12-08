@@ -376,6 +376,26 @@ test("保存すると番号の欄に戻り、入力は空になる", async () =>
   expect(api.fetchCollection).toHaveBeenCalledTimes(2);
 });
 
+test("保存の後の読み直しに失敗したら注意を出し、読み直せたら消す", async () => {
+  const api = fakeApi();
+  api.fetchCollection
+    .mockResolvedValueOnce(empty)
+    .mockRejectedValueOnce(new Error("network"))
+    .mockResolvedValue(empty);
+  renderPage({ api });
+  const user = await searchJan("4902370548495");
+  await registerFirstCandidate(user);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(
+    "持っているものを読み直せませんでした。このまま同じものを登録すると、2本目として追加できず別の作品になることがあります",
+  );
+  // 次の登録には進める
+  expect(screen.getByLabelText("JAN（バーコードの数字）")).toBeInTheDocument();
+  await user.click(within(alert).getByRole("button", { name: "もう一度読み込む" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(api.fetchCollection).toHaveBeenCalledTimes(3);
+});
+
 test("同じ JAN を続けて登録すると、2本目では1本目の版への追加が候補に出る", async () => {
   const api = fakeApi();
   const registered: Collection = {
