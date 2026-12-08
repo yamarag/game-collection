@@ -57,6 +57,15 @@ test.each([
   expect(cleanWorkTitle(title)).toBe(title);
 });
 
+// for の後の機種名は、全体を認識できるときだけ除く（途中で切らない）
+test.each([
+  ["グランツーリスモ7 for PlayStation®5", "グランツーリスモ7 for PlayStation®5"],
+  ["タイトル for Nintendo DS Lite", "タイトル for Nintendo DS Lite"],
+  ["ペルソナ5 ロイヤル for Nintendo Switch【特典付き】", "ペルソナ5 ロイヤル 【特典付き】"],
+])("cleanWorkTitle は for の後の機種名を途中で切らない（%s）", (title, expected) => {
+  expect(cleanWorkTitle(title)).toBe(expected);
+});
+
 test("titleKey は古い機種の語が付いた商品名と付かないタイトルを同じ形にする", () => {
   expect(titleKey("星のカービィ -DS")).toBe(titleKey("星のカービィ"));
   expect(titleKey("逆転裁判【DS】")).toBe(titleKey("逆転裁判"));
