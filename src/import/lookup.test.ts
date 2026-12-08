@@ -132,6 +132,25 @@ describe("classifyLookup", () => {
     );
     expect(result).toEqual({ status: "not_found" });
   });
+
+  test("候補がなく、どれかの取得元が rate_limited なら、ほかが empty でも理由を付けて error", () => {
+    const result = classifyLookup(
+      response(
+        [],
+        [
+          { source: "yahoo", status: "empty" },
+          { source: "rakuten", status: "rate_limited" },
+        ],
+      ),
+      row(),
+      platforms,
+    );
+    expect(result).toEqual({
+      status: "error",
+      message:
+        "楽天が回数の制限にかかりました。少し待ってから、失敗した行をもう一度問い合わせてください",
+    });
+  });
 });
 
 describe("runLookups", () => {
@@ -226,6 +245,21 @@ describe("runLookups", () => {
 
   test("rate_limited が続けば3回やり直した後に error", async () => {
     const t = setup(() => response([], [{ source: "rakuten", status: "rate_limited" }]));
+    await t.run([row()]);
+    expect(t.calls).toHaveLength(4);
+    expect(t.results[0][1].status).toBe("error");
+  });
+
+  test("rate_limited のやり直しが尽きたら、別の取得元が empty でも not_found にせず error", async () => {
+    const t = setup(() =>
+      response(
+        [],
+        [
+          { source: "yahoo", status: "empty" },
+          { source: "rakuten", status: "rate_limited" },
+        ],
+      ),
+    );
     await t.run([row()]);
     expect(t.calls).toHaveLength(4);
     expect(t.results[0][1].status).toBe("error");

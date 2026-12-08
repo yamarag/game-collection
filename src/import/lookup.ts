@@ -2,6 +2,7 @@
 import type { Candidate, LookupResponse, SourceId } from "../../relay/src/api-types";
 import { normalizeTitleQuery } from "../../relay/src/sources/normalize";
 import type { Platform } from "@/collection/types";
+import { SOURCE_LABELS } from "@/register/labels";
 import { matchPlatform, titleKey } from "@/register/matching";
 import { RelayError, type LookupRequest, type RelayApi } from "@/relay/client";
 import type { ImportRow } from "./mapping";
@@ -30,7 +31,8 @@ export class LookupStopped extends Error {
 
 /**
  * 問い合わせの結果を分ける。その行の機種の候補（なければ機種の分からない候補）を対象にし、
- * 1件か、タイトルが同じものが1件なら found、2件以上なら multiple
+ * 1件か、タイトルが同じものが1件なら found、2件以上なら multiple。候補がなく、回数の制限に
+ * かかった取得元があれば、ほかの取得元が見つからなくても error（その取得元では探せていないため）
  */
 export function classifyLookup(
   response: LookupResponse,
@@ -39,12 +41,18 @@ export function classifyLookup(
 ): LookupResult {
   const { candidates, attempts } = response;
   if (candidates.length === 0) {
+    const limited = attempts.filter((a) => a.status === "rate_limited");
+    if (limited.length > 0) {
+      const names = limited.map((a) => SOURCE_LABELS[a.source]).join("・");
+      return {
+        status: "error",
+        message: `${names}が回数の制限にかかりました。少し待ってから、失敗した行をもう一度問い合わせてください`,
+      };
+    }
     const searched = attempts.filter(
       (a) => a.status !== "unsupported" && a.status !== "not_configured",
     );
-    const failed =
-      searched.length > 0 &&
-      searched.every((a) => a.status === "error" || a.status === "rate_limited");
+    const failed = searched.length > 0 && searched.every((a) => a.status === "error");
     return failed ? { status: "error", message: SOURCES_FAILED } : { status: "not_found" };
   }
 
