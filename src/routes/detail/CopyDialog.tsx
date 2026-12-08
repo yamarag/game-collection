@@ -209,13 +209,16 @@ export function CopyDialog(props: CopyDialogProps) {
   const photoSection = (() => {
     if (props.mode !== "edit") return null;
     const kept = props.photos.filter((p) => keptIds.includes(p.id));
-    const reason = !props.canUpload
-      ? NO_RELAY
-      : draft.format === "download"
-        ? kept.length > 0
-          ? "保存すると写真はすべて外れます"
-          : "ダウンロード版には写真を付けられません"
-        : null;
+    // 写真が外れる警告は、中継役がなくても出す
+    const downloading = draft.format === "download";
+    const reason =
+      downloading && kept.length > 0
+        ? "保存すると写真はすべて外れます"
+        : !props.canUpload
+          ? NO_RELAY
+          : downloading
+            ? "ダウンロード版には写真を付けられません"
+            : null;
     return (
       <PhotoPicker
         value={newFiles}

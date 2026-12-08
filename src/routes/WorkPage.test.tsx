@@ -666,17 +666,36 @@ test("写真のない1本をダウンロード版にすると、付けられな�
   expect(within(dialog).getByRole("button", { name: "写真を選ぶ" })).toBeDisabled();
 });
 
-test("パッケージ版に戻すと、外す前の写真の並びに戻る", async () => {
+test("パッケージ版に戻すと、外していない写真と新しい写真がそのまま戻る", async () => {
   const relay = fakeSigningRelay();
   renderWork("w1", { collection: withPhoto(), relay });
   const { user, dialog } = await openCopyEdit();
-  await user.click(within(dialog).getByRole("button", { name: "写真1を外す" }));
-  expect(within(dialog).getByRole("group", { name: "写真（0/5）" })).toBeInTheDocument();
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  expect(within(dialog).getByRole("group", { name: "写真（2/5）" })).toBeInTheDocument();
   await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
-  // 外した後なので、残っている写真はなく「付けられません」になる
+  await user.click(within(dialog).getByRole("radio", { name: "パッケージ" }));
+  expect(within(dialog).getByRole("group", { name: "写真（2/5）" })).toBeInTheDocument();
+  expect(within(dialog).getByRole("button", { name: "写真1を外す" })).toBeEnabled();
+});
+
+test("外した写真は、ダウンロード版を経由してもパッケージ版に戻したときに外れたまま", async () => {
+  renderWork("w1", { collection: withPhoto(), relay: fakeSigningRelay() });
+  const { user, dialog } = await openCopyEdit();
+  await user.click(within(dialog).getByRole("button", { name: "写真1を外す" }));
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
   expect(within(dialog).getByText("ダウンロード版には写真を付けられません")).toBeInTheDocument();
   await user.click(within(dialog).getByRole("radio", { name: "パッケージ" }));
   expect(within(dialog).getByRole("group", { name: "写真（0/5）" })).toBeInTheDocument();
+});
+
+test("中継役がなくても、写真が残っているダウンロード版には外れる警告を出す", async () => {
+  renderWork("w1", { collection: withPhoto() });
+  const { user, dialog } = await openCopyEdit();
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  expect(within(dialog).getByText("保存すると写真はすべて外れます")).toBeInTheDocument();
 });
 
 test("中継役がないと、写真の欄に理由を出して押せない", async () => {
@@ -686,6 +705,7 @@ test("中継役がないと、写真の欄に理由を出して押せない", as
     within(dialog).getByText("中継役のURLが設定されていないので、画像は付けられません"),
   ).toBeInTheDocument();
   expect(within(dialog).getByRole("button", { name: "写真を選ぶ" })).toBeDisabled();
+  expect(within(dialog).getByRole("button", { name: "写真1を外す" })).toBeDisabled();
 });
 
 test("「もう1本追加」には写真の欄を出さない", async () => {
