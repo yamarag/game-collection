@@ -93,7 +93,7 @@ type DbError = { message: string; code?: string } | null;
 
 // Supabase のエラーを日本語の Error にして投げる
 function check(error: DbError, prefix: string): void {
-  if (error?.code === NOT_FOUND_CODE) throw new Error(notFound);
+  if (error?.code === NOT_FOUND_CODE) throw new NotFoundError();
   if (error) throw new Error(`${prefix}：${error.message}`);
 }
 const saveFailed = "保存できませんでした";
@@ -101,6 +101,14 @@ const deleteFailed = "削除できませんでした";
 // 関数が対象の行を見つけられなかったときの Postgres のエラーコード
 const NOT_FOUND_CODE = "P0002";
 const notFound = "対象が見つかりません。ほかの画面で消された可能性があります。";
+
+/** 関数が対象の行を見つけられなかった（ほかの画面で消された）。画面はこれを見て読み直す */
+export class NotFoundError extends Error {
+  constructor() {
+    super(notFound);
+    this.name = "NotFoundError";
+  }
+}
 const loadFailed = "読み込めませんでした";
 
 export function toCopyRow(input: CopyInput) {

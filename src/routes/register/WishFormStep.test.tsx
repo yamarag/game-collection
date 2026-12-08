@@ -30,8 +30,12 @@ vi.mock("@/images/resize", async (orig) => ({
   }),
 }));
 
-function renderForm(data: Collection = collection([]), cand: Candidate | null = candidate) {
-  const api = { addWishlistItem: vi.fn(async () => ({ itemId: "i1", already: false })) };
+function renderForm(
+  data: Collection = collection([]),
+  cand: Candidate | null = candidate,
+  already = false,
+) {
+  const api = { addWishlistItem: vi.fn(async () => ({ itemId: "i1", already })) };
   const relay = {
     lookup: vi.fn(),
     fetchImage: vi.fn(async () => new Blob(["img"], { type: "image/jpeg" })),
@@ -117,4 +121,22 @@ test("購入予定にある版は選べない", async () => {
   expect(option).toBeDisabled();
   const group = screen.getByRole("group", { name: "登録先" });
   expect(within(group).getByRole("radio", { name: "新しい作品として追加" })).toBeEnabled();
+});
+
+test("もう購入予定に入っていたら、そう知らせる", async () => {
+  const { user } = renderForm(collection([]), candidate, true);
+  await user.click(screen.getByRole("button", { name: "購入予定に追加" }));
+  expect(await screen.findByText("もう購入予定に入っています")).toBeInTheDocument();
+});
+
+test("もう購入予定に入っていたら、入力したメモは保存していないと知らせる", async () => {
+  const { onSaved, user } = renderForm(collection([]), candidate, true);
+  await user.type(screen.getByLabelText("メモ"), "安ければ");
+  await user.click(screen.getByRole("button", { name: "購入予定に追加" }));
+  expect(
+    await screen.findByText(
+      "もう購入予定に入っています。入力したメモは保存していないので、購入予定の画面で直してください",
+    ),
+  ).toBeInTheDocument();
+  expect(onSaved).toHaveBeenCalled();
 });

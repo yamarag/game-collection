@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createCollectionApi } from "./api";
+import { createCollectionApi, NotFoundError } from "./api";
 
 // from(table).update(row).eq("id", id).select("id") と insert(row)、rpc を記録する偽クライアント
 function fakeTableClient(
@@ -93,7 +93,15 @@ test("RPC が P0002 を返したら、見つからない旨の日本語にする
   const api = createCollectionApi(client);
   await expect(api.deleteCopy("c1")).rejects.toThrow(notFound);
   await expect(api.moveEdition("e1", null)).rejects.toThrow(notFound);
+  // 画面が「見つからない」ときだけ読み直せるよう、ほかの失敗と見分けられる型にする
+  await expect(api.registerPurchase("i1", purchaseInput)).rejects.toBeInstanceOf(NotFoundError);
 });
+
+const purchaseInput = {
+  target: { kind: "edition" as const, editionId: "e1" },
+  copy: { format: "download" as const, memo: "" },
+  photoKeys: [],
+};
 
 const swEdition = { platformId: "sw", editionName: "限定版", jan: "4902370548495" };
 

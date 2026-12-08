@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { Candidate } from "../../../relay/src/api-types";
+import { NotFoundError } from "@/collection/api";
 import { useCollectionApi } from "@/collection/CollectionApiContext";
 import { consoleTitle } from "@/collection/shelf";
 import type { Collection } from "@/collection/types";
@@ -58,7 +59,7 @@ const trimOrNull = (text: string) => (text.trim() === "" ? null : text.trim());
 
 /**
  * 「買った」の登録先：購入予定の版（初期値）と、同じ作品の別の版（違う版を買ったとき）。
- * 版が見つからなければ null（普通の登録と同じ候補にする）
+ * 版が見つからなければ null。呼ぶ側（RegisterPage）が、版が読めているときだけ「買った」で開く
  */
 function purchaseTargets(collection: Collection, editionId: string): RegistrationTarget[] | null {
   for (const work of collection.works) {
@@ -87,6 +88,7 @@ export function FormStep({
   onSaved,
   onBack,
   purchase,
+  onPurchaseGone,
 }: {
   candidate: Candidate | null;
   /** 候補を選ばずに手入力にしたときの、探した内容（JAN・タイトル・機種を入れておく） */
@@ -96,6 +98,8 @@ export function FormStep({
   onBack: () => void;
   /** 購入予定の「買った」から来たとき。ソフトに固定し、保存したら購入予定から外す */
   purchase?: { itemId: string; editionId: string };
+  /** 「買った」の保存が、購入予定が見つからずに失敗したとき（呼ぶ側が読み直して、見つからない旨を出す） */
+  onPurchaseGone?: () => void;
 }) {
   const api = useCollectionApi();
   const relay = useRelayApi();
@@ -227,6 +231,11 @@ export function FormStep({
       else toast.success(done);
       onSaved();
     } catch (e) {
+      // 同じ入力のままもう一度保存しても同じ失敗になるので、入力の段を閉じてもらう
+      if (purchase && onPurchaseGone && e instanceof NotFoundError) {
+        onPurchaseGone();
+        return;
+      }
       setError(e instanceof Error ? e.message : "保存できませんでした");
       setPending(false);
     }
