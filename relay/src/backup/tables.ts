@@ -49,7 +49,10 @@ export const REFERENCES: ReadonlyArray<{ table: TableName; column: string; paren
   { table: "wishlist_items", column: "edition_id", parent: "editions" },
 ];
 
-/** 参照先の行がない参照を「表.列=値」で返す。空なら、戻すときに外部キーで止まらない */
+/**
+ * 参照先の行がない参照を「表.列（参照先のない行の数）」で返す。空なら、戻すときに外部キーで止まらない。
+ * メッセージはログや設定画面、戻しのスクリプトの標準エラーに出るので、行や参照先の ID（アプリのデータ）は含めない
+ */
 export function danglingReferences(tables: Partial<Record<TableName, Row[]>>): string[] {
   const ids = new Map<TableName, Set<unknown>>();
   const idsOf = (table: TableName) => {
@@ -62,12 +65,12 @@ export function danglingReferences(tables: Partial<Record<TableName, Row[]>>): s
   };
   const dangling: string[] = [];
   for (const { table, column, parent } of REFERENCES) {
+    let count = 0;
     for (const row of tables[table] ?? []) {
       const value = row[column];
-      if (value != null && !idsOf(parent).has(value)) {
-        dangling.push(`${table}.${column}=${String(value)}`);
-      }
+      if (value != null && !idsOf(parent).has(value)) count++;
     }
+    if (count > 0) dangling.push(`${table}.${column}（${count}件）`);
   }
   return dangling;
 }
@@ -115,7 +118,7 @@ export async function takeSnapshot(
     problem =
       duplicates.length > 0
         ? `主キーが重なる行があります（${duplicates.join(", ")}）`
-        : `表の間で参照が合わない行があります（${dangling.slice(0, 5).join(", ")}）`;
+        : `表の間で参照が合わない行があります（${dangling.join(", ")}）`;
   }
   throw new Error(`読み直しても、${problem}`);
 }

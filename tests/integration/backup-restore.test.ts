@@ -1,4 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { decryptBackup, encryptBackup } from "../../relay/src/backup/crypto";
@@ -25,7 +29,7 @@ const users = createUserTracker();
 const password = "Backup-restore-test-password";
 const ENCRYPTION = Buffer.alloc(32, 7).toString("base64");
 
-async function createAccount(): Promise<{ id: string; client: SupabaseClient }> {
+async function createAccount(): Promise<{ id: string; email: string; client: SupabaseClient }> {
   const email = uniqueEmail();
   const { data, error } = await adminClient.auth.admin.createUser({
     email,
@@ -34,7 +38,7 @@ async function createAccount(): Promise<{ id: string; client: SupabaseClient }> 
   });
   if (error) throw error;
   users.track(data.user.id);
-  return { id: data.user.id, client: await signedInClient(email, password) };
+  return { id: data.user.id, email, client: await signedInClient(email, password) };
 }
 
 async function must<T>(p: PromiseLike<{ data: T; error: { message: string } | null }>): Promise<T> {
@@ -146,7 +150,7 @@ async function wipe(ownerId: string): Promise<void> {
   }
 }
 
-let a: { id: string; client: SupabaseClient };
+let a: { id: string; email: string; client: SupabaseClient };
 
 beforeEach(async () => {
   a = await createAccount();
@@ -263,5 +267,41 @@ test("空のバックアップは、何も変えずに断る", async () => {
   await expect(
     restoreSnapshot(adminClient, snap, { targetOwnerId: a.id, replace: true }),
   ).rejects.toThrow(/バックアップにありません/);
+  expect(await rowsOf(a.id)).toEqual(before);
+});
+
+test("戻しのスクリプトは、参照が合わないバックアップを断り、標準エラーに行の ID を出さない", async () => {
+  const before = await rowsOf(a.id);
+  const snap = onlyOwner(await takeSnapshot(readAll, new Date()), a.id);
+  // 作品の行を抜くと、版の work_id の参照先がなくなる
+  const workIds = snap.tables.works.map((row) => String(row.id));
+  const editionIds = snap.tables.editions.map((row) => String(row.id));
+  expect(workIds.length).toBeGreaterThan(0);
+  snap.tables.works = [];
+  const dir = mkdtempSync(join(tmpdir(), "restore-dangling-"));
+  try {
+    const file = join(dir, "backup.json.gz.enc");
+    writeFileSync(file, await encryptBackup(snap, ENCRYPTION));
+    const result = spawnSync(
+      "bun",
+      ["scripts/restore-backup.ts", "--file", file, "--owner-email", a.email, "--replace"],
+      {
+        cwd: resolve(import.meta.dirname, "../.."),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          SUPABASE_URL: url,
+          SUPABASE_SECRET_KEY: secretKey,
+          BACKUP_ENCRYPTION_KEY: ENCRYPTION,
+        },
+      },
+    );
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("editions.work_id（1件）");
+    const output = result.stdout + result.stderr;
+    for (const id of [...workIds, ...editionIds]) expect(output).not.toContain(id);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
   expect(await rowsOf(a.id)).toEqual(before);
 });
