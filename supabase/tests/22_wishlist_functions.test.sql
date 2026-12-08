@@ -1,7 +1,7 @@
 -- supabase/tests/22_wishlist_functions.test.sql
 -- 購入予定の関数：add_wishlist_item / delete_wishlist_item / register_purchase
 begin;
-select plan(42);
+select plan(57);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test'),
@@ -146,6 +146,71 @@ select is((select count(*)::int from public.works where title = '幻'), 0, '作�
 select throws_ok(
   $$select public.register_purchase('b1f00000-0000-0000-0000-000000000000', null, null, 'b1e10000-0000-0000-0000-000000000000', null, null, null, null, null, null, 'download', null, null, null, '', null)$$,
   'P0002', null::text, 'Bの購入予定では登録できない');
+
+-- ===== 同じ JAN の版がもう購入予定にあるとき（#40） =====
+-- 新しい作品として入れても、作品・版・購入予定は増えず、今の行を already = true で返す
+create temp table j1 as
+  select public.add_wishlist_item(
+    null, '雪の森', null, 'a0000001-0000-0000-0000-000000000000', null, '4988888000017',
+    null, 'manual', null, '最初のメモ') as r;
+create temp table j2 as
+  select public.add_wishlist_item(
+    null, '雪の森', null, 'a0000001-0000-0000-0000-000000000000', null, '4988888000017',
+    'img-j2', 'manual', null, '2回目のメモ') as r;
+select is((select (r ->> 'already')::boolean from j2), true, '同じ JAN が購入予定にあれば already は true');
+select is((select (r ->> 'item_id')::uuid from j2), (select (r ->> 'item_id')::uuid from j1), '同じ JAN なら今の購入予定を返す');
+select is((select (r ->> 'edition_id')::uuid from j2), (select (r ->> 'edition_id')::uuid from j1), '同じ JAN なら今の版を返す');
+select is((select (r ->> 'work_id')::uuid from j2), (select (r ->> 'work_id')::uuid from j1), '同じ JAN なら今の作品を返す');
+select is((select count(*)::int from public.editions where jan = '4988888000017'), 1, '同じ JAN の版は増えない');
+select is((select count(*)::int from public.works where title = '雪の森'), 1, '作品は増えない');
+select is((select memo from public.wishlist_items where id = (select (r ->> 'item_id')::uuid from j1)), '最初のメモ', '今の購入予定のメモは変えない');
+
+-- 既存の作品の別の版として入れても同じ
+create temp table j3 as
+  select public.add_wishlist_item(
+    'a1000000-0000-0000-0000-000000000000', null, null, 'a0000002-0000-0000-0000-000000000000', null, '4988888000017',
+    null, 'manual', null, '') as r;
+select is((select (r ->> 'item_id')::uuid from j3), (select (r ->> 'item_id')::uuid from j1), '別の作品の版として入れても、同じ JAN なら今の購入予定を返す');
+select is((select count(*)::int from public.editions where work_id = 'a1000000-0000-0000-0000-000000000000'), 1, '別の作品に版は増えない');
+
+-- 同時に入れたときに重ならないよう、JAN ごとのロックを取る（トランザクションの終わりまで持つ）
+select ok(
+  exists (select 1 from pg_locks where locktype = 'advisory' and pid = pg_backend_pid() and granted),
+  'JAN のある新しい版を入れるときは、JAN ごとのロックを取る');
+
+-- 同じ JAN でも、購入予定にない版（1本だけある版）なら、今までどおり新しい版を作る
+update public.editions set jan = '4988888000024' where id = 'a1e10000-0000-0000-0000-000000000000';
+create temp table j4 as
+  select public.add_wishlist_item(
+    null, '別の作品', null, 'a0000002-0000-0000-0000-000000000000', null, '4988888000024',
+    null, 'manual', null, '') as r;
+select is((select (r ->> 'already')::boolean from j4), false, '購入予定にない版と同じ JAN なら already は false');
+select isnt((select (r ->> 'edition_id')::uuid from j4), 'a1e10000-0000-0000-0000-000000000000'::uuid, '購入予定にない版と同じ JAN なら新しい版を作る');
+
+-- ===== delete_wishlist_item：外す途中で版が別の作品へ移っても、移った先の作品を片付ける（#40） =====
+-- ロックの前に読んだ作品と、削除のときの作品が違う場合を、購入予定を消すときに版を移すトリガーで作る
+reset role;
+insert into public.works (id, owner_id, title) values
+  ('a2000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '移った先');
+create temp table move_to as select 'a2000000-0000-0000-0000-000000000000'::uuid as work_id;
+grant select on move_to to authenticated;
+create function pg_temp.move_edition_on_delete() returns trigger language plpgsql as $f$
+begin
+  update public.editions set work_id = (select work_id from move_to) where id = old.edition_id;
+  return old;
+end
+$f$;
+create trigger move_edition_on_delete before delete on public.wishlist_items
+  for each row execute function pg_temp.move_edition_on_delete();
+set local role authenticated;
+-- 移る前の作品は版を2つ持ち、移った先の作品は版を持たない
+create temp table m1 as
+  select public.add_wishlist_item(
+    'a1000000-0000-0000-0000-000000000000', null, null, 'a0000002-0000-0000-0000-000000000000', null, null,
+    null, 'manual', null, '') as r;
+select is(public.delete_wishlist_item((select (r ->> 'item_id')::uuid from m1)), 'work', '移った先の作品に版がなくなれば work を返す');
+select is((select count(*)::int from public.works where id = 'a2000000-0000-0000-0000-000000000000'), 0, '移った先の作品が版なしで残らない');
+select is((select count(*)::int from public.works where id = 'a1000000-0000-0000-0000-000000000000'), 1, '移る前の作品は残る');
 
 select * from finish();
 rollback;
