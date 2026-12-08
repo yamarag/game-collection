@@ -43,6 +43,7 @@ test.each([
   ["バーチャファイター2 -セガサターン", "バーチャファイター2"],
   ["ゼノブレイド for Newニンテンドー3DS版", "ゼノブレイド"],
   ["【New ニンテンドー3DS】ゼノブレイド", "ゼノブレイド"],
+  ["テトリス【ゲームボーイ・ゲームボーイカラー】", "テトリス"],
 ])("cleanWorkTitle は古い機種の語も除く（%s）", (title, expected) => {
   expect(cleanWorkTitle(title)).toBe(expected);
 });
@@ -55,6 +56,7 @@ test.each([
   "ゲームボーイウォーズ",
   "スーパーファミコンウォーズ",
   "PSPgo",
+  "星のカービィ ３DS版",
 ])("cleanWorkTitle はタイトルの一部の機種の語を残す（%s）", (title) => {
   expect(cleanWorkTitle(title)).toBe(title);
 });
@@ -84,6 +86,11 @@ test.each([
   ["ASTRO BOT Rescue Mission for PlayStation VR", "ASTRO BOT Rescue Mission for PlayStation VR"],
   ["タイトル for Nintendo DS（Lite）", "タイトル for Nintendo DS（Lite）"],
   ["タイトル for Nintendo Switch 2025年版", "タイトル 2025年版"],
+  ["テトリス for ゲームボーイ・ゲームボーイカラー", "テトリス"],
+  ["ピクミン4 for Nintendo Switch 1本", "ピクミン4 1本"],
+  ["ポケモン for Nintendo Switch ポケットモンスター仕様", "ポケモン ポケットモンスター仕様"],
+  ["逆転裁判 for Nintendo DS【Lite】", "逆転裁判 for Nintendo DS【Lite】"],
+  ["逆転裁判 for Nintendo DS[Lite]", "逆転裁判 for Nintendo DS[Lite]"],
   ["タイトル for PS one", "タイトル"],
   ["タイトル for PlayStation ２", "タイトル for PlayStation ２"],
   ["タイトル for PlayStation５", "タイトル for PlayStation５"],
