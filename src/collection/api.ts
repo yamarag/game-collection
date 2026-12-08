@@ -30,6 +30,13 @@ export type ConsoleModelInput = {
   jan: string | null;
 };
 
+/** 写真の変更：外す写真のIDと、足す写真のキー */
+export type PhotoChanges = { removeIds: string[]; addKeys: string[] };
+/** 画像の変更：keep は今のまま、set は差し替え（null で外す） */
+export type ImageChange = { kind: "keep" } | { kind: "set"; imageKey: string | null };
+const NO_PHOTO_CHANGES: PhotoChanges = { removeIds: [], addKeys: [] };
+const KEEP_IMAGE: ImageChange = { kind: "keep" };
+
 type ImageRef = string | null;
 type SourceFields = { imageKey: ImageRef; source: SourceId | "manual"; sourceRef: string | null };
 export type NewEdition = EditionInput & SourceFields;
@@ -61,15 +68,20 @@ const SOURCE_IDS = new Set<string>(DEFAULT_SOURCE_PRIORITY);
 export interface CollectionApi {
   fetchCollection(): Promise<Collection>;
   updateWorkTitle(workId: string, title: string): Promise<void>;
-  updateEdition(editionId: string, input: EditionInput): Promise<void>;
+  updateEdition(
+    editionId: string,
+    input: EditionInput,
+    image?: ImageChange,
+    cover?: boolean | null,
+  ): Promise<void>;
   addCopy(editionId: string, input: CopyInput): Promise<void>;
-  updateCopy(copyId: string, input: CopyInput): Promise<void>;
+  updateCopy(copyId: string, input: CopyInput, photos?: PhotoChanges): Promise<void>;
   deleteCopy(copyId: string): Promise<"copy" | "edition" | "work">;
   addEdition(workId: string, edition: EditionInput, copy: CopyInput): Promise<string>;
   moveEdition(editionId: string, targetWorkId: string | null): Promise<string>;
-  updateConsoleModel(modelId: string, input: ConsoleModelInput): Promise<void>;
+  updateConsoleModel(modelId: string, input: ConsoleModelInput, image?: ImageChange): Promise<void>;
   addConsoleUnit(modelId: string, input: UnitInput): Promise<void>;
-  updateConsoleUnit(unitId: string, input: UnitInput): Promise<void>;
+  updateConsoleUnit(unitId: string, input: UnitInput, photos?: PhotoChanges): Promise<void>;
   deleteConsoleUnit(unitId: string): Promise<"unit" | "model">;
   registerSoftware(input: SoftwareRegistration): Promise<{ workId: string; editionId: string }>;
   registerConsole(input: ConsoleRegistration): Promise<{ modelId: string }>;
@@ -94,8 +106,13 @@ type DbError = { message: string; code?: string } | null;
 // Supabase のエラーを日本語の Error にして投げる
 function check(error: DbError, prefix: string): void {
   if (error?.code === NOT_FOUND_CODE) throw new NotFoundError();
-  if (error) throw new Error(`${prefix}：${error.message}`);
+  if (error) throw new Error(`${prefix}：${REASONS[error.message] ?? error.message}`);
 }
+// 関数が返す英語の理由を、画面に出す日本語に置き換える表
+const REASONS: Record<string, string> = {
+  "download copies cannot have photos": "ダウンロード版には写真を付けられません",
+  "photo limit exceeded": "写真は5枚までです",
+};
 const saveFailed = "保存できませんでした";
 const deleteFailed = "削除できませんでした";
 // 関数が対象の行を見つけられなかったときの Postgres のエラーコード
@@ -130,11 +147,6 @@ export function toCopyRow(input: CopyInput) {
   };
 }
 
-const toEditionRow = (i: EditionInput) => ({
-  platform_id: i.platformId,
-  edition_name: i.editionName,
-  jan: i.jan,
-});
 const toModelRow = (i: ConsoleModelInput) => ({
   platform_id: i.platformId,
   model_number: i.modelNumber,
@@ -334,9 +346,31 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
       };
     },
     updateWorkTitle: (workId, title) => update("works", workId, { title }),
-    updateEdition: (editionId, input) => update("editions", editionId, toEditionRow(input)),
+    updateEdition(editionId, input, image = KEEP_IMAGE, cover = null) {
+      return rpc("update_edition", {
+        p_edition_id: editionId,
+        p_platform_id: input.platformId,
+        p_edition_name: input.editionName,
+        p_jan: input.jan,
+        p_set_image: image.kind === "set",
+        p_image_key: image.kind === "set" ? image.imageKey : null,
+        p_cover: cover,
+      });
+    },
     addCopy: (editionId, input) => insert("copies", { edition_id: editionId, ...toCopyRow(input) }),
-    updateCopy: (copyId, input) => update("copies", copyId, toCopyRow(input)),
+    updateCopy(copyId, input, photos = NO_PHOTO_CHANGES) {
+      const row = toCopyRow(input);
+      return rpc("update_copy", {
+        p_copy_id: copyId,
+        p_format: row.format,
+        p_condition: row.condition,
+        p_has_box: row.has_box,
+        p_has_manual: row.has_manual,
+        p_memo: row.memo,
+        p_remove_photo_ids: photos.removeIds,
+        p_add_photo_keys: photos.addKeys,
+      });
+    },
     deleteCopy: (copyId) => rpc("delete_copy", { p_copy_id: copyId }, deleteFailed),
     addEdition(workId, edition, copy) {
       const row = toCopyRow(copy);
@@ -354,10 +388,25 @@ export function createCollectionApi(client: SupabaseClient): CollectionApi {
     },
     moveEdition: (editionId, targetWorkId) =>
       rpc("move_edition", { p_edition_id: editionId, p_target_work_id: targetWorkId }),
-    updateConsoleModel: (modelId, input) => update("console_models", modelId, toModelRow(input)),
+    updateConsoleModel: (modelId, input, image = KEEP_IMAGE) =>
+      update("console_models", modelId, {
+        ...toModelRow(input),
+        ...(image.kind === "set" ? { image_key: image.imageKey } : {}),
+      }),
     addConsoleUnit: (modelId, input) =>
       insert("console_units", { console_model_id: modelId, ...toUnitRow(input) }),
-    updateConsoleUnit: (unitId, input) => update("console_units", unitId, toUnitRow(input)),
+    updateConsoleUnit(unitId, input, photos = NO_PHOTO_CHANGES) {
+      return rpc("update_console_unit", {
+        p_unit_id: unitId,
+        p_condition: input.condition,
+        p_has_box: input.hasBox,
+        p_has_manual: input.hasManual,
+        p_has_accessories: input.hasAccessories,
+        p_memo: input.memo,
+        p_remove_photo_ids: photos.removeIds,
+        p_add_photo_keys: photos.addKeys,
+      });
+    },
     deleteConsoleUnit: (unitId) => rpc("delete_console_unit", { p_unit_id: unitId }, deleteFailed),
     async registerSoftware(input) {
       const result = await rpc<RegisterResult>("register_software", softwareArgs(input));

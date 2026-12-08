@@ -115,6 +115,6 @@ test("fetchCollection は max_rows（1000）を超える作品も取りこぼさ
 test("存在しない1本を updateCopy すると、成功扱いにせず失敗する", async () => {
   const { api } = await setup();
   await expect(api.updateCopy(randomUUID(), pkg)).rejects.toThrow(
-    "保存する対象が見つかりません。ほかの画面で消された可能性があります。",
+    "対象が見つかりません。ほかの画面で消された可能性があります。",
   );
 });
