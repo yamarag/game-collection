@@ -65,7 +65,11 @@ export function SettingsProviders({
   children: ReactNode;
 }) {
   const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+    () =>
+      new QueryClient({
+        // 画面に戻ったときの問い合わせ直しは、アプリ（createQueryClient）と同じく止めておく
+        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+      }),
   );
   const [client] = useState(() => createFakeClient(fakeSession()).client);
   const [fallback] = useState(() => fakeCollectionApi(empty).api);

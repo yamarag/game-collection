@@ -35,12 +35,15 @@ export function BackupCard() {
     queryKey: ["backupStatus"],
     queryFn: () => relay!.backupStatus(),
     enabled: relay !== null,
+    // 開いたままの間に次のバックアップが失敗しても気づけるよう、画面に戻ったときと1時間ごとに問い合わせ直す
+    refetchOnWindowFocus: true,
+    refetchInterval: 60 * 60 * 1000,
   });
 
   return (
     <SettingsCard
       title="バックアップ"
-      lead="中継役が毎日3:00（日本時間）に、すべてのデータを暗号化して保存します。"
+      lead="中継役が毎日3:00（日本時間）に、データベースの全行を暗号化して保存します。画像のファイルは含みません。"
     >
       {!relay ? (
         <p className="rounded-[10px] bg-muted px-4 py-3 text-sm text-muted-foreground">

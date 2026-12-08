@@ -1,4 +1,5 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import { focusManager } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import type { BackupStatus } from "../../../relay/src/api-types";
 import { RelayError, type RelayApi } from "@/relay/client";
@@ -119,4 +120,41 @@ test("中継役なし：設定がないので確かめられないと出し、�
   ).toBeInTheDocument();
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   expect(screen.queryByLabelText("読み込み中")).not.toBeInTheDocument();
+});
+
+test("画面に戻ったら問い合わせ直し、開いたままの間に失敗したことも出す", async () => {
+  const relay = fakeSigningRelay();
+  relay.backupStatus
+    .mockResolvedValueOnce({
+      lastSuccessAt: "2026-12-07T18:00:05.000Z",
+      lastFailureAt: null,
+      lastError: null,
+      needsAttention: false,
+    })
+    .mockResolvedValueOnce({
+      lastSuccessAt: "2026-12-07T18:00:05.000Z",
+      lastFailureAt: "2026-12-08T18:00:09.000Z",
+      lastError: "R2 に書き込めませんでした",
+      needsAttention: true,
+    });
+  renderCard(relay);
+  expect(await screen.findByText("最後に成功した日時：2026年12月8日 3:00")).toBeInTheDocument();
+
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "失敗の理由：R2 に書き込めませんでした",
+  );
+  focusManager.setFocused(undefined);
+});
+
+test("説明は、データベースの行だけを保存し、画像のファイルは含まないと書く", () => {
+  renderCard(null);
+  expect(
+    screen.getByText(
+      "中継役が毎日3:00（日本時間）に、データベースの全行を暗号化して保存します。画像のファイルは含みません。",
+    ),
+  ).toBeInTheDocument();
 });
