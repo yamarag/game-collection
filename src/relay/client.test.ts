@@ -130,3 +130,17 @@ test("signImages は imageKeys を送り、署名URLを返す", async () => {
   expect(await api.signImages(["k"])).toEqual(sign);
   expect(new URL(requests[0].url).pathname).toBe("/images/sign");
 });
+
+test("backupStatus は GET /backups/status をトークン付きで呼び、BackupStatus を返す", async () => {
+  const status = {
+    lastSuccessAt: "2026-12-07T18:00:05.000Z",
+    lastFailureAt: null,
+    lastError: null,
+    needsAttention: false,
+  };
+  const { api, requests } = setup(() => Response.json(status));
+  expect(await api.backupStatus()).toEqual(status);
+  expect(requests[0].method).toBe("GET");
+  expect(new URL(requests[0].url).pathname).toBe("/backups/status");
+  expect(requests[0].headers.get("authorization")).toBe("Bearer tok");
+});

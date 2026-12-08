@@ -77,6 +77,7 @@ function setup(
     fetchImage: vi.fn(),
     uploadImage: vi.fn(),
     signImages: vi.fn(),
+    backupStatus: vi.fn(),
   } satisfies RelayApi;
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(

@@ -1,4 +1,9 @@
-import type { LookupResponse, SignResponse, SourceId } from "../../relay/src/api-types";
+import type {
+  BackupStatus,
+  LookupResponse,
+  SignResponse,
+  SourceId,
+} from "../../relay/src/api-types";
 
 export type LookupRequest = ({ jan: string } | { title: string }) & {
   /** 機種マスターの名前。一致する候補を先に並べるだけ */
@@ -25,6 +30,8 @@ export interface RelayApi {
   /** 縮小済みの元画像と小さい画像を保存し、imageKey を返す */
   uploadImage(files: { original: Blob; thumb: Blob }): Promise<string>;
   signImages(imageKeys: string[]): Promise<SignResponse>;
+  /** 毎日のバックアップの最後の結果 */
+  backupStatus(): Promise<BackupStatus>;
 }
 
 export function createRelayApi(opts: {
@@ -89,6 +96,10 @@ export function createRelayApi(opts: {
     async signImages(imageKeys) {
       const res = await postJson("/images/sign", { imageKeys });
       return (await res.json()) as SignResponse;
+    },
+    async backupStatus() {
+      const res = await request("/backups/status");
+      return (await res.json()) as BackupStatus;
     },
   };
 }

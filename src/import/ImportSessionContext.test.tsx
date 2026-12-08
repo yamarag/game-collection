@@ -46,6 +46,7 @@ function fakeRelay(lookup: RelayApi["lookup"] = async () => notFound) {
     fetchImage: vi.fn(),
     uploadImage: vi.fn(),
     signImages: vi.fn(),
+    backupStatus: vi.fn(),
   } satisfies RelayApi;
 }
 
