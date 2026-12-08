@@ -1,7 +1,7 @@
 -- supabase/tests/20_collection_functions.test.sql
 -- まとめて変える関数：delete_copy / delete_console_unit / add_edition / move_edition
 begin;
-select plan(43);
+select plan(49);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test'),
@@ -148,6 +148,45 @@ select is((select count(*)::int from public.copies where id = 'b1c10000-0000-000
 select is((select count(*)::int from public.console_units where id = 'b1d10000-0000-0000-0000-000000000000'), 1, 'Bの1台は残っている');
 select is((select count(*)::int from public.editions where id = 'b1e10000-0000-0000-0000-000000000000' and work_id = 'b1000000-0000-0000-0000-000000000000'), 1, 'Bの版はBの作品に残っている');
 select is((select count(*)::int from public.works where id = 'b1000000-0000-0000-0000-000000000000'), 1, 'Bの作品は残っている');
+
+-- ===== delete_copy：消す途中で版が別の作品へ移っても、移った先の作品をロックする（#48） =====
+-- 作品 W8（版 E9：1本 c9）、移った先の作品 W9（版 E10：1本 c10）。
+-- ロックの前に読んだ作品と、版を消すときの作品が違う場合を、1本を消すときに版を W9 へ移すトリガーで作る。
+-- 1つの接続では、ほかの端末の登録を確かめた後に割り込ませられないので、
+-- 移った先の作品の行を FOR UPDATE でロックしていること（ほかの端末の版の追加はこの関数が終わるまで待つ）を
+-- pgrowlocks で確かめる。版の追加の外部キーの確認が取る FOR KEY SHARE とは両立しない。
+create extension if not exists pgrowlocks with schema extensions;
+insert into public.works (id, owner_id, title) values
+  ('a8000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'W8'),
+  ('a9000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'W9');
+insert into public.editions (id, owner_id, work_id, platform_id) values
+  ('a8e90000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a8000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000'),
+  ('a9ea0000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a9000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000');
+insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
+  ('a8c90000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a8e90000-0000-0000-0000-000000000000', 'package', 3, true, true),
+  ('a9ca0000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a9ea0000-0000-0000-0000-000000000000', 'package', 3, true, true);
+create function pg_temp.move_edition_on_copy_delete() returns trigger language plpgsql as $f$
+begin
+  update public.editions set work_id = 'a9000000-0000-0000-0000-000000000000' where id = old.edition_id;
+  return old;
+end
+$f$;
+create trigger move_edition_on_copy_delete before delete on public.copies
+  for each row execute function pg_temp.move_edition_on_copy_delete();
+
+set local role authenticated;
+select is(public.delete_copy('a8c90000-0000-0000-0000-000000000000'), 'edition', '移った先の作品にほかの版があれば edition を返す');
+reset role;
+select is((select count(*)::int from public.editions where id = 'a8e90000-0000-0000-0000-000000000000'), 0, '移った版は消えている');
+select is((select count(*)::int from public.works where id = 'a9000000-0000-0000-0000-000000000000'), 1, '移った先の作品は残る');
+select is((select count(*)::int from public.editions where id = 'a9ea0000-0000-0000-0000-000000000000'), 1, '移った先の作品のほかの版は残る');
+select is((select count(*)::int from public.copies where id = 'a9ca0000-0000-0000-0000-000000000000'), 1, '移った先の作品のほかの1本は残る');
+select is(
+  (select 'For Update' = any(l.modes)
+     from extensions.pgrowlocks('public.works') l
+     join public.works w on w.ctid = l.locked_row
+     where w.id = 'a9000000-0000-0000-0000-000000000000'),
+  true, '移った先の作品の行を FOR UPDATE でロックしている');
 
 select * from finish();
 rollback;
