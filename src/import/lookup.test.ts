@@ -72,6 +72,28 @@ describe("classifyLookup", () => {
     ).toEqual({ status: "found", candidates: [exact] });
   });
 
+  test("機種の語が付いた候補（-DS）も、それを除いたタイトルが同じなら found", () => {
+    const exact = candidate("星のカービィ -DS", "ニンテンドーDS");
+    expect(
+      classifyLookup(
+        response([candidate("星のカービィ 参上！ドロッチェ団", "ニンテンドーDS"), exact]),
+        row(),
+        platforms,
+      ),
+    ).toEqual({ status: "found", candidates: [exact] });
+  });
+
+  test("行のタイトルに全角の機種の語（－ＤＳ）が付いていても、タイトルが同じ候補なら found", () => {
+    const exact = candidate("星のカービィ", "ニンテンドーDS");
+    expect(
+      classifyLookup(
+        response([candidate("星のカービィ 参上！ドロッチェ団", "ニンテンドーDS"), exact]),
+        row({ title: "星のカービィ －ＤＳ" }),
+        platforms,
+      ),
+    ).toEqual({ status: "found", candidates: [exact] });
+  });
+
   test("タイトルを含む続編だけが似ていても、完全に同じでなければ自動で選ばない", () => {
     const sequel = candidate("星のカービィ2", "ニンテンドーDS");
     const other = candidate("星のカービィ 参上！ドロッチェ団", "ニンテンドーDS");
