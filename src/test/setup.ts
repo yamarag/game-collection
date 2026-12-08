@@ -22,3 +22,8 @@ if (typeof Element !== "undefined") {
   Element.prototype.setPointerCapture ??= () => {};
   Element.prototype.scrollIntoView ??= () => {};
 }
+
+// jsdom の window.scrollTo は「Not implemented」を出力するだけなので、何もしない関数に置き換える
+if (typeof window !== "undefined") {
+  window.scrollTo = (() => {}) as typeof window.scrollTo;
+}
