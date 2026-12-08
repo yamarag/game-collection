@@ -5,6 +5,7 @@ import {
   consoleColorEdition,
   matchPlatform,
   registrationTargets,
+  titleKey,
   titleSimilarity,
 } from "./matching";
 
@@ -22,6 +23,98 @@ test.each([
   ["スイッチスポーツ", "スイッチスポーツ"],
 ])("cleanWorkTitle(%s)", (title, expected) => {
   expect(cleanWorkTitle(title)).toBe(expected);
+});
+
+// 古い機種の語（イシュー #42）
+test.each([
+  ["星のカービィ -DS", "星のカービィ"],
+  ["逆転裁判【DS】", "逆転裁判"],
+  ["メトロイド (GBA)", "メトロイド"],
+  ["モンハン PSP版", "モンハン"],
+  ["どうぶつの森【3DS】", "どうぶつの森"],
+  ["【ニンテンドーDS】レイトン教授と不思議な町", "レイトン教授と不思議な町"],
+  ["ポケットモンスター ハートゴールド (Nintendo DS)", "ポケットモンスター ハートゴールド"],
+  ["とびだせ どうぶつの森（ニンテンドー3DS）", "とびだせ どうぶつの森"],
+  ["ゼルダの伝説 ふしぎのぼうし ゲームボーイアドバンス版", "ゼルダの伝説 ふしぎのぼうし"],
+  ["ファイナルファンタジーX -PS2", "ファイナルファンタジーX"],
+  ["ピクミン【ゲームキューブ】", "ピクミン"],
+  ["スーパーマリオ64 for NINTENDO64", "スーパーマリオ64"],
+  ["ゼルダの伝説 神々のトライフォース（スーパーファミコン）", "ゼルダの伝説 神々のトライフォース"],
+  ["バーチャファイター2 -セガサターン", "バーチャファイター2"],
+  ["ゼノブレイド for Newニンテンドー3DS版", "ゼノブレイド"],
+  ["【New ニンテンドー3DS】ゼノブレイド", "ゼノブレイド"],
+  ["テトリス【ゲームボーイ・ゲームボーイカラー】", "テトリス"],
+])("cleanWorkTitle は古い機種の語も除く（%s）", (title, expected) => {
+  expect(cleanWorkTitle(title)).toBe(expected);
+});
+
+// 区切り（-、かっこ、「版」）なしでタイトルの一部になっている語は残す
+test.each([
+  "マリオカートDS",
+  "ドラゴンクエストV 天空の花嫁 DS",
+  "ファミコン探偵倶楽部",
+  "ゲームボーイウォーズ",
+  "スーパーファミコンウォーズ",
+  "PSPgo",
+  "星のカービィ ３DS版",
+  "ゼルダの伝説 ニューファミコン版",
+  "メトロイド ゲームボーイアドバンスSP版",
+])("cleanWorkTitle はタイトルの一部の機種の語を残す（%s）", (title) => {
+  expect(cleanWorkTitle(title)).toBe(title);
+});
+
+// for の後の機種名は、全体を認識できるときだけ除く（途中で切らない）
+test.each([
+  ["グランツーリスモ7 for PlayStation®5", "グランツーリスモ7 for PlayStation®5"],
+  ["タイトル for Nintendo DS Lite", "タイトル for Nintendo DS Lite"],
+  ["グランツーリスモ7 for PlayStation(R)5", "グランツーリスモ7 for PlayStation(R)5"],
+  ["グランツーリスモ7 for PlayStation(TM)5", "グランツーリスモ7 for PlayStation(TM)5"],
+  ["ペルソナ5 ロイヤル for Nintendo Switch【特典付き】", "ペルソナ5 ロイヤル 【特典付き】"],
+  ["ピクミン4 for Nintendo Switch 通常版", "ピクミン4 通常版"],
+  ["ピクミン4 for Nintendo Switch HAC-P-AMPYA", "ピクミン4 HAC-P-AMPYA"],
+  ["タイトル for ゲームボーイポケット", "タイトル for ゲームボーイポケット"],
+  ["タイトル for ニンテンドー3DS LL", "タイトル for ニンテンドー3DS LL"],
+  ["タイトル for Nintendo DS版", "タイトル"],
+  ["ゼルダの伝説 for Nintendo Switch 2通常版", "ゼルダの伝説 通常版"],
+  ["タイトル for Game Boy Pocket", "タイトル for Game Boy Pocket"],
+  ["タイトル for PlayStation 2 Slim", "タイトル for PlayStation 2 Slim"],
+  ["タイトル for ゲームボーイ ポケット", "タイトル for ゲームボーイ ポケット"],
+  ["ピクミン4 for Nintendo Switchダウンロード版", "ピクミン4 ダウンロード版"],
+  ["ピクミン4 for Nintendo Switch・特典付き", "ピクミン4 ・特典付き"],
+  ["ピクミン4 for Nintendo Switchソフト", "ピクミン4 ソフト"],
+  ["タイトル for ゲームボーイポケット版", "タイトル for ゲームボーイポケット版"],
+  ["メトロイド for Game Boy Advance SP", "メトロイド for Game Boy Advance SP"],
+  ["メトロイド for Game Boy micro", "メトロイド for Game Boy micro"],
+  ["ASTRO BOT Rescue Mission for PlayStation VR", "ASTRO BOT Rescue Mission for PlayStation VR"],
+  ["タイトル for Nintendo DS（Lite）", "タイトル for Nintendo DS（Lite）"],
+  ["タイトル for Nintendo Switch 2025年版", "タイトル 2025年版"],
+  ["テトリス for ゲームボーイ・ゲームボーイカラー", "テトリス"],
+  ["ピクミン4 for Nintendo Switch 1本", "ピクミン4 1本"],
+  ["ポケモン for Nintendo Switch ポケットモンスター仕様", "ポケモン ポケットモンスター仕様"],
+  ["逆転裁判 for Nintendo DS【Lite】", "逆転裁判 for Nintendo DS【Lite】"],
+  ["逆転裁判 for Nintendo DS[Lite]", "逆転裁判 for Nintendo DS[Lite]"],
+  [
+    "Horizon Call of the Mountain for PlayStation VR2",
+    "Horizon Call of the Mountain for PlayStation VR2",
+  ],
+  ["メトロイド for ゲームボーイアドバンスSP", "メトロイド for ゲームボーイアドバンスSP"],
+  ["タイトル for PSP-3000", "タイトル for PSP-3000"],
+  ["タイトル for Nintendo 3DS/2DS", "タイトル for Nintendo 3DS/2DS"],
+  [
+    "保護フィルム for Nintendo Switch 有機ELモデル",
+    "保護フィルム for Nintendo Switch 有機ELモデル",
+  ],
+  ["タイトル for PS one", "タイトル"],
+  ["タイトル for PlayStation ２", "タイトル for PlayStation ２"],
+  ["タイトル for PlayStation５", "タイトル for PlayStation５"],
+])("cleanWorkTitle は for の後の機種名を途中で切らない（%s）", (title, expected) => {
+  expect(cleanWorkTitle(title)).toBe(expected);
+});
+
+test("titleKey は古い機種の語が付いた商品名と付かないタイトルを同じ形にする", () => {
+  expect(titleKey("星のカービィ -DS")).toBe(titleKey("星のカービィ"));
+  expect(titleKey("逆転裁判【DS】")).toBe(titleKey("逆転裁判"));
+  expect(titleKey("マリオカートDS")).not.toBe(titleKey("マリオカート"));
 });
 
 test("matchPlatform は機種マスターの初期値の名前が同じ機種を選ぶ", () => {
