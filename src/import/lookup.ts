@@ -73,10 +73,11 @@ export function classifyLookup(
   return { status: "not_found" };
 }
 
-/** signal が中断されたら、すぐに解決する sleep。待ち終えたら中断のリスナーを外す */
+/** signal が中断されたら（中断されていたら）、すぐに解決する sleep。待ち終えたら中断のリスナーを外す */
 export function sleepUnless(signal: AbortSignal) {
   return (ms: number) =>
     new Promise<void>((resolve) => {
+      if (signal.aborted) return resolve();
       const onAbort = () => {
         clearTimeout(timer);
         resolve();

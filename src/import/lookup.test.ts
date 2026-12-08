@@ -157,6 +157,21 @@ describe("classifyLookup", () => {
         "楽天が回数の制限にかかりました。少し待ってから、失敗した行をもう一度問い合わせてください",
     });
   });
+
+  test("rate_limited の取得元が複数なら、名前を「・」でつなぐ", () => {
+    const result = classifyLookup(
+      response(
+        [],
+        [
+          { source: "rakuten", status: "rate_limited" },
+          { source: "yahoo", status: "rate_limited" },
+        ],
+      ),
+      row(),
+      platforms,
+    );
+    expect(result).toMatchObject({ message: expect.stringMatching(/^楽天・Yahoo!が回数の制限/) });
+  });
 });
 
 describe("runLookups", () => {
@@ -358,11 +373,21 @@ describe("sleepUnless", () => {
 
   test("待ち終えたら、中断のリスナーを外す", async () => {
     const controller = new AbortController();
+    const add = vi.spyOn(controller.signal, "addEventListener");
     const remove = vi.spyOn(controller.signal, "removeEventListener");
     const done = sleepUnless(controller.signal)(1000);
     await vi.advanceTimersByTimeAsync(1000);
     await done;
-    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+    expect(remove).toHaveBeenCalledWith("abort", add.mock.calls[0][1]);
+  });
+
+  test("すでに中断されていたら、待たずに解決する", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    let resolved = false;
+    void sleepUnless(controller.signal)(1000).then(() => (resolved = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolved).toBe(true);
   });
 
   test("中断されたら、待ち時間の前に解決する", async () => {
