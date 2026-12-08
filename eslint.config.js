@@ -30,4 +30,10 @@ export default tseslint.config(
     files: ["src/components/ui/**"],
     rules: { "react-refresh/only-export-components": "off" },
   },
+  {
+    // Playwright の fixture の use() は React のフックではない
+    files: ["e2e/**"],
+    languageOptions: { globals: globals.node },
+    rules: { "react-hooks/rules-of-hooks": "off" },
+  },
 );
