@@ -10,6 +10,7 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "e2e:web": "playwright test -c e2e/web/playwright.config.ts",
     "user:create": "bun scripts/create-user.ts",
     "seed:sample": "bun scripts/seed-sample.ts",
     "user:set-password": "bun scripts/set-password.ts",
