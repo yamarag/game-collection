@@ -1,20 +1,5 @@
-import { IMAGE_COLUMNS, type BackupSnapshot } from "../backup/tables";
-
 const ORPHANS_KEY = "state/image-orphans.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** 行から参照されている画像を "<owner_id>/<image_key>" の形で集める */
-export function referencedImages(snapshot: BackupSnapshot): Set<string> {
-  const refs = new Set<string>();
-  for (const { table, column } of IMAGE_COLUMNS) {
-    for (const row of snapshot.tables[table]) {
-      const key = row[column];
-      const owner = row.owner_id;
-      if (typeof key === "string" && typeof owner === "string") refs.add(`${owner}/${key}`);
-    }
-  }
-  return refs;
-}
 
 async function readOrphans(data: R2Bucket): Promise<Record<string, string>> {
   const obj = await data.get(ORPHANS_KEY);
