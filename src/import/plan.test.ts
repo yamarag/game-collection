@@ -224,12 +224,7 @@ describe("planImport", () => {
       { kind: "register", target: { kind: "new" } },
       { kind: "register", target: { kind: "row", rowNumber: 2 } },
     ]);
-    expect(result.map((r) => r.resolved?.jan)).toEqual([
-      "11111111",
-      "11111111",
-      "22222222",
-      null,
-    ]);
+    expect(result.map((r) => r.resolved?.jan)).toEqual(["11111111", "11111111", "22222222", null]);
   });
 
   test("最初の行を飛ばしたら、後の行がその版を作る", () => {
