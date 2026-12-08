@@ -5,6 +5,7 @@ import {
   consoleColorEdition,
   matchPlatform,
   registrationTargets,
+  titleKey,
   titleSimilarity,
 } from "./matching";
 
@@ -22,6 +23,44 @@ test.each([
   ["スイッチスポーツ", "スイッチスポーツ"],
 ])("cleanWorkTitle(%s)", (title, expected) => {
   expect(cleanWorkTitle(title)).toBe(expected);
+});
+
+// 古い機種の語（イシュー #42）
+test.each([
+  ["星のカービィ -DS", "星のカービィ"],
+  ["逆転裁判【DS】", "逆転裁判"],
+  ["メトロイド (GBA)", "メトロイド"],
+  ["モンハン PSP版", "モンハン"],
+  ["どうぶつの森【3DS】", "どうぶつの森"],
+  ["【ニンテンドーDS】レイトン教授と不思議な町", "レイトン教授と不思議な町"],
+  ["ポケットモンスター ハートゴールド (Nintendo DS)", "ポケットモンスター ハートゴールド"],
+  ["とびだせ どうぶつの森（ニンテンドー3DS）", "とびだせ どうぶつの森"],
+  ["ゼルダの伝説 ふしぎのぼうし ゲームボーイアドバンス版", "ゼルダの伝説 ふしぎのぼうし"],
+  ["ファイナルファンタジーX -PS2", "ファイナルファンタジーX"],
+  ["ピクミン【ゲームキューブ】", "ピクミン"],
+  ["スーパーマリオ64 for NINTENDO64", "スーパーマリオ64"],
+  ["ゼルダの伝説 神々のトライフォース（スーパーファミコン）", "ゼルダの伝説 神々のトライフォース"],
+  ["バーチャファイター2 -セガサターン", "バーチャファイター2"],
+])("cleanWorkTitle は古い機種の語も除く（%s）", (title, expected) => {
+  expect(cleanWorkTitle(title)).toBe(expected);
+});
+
+// 区切り（-、かっこ、「版」）なしでタイトルの一部になっている語は残す
+test.each([
+  "マリオカートDS",
+  "ドラゴンクエストV 天空の花嫁 DS",
+  "ファミコン探偵倶楽部",
+  "ゲームボーイウォーズ",
+  "スーパーファミコンウォーズ",
+  "PSPgo",
+])("cleanWorkTitle はタイトルの一部の機種の語を残す（%s）", (title) => {
+  expect(cleanWorkTitle(title)).toBe(title);
+});
+
+test("titleKey は古い機種の語が付いた商品名と付かないタイトルを同じ形にする", () => {
+  expect(titleKey("星のカービィ -DS")).toBe(titleKey("星のカービィ"));
+  expect(titleKey("逆転裁判【DS】")).toBe(titleKey("逆転裁判"));
+  expect(titleKey("マリオカートDS")).not.toBe(titleKey("マリオカート"));
 });
 
 test("matchPlatform は機種マスターの初期値の名前が同じ機種を選ぶ", () => {
