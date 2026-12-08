@@ -73,6 +73,22 @@ export function classifyLookup(
   return { status: "not_found" };
 }
 
+/** signal が中断されたら、すぐに解決する sleep。待ち終えたら中断のリスナーを外す */
+export function sleepUnless(signal: AbortSignal) {
+  return (ms: number) =>
+    new Promise<void>((resolve) => {
+      const onAbort = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, ms);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+}
+
 const retriable = (error: RelayError) =>
   error.status === 0 || error.status === 429 || error.status >= 500;
 

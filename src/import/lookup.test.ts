@@ -2,7 +2,13 @@ import type { Candidate, LookupResponse } from "../../relay/src/api-types";
 import type { Platform } from "@/collection/types";
 import { RelayError, type LookupRequest, type RelayApi } from "@/relay/client";
 import type { ImportRow } from "./mapping";
-import { classifyLookup, LookupStopped, runLookups, type LookupResult } from "./lookup";
+import {
+  classifyLookup,
+  LookupStopped,
+  runLookups,
+  sleepUnless,
+  type LookupResult,
+} from "./lookup";
 
 const platforms: Platform[] = [
   { id: "ds", name: "ニンテンドーDS", shortLabel: "DS", color: "red", sortOrder: 1 },
@@ -344,4 +350,27 @@ describe("runLookups", () => {
     };
     await t.run(rows);
   }
+});
+
+describe("sleepUnless", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test("待ち終えたら、中断のリスナーを外す", async () => {
+    const controller = new AbortController();
+    const remove = vi.spyOn(controller.signal, "removeEventListener");
+    const done = sleepUnless(controller.signal)(1000);
+    await vi.advanceTimersByTimeAsync(1000);
+    await done;
+    expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+  });
+
+  test("中断されたら、待ち時間の前に解決する", async () => {
+    const controller = new AbortController();
+    let resolved = false;
+    void sleepUnless(controller.signal)(1000).then(() => (resolved = true));
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(resolved).toBe(true);
+  });
 });
