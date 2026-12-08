@@ -8,9 +8,14 @@ import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import type { Collection, Platform } from "@/collection/types";
 import { RelayError, type RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
-import { SettingsApiProvider } from "@/settings/SettingsApiContext";
+import {
+  SettingsApiProvider,
+  sourcePriorityQuery,
+  useSaveSourcePriority,
+} from "@/settings/SettingsApiContext";
+import type { SourceId } from "@/settings/sources";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
-import { fakeSettingsApi } from "@/test/settingsProviders";
+import { deferred, fakeSettingsApi } from "@/test/settingsProviders";
 import { ImportSessionProvider, useImportSession } from "./ImportSessionContext";
 
 const platforms: Platform[] = [
@@ -127,6 +132,35 @@ test("取得元の順を読めなければ、既定の順で問い合わせる",
     platform: "ニンテンドーDS",
     sources: ["rakuten", "yahoo", "igdb"],
   });
+});
+
+test("設定画面の保存が終わる前に始めても、並べ替えた順で問い合わせる", async () => {
+  const { settings, queryClient, view, Wrapper, relay } = setup();
+  await act(() => queryClient.fetchQuery(sourcePriorityQuery(settings, "user-1")));
+  const save = deferred();
+  settings.saveSourcePriority.mockImplementation(() => save.promise);
+  function Saver({ order }: { order: SourceId[] }) {
+    const mutation = useSaveSourcePriority();
+    useEffect(() => mutation.mutate(order), []); // eslint-disable-line react-hooks/exhaustive-deps
+    return null;
+  }
+  view.rerender(
+    <Wrapper>
+      <Saver order={["igdb", "rakuten", "yahoo"]} />
+      <Probe />
+    </Wrapper>,
+  );
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(settings.saveSourcePriority).toHaveBeenCalled();
+  await loadAndStart();
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(relay!.lookup).toHaveBeenCalledWith({
+    title: "星",
+    platform: "ニンテンドーDS",
+    sources: ["igdb", "rakuten", "yahoo"],
+  });
+  expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(1);
+  await act(async () => save.resolve());
 });
 
 test("取り込みの画面から離れて戻っても、続きが見える", async () => {

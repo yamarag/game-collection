@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { LookupResponse } from "../../relay/src/api-types";
-import { AuthProvider } from "@/auth/AuthProvider";
+import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { NotFoundError, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { platforms } from "@/collection/testHelpers";
@@ -11,10 +12,14 @@ import type { Collection } from "@/collection/types";
 import { Toaster } from "@/components/ui/sonner";
 import { RelayError, type RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
-import { SettingsApiProvider, sourcePriorityQuery } from "@/settings/SettingsApiContext";
+import {
+  SettingsApiProvider,
+  sourcePriorityQuery,
+  useSaveSourcePriority,
+} from "@/settings/SettingsApiContext";
 import type { SourceId } from "@/settings/sources";
 import { createFakeClient, fakeSession } from "@/test/fakeSupabase";
-import { fakeSettingsApi } from "@/test/settingsProviders";
+import { deferred, fakeSettingsApi } from "@/test/settingsProviders";
 import RegisterPage from "./RegisterPage";
 
 // カメラの読み取りは偽物にする（wasm を読まない）
@@ -189,23 +194,65 @@ test("設定画面で変えた順は、登録画面を開き直すとすぐ効�
   );
 });
 
-test("設定画面の保存で書き換えた順を、登録画面もそのまま使う（同じキャッシュ）", async () => {
-  const settings = fakeSettingsApi(["yahoo", "rakuten", "igdb"]).api;
-  const { queryClient, relay } = renderPage({ settings });
-  await waitFor(() => expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(1));
-  // 設定画面の保存は、画面を先に並べ替えるため、この問い合わせのデータを書き換える
-  queryClient.setQueryData(sourcePriorityQuery(settings, "user-1").queryKey, [
-    "igdb",
-    "yahoo",
-    "rakuten",
-  ]);
+// 設定画面の「下へ」などと同じ保存を、別の画面（同じ QueryClient）から始める
+function startSave(
+  queryClient: QueryClient,
+  settings: ReturnType<typeof fakeSettingsApi>["api"],
+  order: SourceId[],
+) {
+  function Saver() {
+    const save = useSaveSourcePriority();
+    const { session } = useAuth();
+    // 設定画面と同じく、ログインの状態を読み終えてから保存する
+    useEffect(() => {
+      if (session) save.mutate(order);
+    }, [session]); // eslint-disable-line react-hooks/exhaustive-deps
+    return null;
+  }
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider client={createFakeClient(fakeSession()).client}>
+        <SettingsApiProvider api={settings}>
+          <Saver />
+        </SettingsApiProvider>
+      </AuthProvider>
+    </QueryClientProvider>,
+  );
+}
+
+test("設定画面の保存が終わる前に開いても、並べ替えた順で探す", async () => {
+  const { api: settings, state } = fakeSettingsApi(["yahoo", "rakuten", "igdb"]);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // 設定画面で読み込んでから並べ替え、保存がまだ終わっていない
+  await queryClient.fetchQuery(sourcePriorityQuery(settings, "user-1"));
+  const save = deferred();
+  settings.saveSourcePriority.mockImplementation(async (order: SourceId[]) => {
+    await save.promise;
+    state.sourcePriority = [...order];
+  });
+  const saver = startSave(queryClient, settings, ["igdb", "rakuten", "yahoo"]);
+  await waitFor(() => expect(settings.saveSourcePriority).toHaveBeenCalled());
+  saver.unmount();
+
+  const { relay } = renderPage({ settings, queryClient });
   await searchJan("4902370548495");
   await waitFor(() =>
     expect(relay!.lookup).toHaveBeenCalledWith({
       jan: "4902370548495",
-      sources: ["igdb", "yahoo", "rakuten"],
+      sources: ["igdb", "rakuten", "yahoo"],
     }),
   );
+  // 保存前の順を読み直して、並べ替えた順を上書きしない
+  expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(1);
+
+  // 保存が終わったら読み直す
+  save.resolve();
+  await waitFor(() => expect(settings.fetchSourcePriority).toHaveBeenCalledTimes(2));
+  expect(queryClient.getQueryData(sourcePriorityQuery(settings, "user-1").queryKey)).toEqual([
+    "igdb",
+    "rakuten",
+    "yahoo",
+  ]);
 });
 
 test("JAN の桁が違うと探さずに理由を出す", async () => {

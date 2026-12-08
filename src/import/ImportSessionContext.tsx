@@ -16,8 +16,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { useCollectionApi } from "@/collection/CollectionApiContext";
 import type { Collection, Platform } from "@/collection/types";
 import { useRelayApi } from "@/relay/RelayApiContext";
-import { useSettingsApi } from "@/settings/SettingsApiContext";
-import { orDefaultSourcePriority } from "@/settings/sources";
+import { resolveSourcePriority, useSettingsApi } from "@/settings/SettingsApiContext";
 import { decodeCsv, parseCsvRecords } from "./csv";
 import { LookupStopped, runLookups, sleepUnless, type LookupPace } from "./lookup";
 import { planImport } from "./plan";
@@ -56,6 +55,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
   const settingsApi = useSettingsApi();
   const relay = useRelayApi();
   const { session, loading } = useAuth();
+  const userId = session?.user.id;
   const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(importReducer, initialImportState);
   const stateRef = useRef(state);
@@ -95,8 +95,8 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
 
     void (async () => {
       try {
-        // 問い合わせを始めるたびに読む。設定画面で変えた順がすぐ効く
-        const sources = await orDefaultSourcePriority(settingsApi.fetchSourcePriority());
+        // 問い合わせを始めるたびに読む（キャッシュは使わない）。設定画面で変えた順がすぐ効く
+        const sources = await resolveSourcePriority(queryClient, settingsApi, userId, 0);
         await runLookups({
           rows,
           platforms: current.platforms,
@@ -118,7 +118,7 @@ export function ImportSessionProvider({ children }: { children: ReactNode }) {
         if (controllerRef.current === controller) controllerRef.current = null;
       }
     })();
-  }, [lookupPhase, lookupRequest, relay, settingsApi]);
+  }, [lookupPhase, lookupRequest, relay, settingsApi, queryClient, userId]);
 
   // ログアウトしたら途中の取り込みを捨てる
   useEffect(() => {
