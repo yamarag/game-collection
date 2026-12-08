@@ -11,9 +11,8 @@ export default defineConfig({
   forbidOnly: CI,
   retries: CI ? 1 : 0,
   workers: CI ? 2 : undefined,
-  reporter: CI
-    ? [["github"], ["html", { outputFolder: "../.output/playwright-report", open: "never" }]]
-    : "list",
+  // HTML のレポートは入力した値（パスワードなど）を手順名に残すので、CI では作らない
+  reporter: CI ? [["github"], ["list"]] : "list",
   globalSetup: "./global-setup.ts",
   use: {
     baseURL,

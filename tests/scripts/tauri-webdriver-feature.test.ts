@@ -35,3 +35,9 @@ test("プラグインの登録は feature webdriver のときだけ", () => {
   expect(uses.length).toBeGreaterThan(0);
   for (const i of uses) expect(lines[i - 1].trim()).toBe('#[cfg(feature = "webdriver")]');
 });
+
+test("リリースのビルドで feature webdriver を付けるとビルドが止まる", () => {
+  expect(lib).toMatch(
+    /#\[cfg\(all\(feature = "webdriver", not\(debug_assertions\)\)\)\]\ncompile_error!/,
+  );
+});

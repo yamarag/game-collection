@@ -40,12 +40,12 @@
 | PC版（WebdriverIO＋Tauri） | `mise exec -- bun run e2e:desktop:build && mise exec -- bun run e2e:desktop`（Linux で画面がなければ `xvfb-run -a` を付ける） |
 
 - 手元の Supabase を起動しておく。`.env.local` は読まず、`supabase status` の URL とキーを使う（手元でなければ止まる）
-- アカウントは実行ごとに `test-e2e-<uuid>@example.com` を作って見本データを入れ、終わったらそのアカウントだけを消す。`supabase db reset` はしないので、ほかの worktree のテストと同時に走らせてよい
+- アカウントは実行ごとに `test-e2e-<uuid>@example.com` を作って見本データを入れ、終わったらそのアカウントだけを消す。`supabase db reset` はしないので、データの面では、ほかの worktree のテストと同時に走らせてよい（ポートは下のとおり）
 - 中継役は偽物（`e2e/support/fake-relay.ts`）を立てる。取得元や本物の中継役には通信しない。Web版は手元以外への通信があるとテストを落とす
 - カメラは使えないので、`e2e/web/camera.ts` で `getUserMedia` と `BarcodeDetector` を差し替え、「読み取れた」JAN を渡す
-- ポートは画面 4173・偽の中継役 8788。ぶつかるときは `E2E_WEB_PORT`・`E2E_RELAY_PORT` で変える
-- 流れを足すときは、Web版は `e2e/web/<流れ>.spec.ts`、PC版は `e2e/desktop/specs/<流れ>.e2e.ts` を足す。データを変えるテストは、同じファイルのほかのテストの前提を変えないようにする（変えるなら `test.describe.configure({ mode: "serial" })`）
-- PC版の WebDriver の仕組み（`tauri-plugin-wdio-webdriver`）は Cargo の feature `webdriver` を付けたテスト用のビルドにだけ入る。テスト用のビルドはアプリの識別子を `io.github.yamarag.game-collection.e2e` に変え、持ち主の PC版とデータを分ける
+- ポートは画面 4173・偽の中継役 8788 で決まっているので、ほかの worktree の E2E と同時には走らない。同時に走らせるときは `E2E_WEB_PORT`・`E2E_RELAY_PORT` で変える。PC版は偽の中継役の URL をビルドに埋め込むので、ビルドと実行で同じ `E2E_RELAY_PORT` にする
+- 流れを足すときは、Web版は `e2e/web/<流れ>.spec.ts`、PC版は `e2e/desktop/specs/<流れ>.e2e.ts` を足す。アカウントは worker ごとに作り、ファイルをまたいで使い回すので、データを変えるファイルは `test.use({ accountGroup: "<ファイル名>" })` で別のアカウントにする。同じファイルの中で前のテストの結果を前提にするなら `test.describe.configure({ mode: "serial" })` を付ける
+- PC版の WebDriver の仕組み（`tauri-plugin-wdio-webdriver`）は Cargo の feature `webdriver` を付けたテスト用のビルドにだけ入る（リリースのビルドで付けると `compile_error!` で止まる）。テスト用のビルドはアプリの識別子を `io.github.yamarag.game-collection.e2e` に変えて持ち主の PC版とデータを分け、画面は `dist-e2e-desktop/` に出す。アプリは `src-tauri/target/debug/` にでき、`tauri dev` などと同じ場所なので、PC版の E2E の前には必ず `e2e:desktop:build` を走らせる
 
 ## Supabase
 

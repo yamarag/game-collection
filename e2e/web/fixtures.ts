@@ -10,6 +10,11 @@ type TestFixtures = {
   noExternalRequests: void;
 };
 type WorkerFixtures = {
+  /**
+   * アカウントの組。データを変えるファイルは test.use({ accountGroup: "<ファイル名>" }) で別の組にする。
+   * 組が違えば worker も分かれ、別のアカウントを使うので、ほかのファイルの前提を変えない
+   */
+  accountGroup: string;
   /** worker ごとの使い捨てのアカウント（見本データ入り） */
   account: TestAccount;
   /** worker ごとに1回だけ画面でログインした状態 */
@@ -43,9 +48,11 @@ export async function openMenu(page: Page, label: string) {
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
+  accountGroup: ["shared", { scope: "worker", option: true }],
   account: [
-    // eslint-disable-next-line no-empty-pattern
-    async ({}, use) => {
+    // accountGroup ごとに作り分ける（値は使わないが、依存させて worker を分ける）
+    async ({ accountGroup }, use) => {
+      void accountGroup;
       const account = await createTestAccount();
       try {
         await use(account);

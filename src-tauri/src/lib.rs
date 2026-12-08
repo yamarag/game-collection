@@ -1,3 +1,9 @@
+// WebDriver の仕組みは E2E のテスト用のビルド（--debug）だけのもの。リリースのビルドに入る道をふさぐ
+#[cfg(all(feature = "webdriver", not(debug_assertions)))]
+compile_error!(
+    "feature \"webdriver\" は E2E のテスト用のビルドだけで使う（リリースのビルドには入れない）"
+);
+
 #[tauri::command]
 fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()

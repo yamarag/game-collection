@@ -3,6 +3,9 @@ import { E2E_CANDIDATE, E2E_JAN } from "../support/catalog";
 import { fakeCamera } from "./camera";
 import { expect, openMenu, test } from "./fixtures";
 
+// 作品を足すので、ほかのファイルとは別のアカウントを使う
+test.use({ accountGroup: "register" });
+
 /** 候補を選んで保存し、一覧に出ることを確かめる */
 async function chooseAndSave(page: Page) {
   const candidates = page.getByRole("list", { name: "候補" });

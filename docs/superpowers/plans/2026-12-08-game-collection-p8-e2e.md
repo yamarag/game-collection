@@ -23,6 +23,10 @@
 
 - **PC版の WebDriver の仕組みは 2.0 の先行版（2.0.0-next.1）を版を固定して使う**（持ち主が選択）。正式版の `tauri-plugin-wdio-webdriver` 1.5.1 は gtk 0.18 を使い、今の Tauri 2.13（gtk 0.19）と同じビルドに入れられなかった。2.0.0-next.1 は Tauri 2.13 以上が前提で、npm の `@wdio/tauri-service` も同じ版にそろえる（WebdriverIO 9.33 以上で動く）。2.0 の正式版が出たら上げる（イシューにする）
 - **テスト用のビルドはアプリの識別子を変える**（`e2e/desktop/tauri.e2e.conf.json` の `io.github.yamarag.game-collection.e2e`）。PC版はログインの状態をアプリのデータに残すので、持ち主の PC版と場所を分け、テストの始めに `localStorage` を消す
+- **テスト用のビルドの画面は `dist-e2e-desktop/` に出す**（`tauri.e2e.conf.json` の `build`）。`dist/` を上書きしない
+- **リリースのビルドで feature `webdriver` を付けたら `compile_error!` で止める**
+- **データを変える Playwright のファイルは、worker 単位の option `accountGroup` で別のアカウントにする**。アカウントは worker ごとで、ファイルをまたいで使い回されるため
+- **CI では Playwright のトレースと HTML のレポートを作らない**。どちらも入力した値（パスワードなど）を残すので、失敗したときに上げるのはスクリーンショットと `error-context.md` だけにする。`supabase start` の標準出力（手元のキー）もログに出さない
 - **サービスが操作のたびにウィンドウの状態を確かめる処理は止める**。この処理は `tauri-plugin-wdio`（画面への組み込みも要る）を前提にし、ないと操作ごとに5秒待つ。ウィンドウは1つなので、テストの始めに明示の `switchToWindow` を呼んで止める（サービスの仕様）
 
 ## 設計書にない細部で、この計画で決めたこと

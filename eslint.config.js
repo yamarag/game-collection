@@ -9,6 +9,7 @@ export default tseslint.config(
     ignores: [
       "dist",
       "dist-e2e",
+      "dist-e2e-desktop",
       "e2e/.output",
       "src-tauri/target",
       ".superpowers",

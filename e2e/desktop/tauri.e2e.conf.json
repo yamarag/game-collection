@@ -1,3 +1,7 @@
 {
-  "identifier": "io.github.yamarag.game-collection.e2e"
+  "identifier": "io.github.yamarag.game-collection.e2e",
+  "build": {
+    "beforeBuildCommand": "bunx vite build --outDir dist-e2e-desktop --emptyOutDir",
+    "frontendDist": "../dist-e2e-desktop"
+  }
 }

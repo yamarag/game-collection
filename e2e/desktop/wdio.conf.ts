@@ -34,10 +34,21 @@ export const config: WebdriverIO.Config = {
   // 前回の実行のログイン状態が残っていることがあるので、消してから始める
   async before() {
     await browser.switchToWindow(await browser.getWindowHandle());
+    // 読み直す前の画面に目印を付け、目印が消えた（読み直しが済んだ）のを待ってから進む
     await browser.execute(() => {
       localStorage.clear();
+      (window as { __e2eBeforeReload?: boolean }).__e2eBeforeReload = true;
       location.reload();
     });
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            document.readyState === "complete" &&
+            !(window as { __e2eBeforeReload?: boolean }).__e2eBeforeReload,
+        ),
+      { timeoutMsg: "画面の読み直しが終わりませんでした" },
+    );
   },
 
   // 偽の中継役を立て、使い捨てのアカウントを作る。テストの worker には環境変数で渡す

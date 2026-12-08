@@ -2,6 +2,9 @@ import { expect, openMenu, test } from "./fixtures";
 
 const WISHED = "ドットの冒険 64";
 
+// 購入予定を登録に変えるので、ほかのファイルとは別のアカウントを使う
+test.use({ accountGroup: "search-wishlist" });
+
 // 2つ目のテストは購入予定を登録に変えるので、この順に走らせる。
 // やり直すときは新しい worker（新しいアカウント）で、このファイルを最初から走らせ直す
 test.describe.configure({ mode: "serial" });
