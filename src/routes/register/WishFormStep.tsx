@@ -118,7 +118,12 @@ export function WishFormStep({
     setError(null);
     try {
       const { already, coverFailed } = await saveWishlistItem({ api, relay }, draft);
-      if (already) toast("もう購入予定に入っています");
+      // もう入っていたときは今の行を残し、入力したメモは使わない（ほかの端末で書いたメモを上書きしない）
+      if (already && memo.trim() !== "")
+        toast.warning(
+          "もう購入予定に入っています。入力したメモは保存していないので、購入予定の画面で直してください",
+        );
+      else if (already) toast("もう購入予定に入っています");
       else if (coverFailed)
         toast.warning("購入予定に追加しました。パッケージ画像は保存できませんでした");
       else toast.success("購入予定に追加しました");

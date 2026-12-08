@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 import type { LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider } from "@/auth/AuthProvider";
-import type { CollectionApi } from "@/collection/api";
+import { NotFoundError, type CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { platforms } from "@/collection/testHelpers";
 import type { Collection } from "@/collection/types";
@@ -380,6 +380,45 @@ describe("検索からの引き継ぎと購入予定の追加", () => {
     expect(await screen.findByLabelText("タイトル")).toHaveValue("星降る丘");
   });
 
+  test("中継役がなく ?jan= で開くと、JAN は最初の入力の段にだけ入る", async () => {
+    const { api } = renderPage({ relay: null, entry: "/register?jan=4902370548495" });
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText("JAN")).toHaveValue("4902370548495");
+    await user.type(screen.getByLabelText("タイトル"), "星降る丘");
+    await user.click(screen.getByRole("combobox", { name: "機種" }));
+    await user.click(await screen.findByRole("option", { name: "Nintendo Switch" }));
+    await user.click(screen.getByRole("radio", { name: "4 良い" }));
+    await user.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() => expect(api.registerSoftware).toHaveBeenCalled());
+    await user.click(await screen.findByRole("button", { name: "手入力で登録する" }));
+    expect(await screen.findByLabelText("JAN")).toHaveValue("");
+  });
+
+  test("中継役がなく ?title= で開いても、戻ってから手入力にするとタイトルは入らない", async () => {
+    renderPage({ relay: null, entry: `/register?title=${encodeURIComponent("星降る丘")}` });
+    const user = userEvent.setup();
+    expect(await screen.findByLabelText("タイトル")).toHaveValue("星降る丘");
+    await user.click(screen.getByRole("button", { name: "戻る" }));
+    await user.click(await screen.findByRole("button", { name: "手入力で登録する" }));
+    expect(await screen.findByLabelText("タイトル")).toHaveValue("");
+  });
+
+  test("purpose=wish では ?wishlist= を読まず、購入予定の追加の画面になる", async () => {
+    const wishedApi = fakeApi({
+      ...empty,
+      wishlist: [{ id: "i1", editionId: "e1", memo: "", createdAt: "2026-02-01T00:00:00Z" }],
+    });
+    renderPage({
+      api: wishedApi,
+      relay: null,
+      entry: "/wishlist/new?wishlist=i1",
+      purpose: "wish",
+    });
+    expect(await screen.findByRole("heading", { name: "購入予定に追加" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "手入力で追加する" })).toBeInTheDocument();
+    expect(screen.queryByText(/購入予定が見つかりません/)).not.toBeInTheDocument();
+  });
+
   test("purpose=wish では購入予定の入力の段になり、保存すると /wishlist へ進む", async () => {
     const { api } = renderPage({ entry: "/wishlist/new?jan=4902370548495", purpose: "wish" });
     expect(await screen.findByRole("heading", { name: "購入予定に追加" })).toBeInTheDocument();
@@ -455,15 +494,44 @@ describe("「買った」から登録", () => {
     );
   });
 
+  test("購入予定の行はあっても版が読めていなければ、見つからない旨を出し、ふつうの登録にしない", async () => {
+    // 作品と購入予定を別々に読むので、ほかの端末が足した直後にまれに起こる
+    const api = fakeApi({
+      ...wished,
+      wishlist: [{ id: "i2", editionId: "e-later", memo: "", createdAt: "2026-02-02T00:00:00Z" }],
+    });
+    renderPage({ api, entry: "/register?wishlist=i2" });
+    expect(
+      await screen.findByText("購入予定が見つかりません。ほかの画面で消された可能性があります。"),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "種類" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "保存" })).not.toBeInTheDocument();
+  });
+
   test("registerPurchase が失敗したら、入力を残して理由を出す", async () => {
     const api = fakeApi(wished);
-    api.registerPurchase.mockRejectedValue(
-      new Error("対象が見つかりません。ほかの画面で消された可能性があります。"),
-    );
+    api.registerPurchase.mockRejectedValue(new Error("保存できませんでした：timeout"));
     renderPage({ api, entry: "/register?wishlist=i1" });
     await userEvent.click(await screen.findByRole("radio", { name: "4 良い" }));
     await userEvent.click(screen.getByRole("button", { name: "保存" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("対象が見つかりません");
+    expect(await screen.findByRole("alert")).toHaveTextContent("保存できませんでした：timeout");
     expect(screen.getByRole("radio", { name: "4 良い" })).toBeChecked();
+  });
+
+  test("registerPurchase が見つからないで失敗したら、読み直して購入予定に戻れるようにする", async () => {
+    const api = fakeApi(wished);
+    api.registerPurchase.mockRejectedValue(new NotFoundError());
+    renderPage({ api, entry: "/register?wishlist=i1" });
+    await userEvent.click(await screen.findByRole("radio", { name: "4 良い" }));
+    const loads = api.fetchCollection.mock.calls.length;
+    await userEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(
+      await screen.findByText("購入予定が見つかりません。ほかの画面で消された可能性があります。"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "購入予定に戻る" })).toHaveAttribute(
+      "href",
+      "/wishlist",
+    );
+    await waitFor(() => expect(api.fetchCollection.mock.calls.length).toBeGreaterThan(loads));
   });
 });

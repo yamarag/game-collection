@@ -34,6 +34,10 @@ function readInitialQuery(params: URLSearchParams): LookupRequest | null {
 
 type Purpose = "own" | "wish";
 
+// 「買った」から来たときの購入予定のID。?wishlist= は登録（own）のときだけ読む
+const purchaseParam = (purpose: Purpose, params: URLSearchParams) =>
+  purpose === "own" ? params.get("wishlist") : null;
+
 /**
  * 登録画面。purpose が wish なら購入予定の追加（探す・候補は同じで、入力の段だけ購入予定用）。
  * ?wishlist= のあり・なしや purpose が変わったら作り直す。同じ部品が使い回されると、
@@ -41,7 +45,9 @@ type Purpose = "own" | "wish";
  */
 export default function RegisterPage({ purpose = "own" }: { purpose?: Purpose }) {
   const [params] = useSearchParams();
-  return <RegisterScreen key={`${purpose}:${params.get("wishlist") ?? ""}`} purpose={purpose} />;
+  return (
+    <RegisterScreen key={`${purpose}:${purchaseParam(purpose, params) ?? ""}`} purpose={purpose} />
+  );
 }
 
 function RegisterScreen({ purpose }: { purpose: Purpose }) {
@@ -52,7 +58,9 @@ function RegisterScreen({ purpose }: { purpose: Purpose }) {
   // 開いたときの URL だけを見る（探し直したり保存したりしても、また探さない）
   const [initialQuery] = useState(() => readInitialQuery(params));
   // 購入予定の「買った」から来たときの購入予定のID
-  const [purchaseItemId] = useState(() => params.get("wishlist"));
+  const [purchaseItemId] = useState(() => purchaseParam(purpose, params));
+  // 「買った」の保存が「見つからない」で失敗した（ほかの画面で外された・登録された）
+  const [purchaseGone, setPurchaseGone] = useState(false);
   const relay = useRelayApi();
   const api = useCollectionApi();
   const { session } = useAuth();
@@ -93,6 +101,8 @@ function RegisterScreen({ purpose }: { purpose: Purpose }) {
     if (initialQuery) return initialRegisterState("jan" in initialQuery ? "jan" : "title");
     return initialRegisterState(prefersCamera() ? "camera" : "jan");
   });
+  // 中継役がないとき、探した JAN・タイトルを入れるのは開いたときの入力の段だけ（次の登録には入れない）
+  const [initialFormKey] = useState(() => (state.step === "form" ? state.formKey : null));
 
   // 画面の上に戻す（連続登録で次を読むとき、候補から入力に進むとき）
   useEffect(() => {
@@ -137,7 +147,9 @@ function RegisterScreen({ purpose }: { purpose: Purpose }) {
     dispatch({ type: "saved" });
   };
   const searched =
-    state.step === "form" ? (state.previous?.query ?? (relay ? null : initialQuery)) : null;
+    state.step === "form"
+      ? (state.previous?.query ?? (state.formKey === initialFormKey ? initialQuery : null))
+      : null;
 
   const noRelay = !relay && (
     <p className="rounded-[10px] bg-muted px-4 py-3 text-sm text-muted-foreground">
@@ -161,14 +173,21 @@ function RegisterScreen({ purpose }: { purpose: Purpose }) {
 
   // 「買った」：探す段は出さず、購入予定の版を選んだ入力の段から始める
   if (purchaseItemId) {
-    const item = collection?.wishlist?.find((i) => i.id === purchaseItemId);
+    const item = purchaseGone
+      ? undefined
+      : collection?.wishlist?.find((i) => i.id === purchaseItemId);
+    // 作品と購入予定は別々に読むので、ほかの端末が足した直後は購入予定の行だけあって版がないことがある。
+    // そのときも見つからない扱いにする（ふつうの登録にすると、購入予定から外さずに保存してしまう）
+    const hasEdition =
+      item !== undefined &&
+      collection!.works.some((w) => w.editions.some((e) => e.id === item.editionId));
     return (
       <div className="mx-auto grid max-w-[560px] gap-5 px-4 pt-[18px] pb-20">
         <h2 className="text-xl font-medium">登録</h2>
         {noRelay}
         {!collection ? (
           collectionPending
-        ) : !item ? (
+        ) : !item || !hasEdition ? (
           <div className="grid justify-items-center gap-4 py-10 text-center">
             <p className="text-muted-foreground">
               購入予定が見つかりません。ほかの画面で消された可能性があります。
@@ -189,6 +208,10 @@ function RegisterScreen({ purpose }: { purpose: Purpose }) {
               void queryClient.invalidateQueries({ queryKey: ["collection"] });
             }}
             onBack={() => navigate("/wishlist")}
+            onPurchaseGone={() => {
+              setPurchaseGone(true);
+              void queryClient.invalidateQueries({ queryKey: ["collection"] });
+            }}
           />
         )}
       </div>
