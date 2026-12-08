@@ -7,6 +7,9 @@ import { fakeSigningRelay } from "@/test/fakeRelay";
 import { fakeSettingsApi, SettingsProviders } from "@/test/settingsProviders";
 import { BackupCard } from "./BackupCard";
 
+// 画面に戻ったときの扱いを変えるテストがあるので、毎回もとに戻す
+afterEach(() => focusManager.setFocused(undefined));
+
 function renderCard(relay: RelayApi | null) {
   render(
     <SettingsProviders settingsApi={fakeSettingsApi().api} relay={relay}>
@@ -147,7 +150,6 @@ test("画面に戻ったら問い合わせ直し、開いたままの間に失�
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "失敗の理由：R2 に書き込めませんでした",
   );
-  focusManager.setFocused(undefined);
 });
 
 test("説明は、データベースの行だけを保存し、画像のファイルは含まないと書く", () => {
@@ -157,4 +159,50 @@ test("説明は、データベースの行だけを保存し、画像のファ�
       "中継役が毎日3:00（日本時間）に、データベースの全行を暗号化して保存します。画像のファイルは含みません。",
     ),
   ).toBeInTheDocument();
+});
+
+test("問い合わせ直しに失敗しても、前に確かめた警告は消さず、確かめられなかったことを添える", async () => {
+  const relay = fakeSigningRelay();
+  relay.backupStatus
+    .mockResolvedValueOnce({
+      lastSuccessAt: "2026-12-06T18:00:04.000Z",
+      lastFailureAt: "2026-12-07T18:00:09.000Z",
+      lastError: "R2 に書き込めませんでした",
+      needsAttention: true,
+    })
+    .mockRejectedValue(new RelayError("network_error", "中継役に接続できませんでした", 0));
+  renderCard(relay);
+  expect(await screen.findByRole("alert")).toHaveTextContent("R2 に書き込めませんでした");
+
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  expect(
+    await screen.findByText("最新の状態を確かめられませんでした（前に確かめた結果を出しています）"),
+  ).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("R2 に書き込めませんでした");
+});
+
+test("「もう一度確かめる」を押すと、問い合わせのあいだは読み込み中を出す", async () => {
+  const relay = fakeSigningRelay();
+  relay.backupStatus
+    .mockRejectedValueOnce(new RelayError("network_error", "中継役に接続できませんでした", 0))
+    .mockReturnValueOnce(new Promise(() => {}));
+  renderCard(relay);
+  await userEvent.click(await screen.findByRole("button", { name: "もう一度確かめる" }));
+  expect(screen.getByLabelText("読み込み中")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "もう一度確かめる" })).not.toBeInTheDocument();
+});
+
+test("日時が読めない文字列でも画面は落ちず、そのまま出す", async () => {
+  renderCard(
+    relayWith({
+      lastSuccessAt: "not-a-date",
+      lastFailureAt: null,
+      lastError: null,
+      needsAttention: false,
+    }),
+  );
+  expect(await screen.findByText("最後に成功した日時：not-a-date")).toBeInTheDocument();
 });

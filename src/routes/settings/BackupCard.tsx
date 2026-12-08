@@ -17,9 +17,15 @@ const dateTime = new Intl.DateTimeFormat("ja-JP", {
   minute: "2-digit",
 });
 
+// 読めない日時は、画面を落とさないよう、届いた文字列のまま出す
+function formatTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : dateTime.format(date);
+}
+
 const lastSuccessText = (status: BackupStatus) =>
   status.lastSuccessAt
-    ? `最後に成功した日時：${dateTime.format(new Date(status.lastSuccessAt))}`
+    ? `最後に成功した日時：${formatTime(status.lastSuccessAt)}`
     : "まだ一度も成功していません";
 
 // 最後の結果が失敗か。成功より前の失敗の理由は、もう当てはまらないので出さない
@@ -49,6 +55,16 @@ export function BackupCard() {
         <p className="rounded-[10px] bg-muted px-4 py-3 text-sm text-muted-foreground">
           中継役のURL（VITE_RELAY_URL）が設定されていないので、バックアップの状態は確かめられません
         </p>
+      ) : query.data ? (
+        <>
+          <StatusView status={query.data} />
+          {/* 問い合わせ直しに失敗しても、分かっていた警告は消さない */}
+          {query.isError && (
+            <p className="mt-2 text-sm text-muted-foreground">
+              最新の状態を確かめられませんでした（前に確かめた結果を出しています）
+            </p>
+          )}
+        </>
       ) : query.isError ? (
         // 問い合わせられなかっただけで、バックアップが失敗したとは限らないので、警告の色にしない
         <div className="rounded-xl border py-6 text-center">
@@ -60,30 +76,35 @@ export function BackupCard() {
             もう一度確かめる
           </Button>
         </div>
-      ) : !query.data ? (
-        <ListSkeleton rows={1} />
-      ) : query.data.needsAttention ? (
-        <div
-          role="alert"
-          className="flex gap-2.5 rounded-[10px] bg-destructive/8 px-4 py-3 text-sm text-destructive"
-        >
-          <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 flex-none" />
-          <div className="grid min-w-0 gap-1">
-            <p className="font-medium">バックアップがうまくいっていません</p>
-            <p>{lastSuccessText(query.data)}</p>
-            {failedLast(query.data)
-              ? query.data.lastError && (
-                  <p className="break-words">失敗の理由：{query.data.lastError}</p>
-                )
-              : query.data.lastSuccessAt && <p>最後の成功から26時間以上たっています</p>}
-          </div>
-        </div>
       ) : (
-        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-          <CheckIcon aria-hidden="true" className="size-3.5" />
-          {lastSuccessText(query.data)}
-        </p>
+        <ListSkeleton rows={1} />
       )}
     </SettingsCard>
+  );
+}
+
+function StatusView({ status }: { status: BackupStatus }) {
+  if (!status.needsAttention) {
+    return (
+      <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+        <CheckIcon aria-hidden="true" className="size-3.5" />
+        {lastSuccessText(status)}
+      </p>
+    );
+  }
+  return (
+    <div
+      role="alert"
+      className="flex gap-2.5 rounded-[10px] bg-destructive/8 px-4 py-3 text-sm text-destructive"
+    >
+      <TriangleAlertIcon aria-hidden="true" className="mt-0.5 size-4 flex-none" />
+      <div className="grid min-w-0 gap-1">
+        <p className="font-medium">バックアップがうまくいっていません</p>
+        <p>{lastSuccessText(status)}</p>
+        {failedLast(status)
+          ? status.lastError && <p className="break-words">失敗の理由：{status.lastError}</p>
+          : status.lastSuccessAt && <p>最後の成功から26時間以上たっています</p>}
+      </div>
+    </div>
   );
 }
