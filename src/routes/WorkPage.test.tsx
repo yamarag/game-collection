@@ -659,6 +659,43 @@ test("写真のある1本をダウンロード版にすると、理由を出し�
   expect(relay.uploadImage).not.toHaveBeenCalled();
 });
 
+test("新しい写真を選んだあとダウンロード版にして保存すると、アップロードせず何も送らない", async () => {
+  const relay = fakeSigningRelay();
+  const api = renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  await user.click(within(dialog).getByRole("radio", { name: "ダウンロード" }));
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  await waitFor(() =>
+    expect(api.updateCopy).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ format: "download" }),
+      { removeIds: [], addKeys: [] },
+    ),
+  );
+  expect(relay.uploadImage).not.toHaveBeenCalled();
+});
+
+test("写真のアップロードに失敗すると、ダイアログを閉じず、理由を出して何も保存しない", async () => {
+  const relay = fakeSigningRelay();
+  relay.uploadImage.mockRejectedValueOnce(new Error("test-upload-failed"));
+  const api = renderWork("w1", { collection: withPhoto(), relay });
+  const { user, dialog } = await openCopyEdit();
+  await user.upload(
+    within(dialog).getByLabelText("写真を選ぶ"),
+    new File(["x"], "a.jpg", { type: "image/jpeg" }),
+  );
+  await user.click(within(dialog).getByRole("button", { name: "保存" }));
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    /^画像を保存できませんでした：/,
+  );
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(api.updateCopy).not.toHaveBeenCalled();
+});
+
 test("写真のない1本をダウンロード版にすると、付けられない理由を出す", async () => {
   renderWork("w1", { relay: fakeSigningRelay() });
   const { user, dialog } = await openCopyEdit();

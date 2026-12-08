@@ -195,6 +195,7 @@ export function EditionDialog(props: Props) {
                   <Checkbox
                     id={coverCheckId}
                     checked={makeCover}
+                    disabled={!props.canUpload}
                     onCheckedChange={(v) => setMakeCover(v === true)}
                   />
                   <label htmlFor={coverCheckId} className="text-[15px]">

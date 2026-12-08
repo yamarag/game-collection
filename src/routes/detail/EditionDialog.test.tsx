@@ -227,3 +227,8 @@ test("中継役がないと、画像の欄に理由を出して押せない", ()
   expect(within(dialog).getByText(NO_RELAY)).toBeInTheDocument();
   expect(within(dialog).getByRole("button", { name: "ファイルを選ぶ" })).toBeDisabled();
 });
+
+test("中継役がないと、代表画像のチェックも押せない", () => {
+  const { dialog } = renderEdit({ ...withImage, otherEditionHasImage: true }, { canUpload: false });
+  expect(within(dialog).getByRole("checkbox", { name: "作品の代表画像にする" })).toBeDisabled();
+});
