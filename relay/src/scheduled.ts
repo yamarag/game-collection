@@ -1,6 +1,7 @@
 import { runBackup } from "./backup/run";
 import type { Row, TableName } from "./backup/tables";
-import { collectImageGarbage, referencedImages } from "./images/gc";
+import { collectImageGarbage } from "./images/gc";
+import { referencedImages } from "./images/references";
 import { recountUsage } from "./images/usage";
 
 export interface DailyDeps {

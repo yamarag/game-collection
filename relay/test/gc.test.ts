@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
-import { collectImageGarbage, referencedImages } from "../src/images/gc";
+import { collectImageGarbage } from "../src/images/gc";
+import { referencedImages } from "../src/images/references";
 import type { BackupSnapshot } from "../src/backup/tables";
 import { clearBucket } from "./helpers";
 
