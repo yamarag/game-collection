@@ -225,7 +225,11 @@ test("同じ DB のほかの利用者と主キーが重なるなら、戻す先�
   // 戻す先が空でも、途中まで戻して止まらない
   const c = await createAccount();
   await expect(
-    restoreSnapshot(adminClient, snap, { targetOwnerId: c.id, replace: false, withoutImages: true }),
+    restoreSnapshot(adminClient, snap, {
+      targetOwnerId: c.id,
+      replace: false,
+      withoutImages: true,
+    }),
   ).rejects.toThrow(/ほかの利用者の行と主キーが重なります/);
   for (const rows of Object.values(await rowsOf(c.id))) expect(rows).toEqual([]);
 });

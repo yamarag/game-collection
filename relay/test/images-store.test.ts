@@ -81,12 +81,15 @@ test("original が 2 MiB を超えると 413、thumb が 256 KiB を超えると
 
 test("Content-Length が上限を超えるなら、本文を読まずに 413", async () => {
   let pulled = false;
-  const body = new ReadableStream<Uint8Array>({
-    pull(controller) {
-      pulled = true;
-      controller.close();
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        pulled = true;
+        controller.close();
+      },
     },
-  }, { highWaterMark: 0 });
+    { highWaterMark: 0 },
+  );
   const res = await createApp(testDeps()).request(
     "https://relay.test/images",
     {
