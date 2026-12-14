@@ -4,7 +4,7 @@
 -- 同じ作品のほかの版で画像があるもの（機種の並び順、同じなら版の作成順、それも同じなら版のIDで最初）の画像にする。なければ null。
 -- 移した先の作品の代表画像が空なら、移した版の画像を入れる（register_software・update_edition と同じ）。
 begin;
-select plan(31);
+select plan(28);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test');
@@ -155,34 +155,8 @@ select is(pg_temp.image_referenced('d1-old'), false, 'delete_copy：代表だっ
 select is(pg_temp.image_referenced('d3-old'), false, 'delete_copy：代わりがなくても、代表だった消えた版の画像はどこからも参照されない');
 select is(pg_temp.image_referenced('d4-old'), false, 'delete_copy：代表でない消えた版の画像も、どこからも参照されない');
 
--- ===== delete_copy：消す途中で版が別の作品へ移っても、移った先の作品の代表を見直す（#48 のロックの形） =====
--- 作品 d6（版 E1：d6-old、1本 c1）、移った先の作品 d7（代表 d6-old、版 E2：d7-b）。
--- 1本を消すときに版を d7 へ移すトリガーで、ロックの前に読んだ作品と版を消すときの作品が違う場合を作る。
--- d7 の代表は、移ってきた版の画像（d6-old）を指しているとする。
-insert into public.works (id, owner_id, title, cover_image_key) values
-  ('f6000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd6', null),
-  ('f7000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'd7', 'd6-old');
-insert into public.editions (id, owner_id, work_id, platform_id, image_key, created_at) values
-  ('f6e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f6000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'd6-old', now()),
-  ('f7e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f7000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'd7-b', now());
-insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
-  ('f6c10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'f6e10000-0000-0000-0000-000000000000', 'package', 3, true, true);
-create function pg_temp.move_edition_on_copy_delete() returns trigger language plpgsql as $f$
-begin
-  if old.id = 'f6c10000-0000-0000-0000-000000000000' then
-    update public.editions set work_id = 'f7000000-0000-0000-0000-000000000000' where id = old.edition_id;
-  end if;
-  return old;
-end
-$f$;
-create trigger move_edition_on_copy_delete before delete on public.copies
-  for each row execute function pg_temp.move_edition_on_copy_delete();
-
-set local role authenticated;
-select is(public.delete_copy('f6c10000-0000-0000-0000-000000000000'), 'edition', 'delete_copy：移った先の作品にほかの版があれば edition を返す');
-reset role;
-select is((select cover_image_key from public.works where id = 'f7000000-0000-0000-0000-000000000000'), 'd7-b', 'delete_copy：移った先の作品の代表を、残った版の画像に見直す');
-select is(pg_temp.image_referenced('d6-old'), false, 'delete_copy：移った先で消えた版の画像は、どこからも参照されない');
+-- 版の付け替えが削除の途中に重なる場面（#40・#48・#54）は、26_concurrent_edition_locks.test.sql で
+-- ほかの接続から本当に同時に動かして確かめる
 
 select * from finish();
 rollback;

@@ -4,7 +4,7 @@
 -- 代表が消えた版の画像なら、同じ作品のほかの版で画像があるもの（機種の並び順、同じなら版の作成順、
 -- それも同じなら版のIDで最初）の画像にする。なければ null。
 begin;
-select plan(18);
+select plan(15);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test');
@@ -89,34 +89,8 @@ select is(pg_temp.image_referenced('w1-old'), false, 'delete_wishlist_item：代
 select is(pg_temp.image_referenced('w3-old'), false, 'delete_wishlist_item：代わりがなくても、代表だった消えた版の画像はどこからも参照されない');
 select is(pg_temp.image_referenced('w4-old'), false, 'delete_wishlist_item：代表でない消えた版の画像も、どこからも参照されない');
 
--- ===== 外す途中で版が別の作品へ移っても、移った先の作品の代表を見直す（#40 のロックの形） =====
--- 作品 w6（版 E1：w6-old、購入予定 i1）、移った先の作品 w7（代表 w6-old、版 E2：w7-b）。
--- 購入予定を外すときに版を w7 へ移すトリガーで、ロックの前に読んだ作品と版を消すときの作品が違う場合を作る。
--- w7 の代表は、移ってきた版の画像（w6-old）を指しているとする。
-insert into public.works (id, owner_id, title, cover_image_key) values
-  ('b6000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'w6', null),
-  ('b7000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'w7', 'w6-old');
-insert into public.editions (id, owner_id, work_id, platform_id, image_key, created_at) values
-  ('b6e10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'b6000000-0000-0000-0000-000000000000', 'a0000001-0000-0000-0000-000000000000', 'w6-old', now()),
-  ('b7e20000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'b7000000-0000-0000-0000-000000000000', 'a0000002-0000-0000-0000-000000000000', 'w7-b', now());
-insert into public.wishlist_items (id, owner_id, edition_id) values
-  ('b6a10000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'b6e10000-0000-0000-0000-000000000000');
-create function pg_temp.move_edition_on_wishlist_delete() returns trigger language plpgsql as $f$
-begin
-  if old.id = 'b6a10000-0000-0000-0000-000000000000' then
-    update public.editions set work_id = 'b7000000-0000-0000-0000-000000000000' where id = old.edition_id;
-  end if;
-  return old;
-end
-$f$;
-create trigger move_edition_on_wishlist_delete before delete on public.wishlist_items
-  for each row execute function pg_temp.move_edition_on_wishlist_delete();
-
-set local role authenticated;
-select is(public.delete_wishlist_item('b6a10000-0000-0000-0000-000000000000'), 'edition', 'delete_wishlist_item：移った先の作品にほかの版があれば edition を返す');
-reset role;
-select is((select cover_image_key from public.works where id = 'b7000000-0000-0000-0000-000000000000'), 'w7-b', 'delete_wishlist_item：移った先の作品の代表を、残った版の画像に見直す');
-select is(pg_temp.image_referenced('w6-old'), false, 'delete_wishlist_item：移った先で消えた版の画像は、どこからも参照されない');
+-- 版の付け替えが削除の途中に重なる場面（#40・#48・#54）は、26_concurrent_edition_locks.test.sql で
+-- ほかの接続から本当に同時に動かして確かめる
 
 select * from finish();
 rollback;
