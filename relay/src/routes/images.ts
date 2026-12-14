@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { jsonError } from "../http";
 import type { SignResponse } from "../api-types";
-import { ImageFetchError, type ImageFetchErrorCode } from "../images/safe-fetch";
+import { ImageFetchError, readLimited, type ImageFetchErrorCode } from "../images/safe-fetch";
 import {
   importSigningKey,
   signImageUrl,
@@ -65,14 +65,18 @@ imageRoutes.post("/images", requireUser, async (c) => {
       "invalid_image",
       "元画像（original）と小さい画像（thumb）を JPEG・PNG・WebP で送ってください",
     );
-  // 本文を読む前に、宣言された大きさで断る（multipart は全体を読んでからでないと画像の大きさがわからない）
-  if (Number(c.req.header("content-length")) > MAX_UPLOAD_BYTES) {
-    return jsonError(c, 413, "too_large", "画像が大きすぎます");
-  }
+  // multipart は全体を読んでからでないと画像の大きさがわからないので、先に本文全体の大きさで断る。
+  // Content-Length が上限を超えれば読まずに、Content-Length がなければ読んだ量が超えたところで断る
   let form: FormData;
   try {
-    form = await c.req.formData();
-  } catch {
+    const body = await readLimited(c.req.raw, MAX_UPLOAD_BYTES);
+    form = await new Response(body, {
+      headers: { "content-type": c.req.header("content-type") ?? "" },
+    }).formData();
+  } catch (err) {
+    if (err instanceof ImageFetchError && err.code === "too_large") {
+      return jsonError(c, 413, "too_large", "画像が大きすぎます");
+    }
     return invalid();
   }
   const entries = IMAGE_VARIANTS.map((v) => [v, form.get(v)] as const);
