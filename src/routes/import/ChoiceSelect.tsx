@@ -29,7 +29,10 @@ export function ChoiceSelect({
     <Select value={value ?? ""} onValueChange={onChange}>
       <SelectTrigger
         aria-label={label}
-        className={cn("h-10 w-full rounded-[10px] px-3 text-[15px]", className)}
+        className={cn(
+          "h-10 w-full rounded-[10px] px-3 text-[15px] data-[size=default]:h-10",
+          className,
+        )}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

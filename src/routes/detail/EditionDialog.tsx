@@ -128,7 +128,7 @@ export function EditionDialog(props: Props) {
             <Select value={platformId} onValueChange={setPlatformId}>
               <SelectTrigger
                 aria-labelledby={platformLabelId}
-                className="h-11 w-full rounded-[10px] px-3 text-base"
+                className="h-11 w-full rounded-[10px] px-3 text-base data-[size=default]:h-11"
               >
                 <SelectValue placeholder="機種を選んでください" />
               </SelectTrigger>

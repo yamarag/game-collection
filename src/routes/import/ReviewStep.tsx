@@ -408,7 +408,7 @@ function TargetCell({
               { value: "skip", label: "飛ばす" },
             ]}
             onChange={(v) => onChange({ duplicate: v as "add" | "skip" })}
-            className="h-9 min-w-[160px]"
+            className="h-9 min-w-[160px] data-[size=default]:h-9"
           />
         )}
       </div>
@@ -438,7 +438,7 @@ function TargetCell({
           ...similarWorks.map((w) => ({ value: w.workId, label: `「${w.title}」の別の版` })),
         ]}
         onChange={(v) => onChange({ workId: v === "new" ? null : v })}
-        className="h-9 min-w-[180px]"
+        className="h-9 min-w-[180px] data-[size=default]:h-9"
       />
     );
   }
