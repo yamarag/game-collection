@@ -4,6 +4,7 @@ import {
   danglingReferences,
   duplicateKeys,
   IMAGE_COLUMNS,
+  primaryKeyOf,
   type BackupSnapshot,
   type Row,
   type TableName,
@@ -68,6 +69,8 @@ const WIPE_ORDER: TableName[] = [
   "user_settings",
 ];
 const CHUNK = 500;
+// 主キーで探すときの1回の件数。値を URL に入れるので、長くなりすぎないようにする
+const LOOKUP_CHUNK = 100;
 
 async function hasRows(admin: SupabaseClient, ownerId: string): Promise<boolean> {
   for (const table of BACKUP_TABLES) {
@@ -79,6 +82,37 @@ async function hasRows(admin: SupabaseClient, ownerId: string): Promise<boolean>
     if ((count ?? 0) > 0) return true;
   }
   return false;
+}
+
+/**
+ * 戻す行と主キーが重なる、戻す先の利用者以外の行がある表を「表.主キー（件数）」で返す。
+ * 同じ DB の別のアカウントへ戻すとき、元の利用者の行が残っていると主キーの重複で止まる。
+ * 戻す先の利用者の行は、--replace で消すので数えない
+ */
+async function keysTakenByOthers(
+  admin: SupabaseClient,
+  rowsByTable: Record<TableName, Row[]>,
+  targetOwnerId: string,
+): Promise<string[]> {
+  const taken: string[] = [];
+  for (const table of BACKUP_TABLES) {
+    const key = primaryKeyOf(table);
+    // owner_id が主キーの表は、戻す先の利用者の行にしかならない
+    if (key === "owner_id") continue;
+    const values = rowsByTable[table].map((row) => row[key]);
+    let count = 0;
+    for (let i = 0; i < values.length; i += LOOKUP_CHUNK) {
+      const { data, error } = await admin
+        .from(table)
+        .select(key)
+        .in(key, values.slice(i, i + LOOKUP_CHUNK))
+        .neq("owner_id", targetOwnerId);
+      if (error) throw new Error(`${table} を確かめられませんでした: ${error.message}`);
+      count += data.length;
+    }
+    if (count > 0) taken.push(`${table}.${key}（${count}件）`);
+  }
+  return taken;
 }
 
 function hasImageReferences(snapshot: BackupSnapshot, ownerId: string): boolean {
@@ -148,6 +182,30 @@ export async function restoreSnapshot(
     );
   }
 
+  // 画像を引き継がずに別の所有者へ戻すときは、表示できない参照を残さない。
+  // 画像の列は空にし、写真（image_key が必須）の行は戻さない
+  const dropImages = source !== opts.targetOwnerId && hasImageReferences(snapshot, source);
+  const rowsByTable = {} as Record<TableName, Row[]>;
+  for (const table of BACKUP_TABLES) {
+    const imageColumns = IMAGE_COLUMNS.filter((c) => c.table === table).map((c) => c.column);
+    rowsByTable[table] =
+      dropImages && table === "photos"
+        ? []
+        : sourceTables[table].map((row) => {
+            const out: Row = { ...row, owner_id: opts.targetOwnerId };
+            if (dropImages) for (const column of imageColumns) out[column] = null;
+            return out;
+          });
+  }
+  // 同じ DB の別のアカウントへ戻すとき、元の利用者の行が残っていると、消した後で主キーの重複に止められる
+  const taken = await keysTakenByOthers(admin, rowsByTable, opts.targetOwnerId);
+  if (taken.length > 0) {
+    throw new Error(
+      `戻す行が、この DB のほかの利用者の行と主キーが重なります（${taken.join(", ")}）。` +
+        "元の利用者のアカウントへ戻すか、元の利用者の行を消してから戻してください",
+    );
+  }
+
   if (await hasRows(admin, opts.targetOwnerId)) {
     if (!opts.replace) {
       throw new Error(
@@ -160,22 +218,9 @@ export async function restoreSnapshot(
     }
   }
 
-  // 画像を引き継がずに別の所有者へ戻すときは、表示できない参照を残さない。
-  // 画像の列は空にし、写真（image_key が必須）の行は戻さない
-  const dropImages = source !== opts.targetOwnerId && hasImageReferences(snapshot, source);
   const counts = {} as Record<TableName, number>;
   for (const table of BACKUP_TABLES) {
-    const imageColumns = IMAGE_COLUMNS.filter((c) => c.table === table).map((c) => c.column);
-    const rows: Row[] =
-      dropImages && table === "photos"
-        ? []
-        : (snapshot.tables[table] ?? [])
-            .filter((row) => row.owner_id === source)
-            .map((row) => {
-              const out: Row = { ...row, owner_id: opts.targetOwnerId };
-              if (dropImages) for (const column of imageColumns) out[column] = null;
-              return out;
-            });
+    const rows = rowsByTable[table];
     for (let i = 0; i < rows.length; i += CHUNK) {
       const { error } = await admin.from(table).insert(rows.slice(i, i + CHUNK));
       if (error) throw new Error(`${table} を戻せませんでした: ${error.message}`);
