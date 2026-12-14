@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { emptyFilters, facetCounts, matchesFilters } from "./filters";
+import { activeFilterCount, emptyFilters, facetCounts, matchesFilters } from "./filters";
 import { toShelfItems } from "./shelf";
 import { collection, makeConsoleModel, makeConsoleUnit, work } from "./testHelpers";
 import type { Condition } from "./types";
@@ -116,4 +116,13 @@ describe("facetCounts", () => {
     expect([...counts.extras.keys()]).toEqual(["box", "manual"]);
     expect(counts.condition.get(1)).toBe(0);
   });
+});
+
+test("activeFilterCount は検索の文字を数えず、選んだ項目の数を返す", () => {
+  expect(
+    activeFilterCount(
+      withFilters({ q: "ドラゴン", platform: new Set(["sw", "ps4"]), extras: new Set(["box"]) }),
+    ),
+  ).toBe(3);
+  expect(activeFilterCount(emptyFilters())).toBe(0);
 });

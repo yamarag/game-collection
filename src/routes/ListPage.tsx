@@ -2,12 +2,19 @@ import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useCollection } from "@/collection/CollectionApiContext";
-import { emptyFilters, facetCounts, matchesFilters, type Filters } from "@/collection/filters";
+import {
+  activeFilterCount,
+  emptyFilters,
+  facetCounts,
+  matchesFilters,
+  type Filters,
+} from "@/collection/filters";
 import { parseListParams, toListParams } from "@/collection/listParams";
 import { sortShelfItems, toShelfItems, type ListSort } from "@/collection/shelf";
 import type { Platform } from "@/collection/types";
 import { useImageUrls } from "@/images/useImageUrls";
 import { ActiveFilters } from "./list/ActiveFilters";
+import { FilterSheet } from "./list/FilterSheet";
 import { FilterSidebar } from "./list/FilterSidebar";
 import type { FilterGroup } from "./list/labels";
 import { ListToolbar } from "./list/ListToolbar";
@@ -29,7 +36,7 @@ export default function ListPage() {
         // 読み込み前は機種の一覧がまだないので、URL の機種をそのまま残す（入力で消さないため）
         collection
           ? new Set(platforms.map((pf) => pf.id))
-          : new Set((p.get("platform") ?? "").split(",")),
+          : new Set((p.get("platform") ?? "").split(",").filter((id) => id !== "")),
       ),
     [collection, platforms],
   );
@@ -84,20 +91,24 @@ export default function ListPage() {
     [counts, platformById],
   );
 
+  // 条件だけを外し、探す欄の文字は残す（棚の上の列と、シートの「すべて外す」）
+  const clearFilters = () => setFilters((current) => ({ ...emptyFilters(), q: current.q }));
+  const sidebar = collection && (
+    <FilterSidebar
+      platforms={sidebarPlatforms}
+      counts={counts}
+      filters={filters}
+      onToggle={toggle}
+    />
+  );
+
   return (
     <div className="grid min-h-[calc(100vh-57px)] grid-cols-[288px_minmax(0,1fr)] max-[600px]:grid-cols-1">
       <aside
         aria-label="絞り込み"
-        className="border-r bg-sidebar px-3.5 pt-[18px] pb-10 max-[600px]:border-r-0 max-[600px]:border-b"
+        className="border-r bg-sidebar px-3.5 pt-[18px] pb-10 max-[600px]:hidden"
       >
-        {collection && (
-          <FilterSidebar
-            platforms={sidebarPlatforms}
-            counts={counts}
-            filters={filters}
-            onToggle={toggle}
-          />
-        )}
+        {sidebar}
       </aside>
       <div className="min-w-0 px-[max(3vw,16px)] pt-[18px] pb-15">
         <ListToolbar
@@ -106,13 +117,23 @@ export default function ListPage() {
           sort={sort}
           onSortChange={(s) => update((c) => ({ ...c, sort: s }))}
           total={collection ? visible.length : null}
+          filterButton={
+            <FilterSheet
+              activeCount={activeFilterCount(filters)}
+              total={visible.length}
+              disabled={!collection}
+              onClear={clearFilters}
+            >
+              {sidebar}
+            </FilterSheet>
+          }
         />
         <ActiveFilters
           pending={!collection}
           filters={filters}
           platforms={sidebarPlatforms}
           onRemove={toggle}
-          onClear={() => setFilters((current) => ({ ...emptyFilters(), q: current.q }))}
+          onClear={clearFilters}
         />
         {collection ? (
           <Shelf

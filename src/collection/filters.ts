@@ -31,6 +31,17 @@ export function emptyFilters(): Filters {
   };
 }
 
+/** 選んでいる条件の数（検索の文字は数えない）。棚の上の条件の列と同じ数になる */
+export function activeFilterCount(filters: Filters): number {
+  return (
+    filters.kind.size +
+    filters.platform.size +
+    filters.condition.size +
+    filters.format.size +
+    filters.extras.size
+  );
+}
+
 function unitMatches(unit: FilterUnit, f: Filters): boolean {
   if (f.platform.size > 0 && !f.platform.has(unit.platformId)) return false;
   if (f.condition.size > 0 && (unit.condition === null || !f.condition.has(unit.condition)))

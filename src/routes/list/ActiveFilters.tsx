@@ -52,7 +52,13 @@ export function ActiveFilters({
     <div className="mt-2.5 mb-1.5 flex h-11 items-center gap-2 overflow-x-auto whitespace-nowrap">
       {pending ? null : chips.length === 0 ? (
         <span className="text-sm text-muted-foreground">
-          左の条件で絞り込めます。ひらがな・カタカナ、全角・半角は区別しません
+          {/* 600px 未満には左メニューがなく、「絞り込み」ボタンで開く */}
+          <span className="max-[600px]:hidden">
+            左の条件で絞り込めます。ひらがな・カタカナ、全角・半角は区別しません
+          </span>
+          <span className="hidden max-[600px]:inline">
+            「絞り込み」で条件をえらべます。ひらがな・カタカナ、全角・半角は区別しません
+          </span>
         </span>
       ) : (
         <>

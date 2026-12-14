@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ListSort } from "@/collection/shelf";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -14,12 +14,15 @@ export function ListToolbar({
   sort,
   onSortChange,
   total,
+  filterButton,
 }: {
   q: string;
   onQueryChange: (q: string) => void;
   sort: ListSort;
   onSortChange: (sort: ListSort) => void;
   total: number | null;
+  /** 探す欄の右に置くもの（600px 未満の「絞り込み」ボタン） */
+  filterButton?: ReactNode;
 }) {
   // 入力中の文字は手元に持つ。URL の更新を待たずに表示するので、打っている途中で
   // カーソルが飛んだり文字が消えたりしない。URL の q が外から変わったときだけ合わせる
@@ -32,17 +35,20 @@ export function ListToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <Input
-        type="search"
-        aria-label="タイトルで探す"
-        placeholder="タイトルで探す"
-        value={text}
-        onChange={(e) => {
-          setText(e.target.value);
-          onQueryChange(e.target.value);
-        }}
-        className="h-11 flex-[1_1_280px] rounded-xl bg-background px-3.5 text-base md:text-base dark:bg-background"
-      />
+      <div className="flex min-w-0 flex-[1_1_280px] items-center gap-3">
+        <Input
+          type="search"
+          aria-label="タイトルで探す"
+          placeholder="タイトルで探す"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            onQueryChange(e.target.value);
+          }}
+          className="h-11 min-w-0 flex-1 rounded-xl bg-background px-3.5 text-base md:text-base dark:bg-background"
+        />
+        {filterButton}
+      </div>
       <ToggleGroup
         type="single"
         aria-label="並び順"

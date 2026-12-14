@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
@@ -104,6 +104,12 @@ test("機種を選ぶと、その機種を持つ作品だけが残り、上に�
   expect(
     screen.getByText("左の条件で絞り込めます。ひらがな・カタカナ、全角・半角は区別しません"),
   ).toBeInTheDocument();
+  // 600px 未満には左メニューがないので、案内の文を変える（どちらを見せるかは CSS で決める）
+  expect(
+    screen.getByText(
+      "「絞り込み」で条件をえらべます。ひらがな・カタカナ、全角・半角は区別しません",
+    ),
+  ).toBeInTheDocument();
 
   await user.click(within(sidebar()).getByRole("checkbox", { name: "PlayStation 4" }));
 
@@ -114,6 +120,7 @@ test("機種を選ぶと、その機種を持つ作品だけが残り、上に�
   );
   expect(within(sidebar()).getByRole("checkbox", { name: "PlayStation 4" })).toBeChecked();
   expect(screen.queryByText(/左の条件で絞り込めます/)).toBeNull();
+  expect(screen.queryByText(/「絞り込み」で条件をえらべます/)).toBeNull();
   expect(screen.queryByRole("button", { name: "すべて外す" })).toBeNull();
 });
 
@@ -289,4 +296,96 @@ test("棚の作品に代表画像があれば小さい画像を出し、なけ�
       .getByRole("link", { name: /あおぞらパズル/ })
       .querySelector("img"),
   ).toBeNull();
+});
+
+describe("幅の狭い画面の絞り込みのシート", () => {
+  const sheet = () => screen.getByRole("dialog", { name: "絞り込み" });
+  // シートが開いている間、後ろの画面は支援技術から隠れる（aria-hidden）ので hidden を付けて探す
+  const shelfTitlesBehind = () =>
+    within(screen.getByRole("list", { name: "棚", hidden: true }))
+      .getAllByRole("listitem", { hidden: true })
+      .map((li) => li.querySelector("[data-slot='shelf-title']")?.textContent);
+
+  test("絞り込みボタンでシートが開き、チェックするとすぐ棚が変わり、シートは開いたまま", async () => {
+    const user = userEvent.setup();
+    renderList();
+    await screen.findByRole("list", { name: "棚" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "絞り込み" }));
+    expect(within(sheet()).getByRole("button", { name: "4作品を見る" })).toBeInTheDocument();
+    expect(within(sheet()).queryByRole("button", { name: "すべて外す" })).toBeNull();
+
+    await user.click(within(sheet()).getByRole("checkbox", { name: "PlayStation 4" }));
+
+    expect(shelfTitlesBehind()).toEqual(["あおぞらパズル"]);
+    expect(url()).toBe("/?platform=ps4");
+    expect(within(sheet()).getByRole("checkbox", { name: "PlayStation 4" })).toBeChecked();
+    expect(within(sheet()).getByRole("button", { name: "1作品を見る" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "絞り込み（1件）", hidden: true }),
+    ).toBeInTheDocument();
+  });
+
+  test("シートの「N作品を見る」で閉じ、ボタンに戻る", async () => {
+    const user = userEvent.setup();
+    renderList();
+    await screen.findByRole("list", { name: "棚" });
+
+    await user.click(screen.getByRole("button", { name: "絞り込み" }));
+    await user.click(within(sheet()).getByRole("button", { name: "4作品を見る" }));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("button", { name: "絞り込み" })).toHaveFocus();
+  });
+
+  test("シートのすべて外すは条件だけを外し、探す欄の文字は残す", async () => {
+    const user = userEvent.setup();
+    renderList(`/?platform=sw&q=${encodeURIComponent("どら")}`);
+    await screen.findByRole("list", { name: "棚" });
+
+    await user.click(screen.getByRole("button", { name: "絞り込み（1件）" }));
+    await user.click(within(sheet()).getByRole("button", { name: "すべて外す" }));
+
+    expect(url()).toBe(`/?q=${encodeURIComponent("どら")}`);
+    expect(screen.getByRole("searchbox", { name: "タイトルで探す", hidden: true })).toHaveValue(
+      "どら",
+    );
+    expect(within(sheet()).getByRole("checkbox", { name: "Nintendo Switch" })).not.toBeChecked();
+    expect(within(sheet()).queryByRole("button", { name: "すべて外す" })).toBeNull();
+  });
+
+  test("シートを開いたまま画面が 600px 以上になったら閉じる", async () => {
+    const listeners: ((e: { matches: boolean }) => void)[] = [];
+    const matchMedia = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: false,
+          media: query,
+          addEventListener: (_: string, fn: (e: { matches: boolean }) => void) => {
+            listeners.push(fn);
+          },
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      const user = userEvent.setup();
+      renderList();
+      await screen.findByRole("list", { name: "棚" });
+      await user.click(screen.getByRole("button", { name: "絞り込み" }));
+      expect(sheet()).toBeInTheDocument();
+      expect(matchMedia).toHaveBeenCalledWith("(min-width: 600px)");
+
+      act(() => listeners.forEach((fn) => fn({ matches: true })));
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } finally {
+      matchMedia.mockRestore();
+    }
+  });
+
+  test("読み込み中は絞り込みボタンを押せない", async () => {
+    renderList("/", () => new Promise(() => {}));
+    expect(await screen.findByRole("button", { name: "絞り込み" })).toBeDisabled();
+  });
 });
