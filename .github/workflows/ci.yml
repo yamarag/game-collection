@@ -45,3 +45,91 @@ jobs:
     uses: yamarag/shared-workflows/.github/workflows/supabase.yml@v1.0.0
   secrets:
     uses: yamarag/shared-workflows/.github/workflows/secrets.yml@v1.0.0
+  # E2E（Web版）。Playwright で Chrome 系と、iPhone の画面サイズの WebKit を確かめる。
+  # 手元の Supabase に使い捨てのアカウントを作り、中継役は偽物を立てる（外へは通信しない）。
+  # Self-contained so it can move into shared-workflows later.
+  e2e-web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MISE_VERSION: 2025.12.13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          experimental: true
+          # Rust is not needed for the web E2E.
+          install: false
+      - run: mise install node bun aqua:supabase/cli
+      - run: bun install --frozen-lockfile
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+      - run: bunx playwright install --with-deps chromium webkit
+      # Keep db, auth (gotrue), REST (postgrest) and the gateway (kong); skip the rest.
+      # stdout lists the local keys and DB URL, so keep it out of the public log.
+      - name: Start local Supabase
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,realtime,storage-api,postgres-meta > /dev/null
+      - run: bun run e2e:web
+      # Screenshots and error-context.md only: no traces or HTML report, which keep typed values.
+      - name: Upload Playwright results
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-web-results
+          path: e2e/.output/test-results/
+          retention-days: 7
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup
+  # E2E（PC版）。WebDriver の仕組み（feature webdriver）を入れたテスト用のビルドを、
+  # WebdriverIO と @wdio/tauri-service で動かす。Mac・Windows はリリースのときに走らせる。
+  e2e-desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      MISE_VERSION: 2025.12.13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: ${{ env.MISE_VERSION }}
+          experimental: true
+          # core:rust (rustup) has no lockfile URLs, so the action's automatic
+          # `mise install --locked` fails. Install without --locked instead.
+          install: false
+      - run: mise install
+      - name: Install Tauri system dependencies and Xvfb
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            libxdo-dev \
+            patchelf \
+            xvfb
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          # The E2E build enables the webdriver feature; keep its cache apart from the rust job.
+          key: e2e
+      - run: bun install --frozen-lockfile
+      - name: Start local Supabase
+        run: supabase start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit,realtime,storage-api,postgres-meta > /dev/null
+      - run: bun run e2e:desktop:build
+      # WebdriverIO v9 only covers its workers with a virtual display, so wrap the whole run.
+      - run: xvfb-run -a bun run e2e:desktop
+        env:
+          NO_AT_BRIDGE: "1"
+      - name: Stop local Supabase
+        if: always()
+        run: supabase stop --no-backup

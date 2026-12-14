@@ -6,7 +6,16 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist", "src-tauri/target", ".superpowers", ".claude/worktrees", "node_modules"],
+    ignores: [
+      "dist",
+      "dist-e2e",
+      "dist-e2e-desktop",
+      "e2e/.output",
+      "src-tauri/target",
+      ".superpowers",
+      ".claude/worktrees",
+      "node_modules",
+    ],
   },
   {
     files: ["**/*.{ts,tsx}"],
@@ -21,5 +30,11 @@ export default tseslint.config(
   {
     files: ["src/components/ui/**"],
     rules: { "react-refresh/only-export-components": "off" },
+  },
+  {
+    // Playwright の fixture の use() は React のフックではない
+    files: ["e2e/**"],
+    languageOptions: { globals: globals.node },
+    rules: { "react-hooks/rules-of-hooks": "off" },
   },
 );
