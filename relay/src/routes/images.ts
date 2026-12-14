@@ -51,6 +51,8 @@ imageRoutes.post("/images/fetch", requireUser, async (c) => {
 });
 
 const MAX_BYTES: Record<ImageVariant, number> = { original: 2 * 1024 * 1024, thumb: 256 * 1024 };
+// 送られてくる本文全体の上限：2つの画像と、multipart の区切りなどの分
+const MAX_UPLOAD_BYTES = MAX_BYTES.original + MAX_BYTES.thumb + 128 * 1024;
 const STORABLE = new Set<ImageType>(["image/jpeg", "image/png", "image/webp"]);
 const MAX_SIGN = 200;
 
@@ -63,6 +65,10 @@ imageRoutes.post("/images", requireUser, async (c) => {
       "invalid_image",
       "元画像（original）と小さい画像（thumb）を JPEG・PNG・WebP で送ってください",
     );
+  // 本文を読む前に、宣言された大きさで断る（multipart は全体を読んでからでないと画像の大きさがわからない）
+  if (Number(c.req.header("content-length")) > MAX_UPLOAD_BYTES) {
+    return jsonError(c, 413, "too_large", "画像が大きすぎます");
+  }
   let form: FormData;
   try {
     form = await c.req.formData();
