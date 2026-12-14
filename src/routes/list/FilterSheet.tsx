@@ -4,8 +4,8 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// 下のタブ（AppShell、600px 未満）の高さ。シートと幕はこの上までにして、タブと重ねない
-const ABOVE_TABS = "bottom-[calc(56px+env(safe-area-inset-bottom))]";
+// 下のタブ（AppShell、600px 未満）の高さ（56px と上の枠線 1px）。シートと幕はこの上までにして、タブと重ねない
+const ABOVE_TABS = "bottom-[calc(57px+env(safe-area-inset-bottom))]";
 
 /**
  * 幅 600px 未満の一覧で、左メニューの代わりに出す「絞り込み」ボタンと下からのシート。
@@ -72,7 +72,7 @@ export function FilterSheet({
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className={cn(
-            "fixed inset-x-0 z-50 flex max-h-[calc(100dvh-56px-env(safe-area-inset-bottom)-64px)] flex-col rounded-t-[22px] border border-b-0 bg-popover text-popover-foreground shadow-[0_-6px_24px_rgb(0_0_0/0.12)] duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom motion-reduce:animate-none",
+            "fixed inset-x-0 z-50 flex max-h-[calc(100dvh-57px-env(safe-area-inset-bottom)-64px)] flex-col rounded-t-[22px] border border-b-0 bg-popover text-popover-foreground shadow-[0_-6px_24px_rgb(0_0_0/0.12)] duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom motion-reduce:animate-none",
             ABOVE_TABS,
           )}
         >
