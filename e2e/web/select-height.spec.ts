@@ -42,15 +42,21 @@ test("ゲーム機のダイアログの機種の選択欄は、ほかの入力�
   expect(await heightOf(dialog.getByRole("textbox", { name: /型番/ }))).toBe(44);
 });
 
-test("取り込みの対応づけの選択欄は 40px", async ({ page }) => {
+test("取り込みの選択欄は、対応づけで 40px、確認で 36px", async ({ page }) => {
   // 幅の狭い画面の下のタブには「取り込み」がないので、直接開く
   await page.goto("/import");
+  // 見本データにすでにある版なので、確認で「重なり」の選択欄が出る（登録はしない）
   await page.getByLabel("CSV ファイルを選ぶ").setInputFiles({
     name: "test.csv",
     mimeType: "text/csv",
-    buffer: Buffer.from("タイトル,機種\n架空のゲーム,PlayStation 4\n"),
+    buffer: Buffer.from("タイトル,機種\n星降る丘のレーサー,Nintendo Switch\n"),
   });
-  const select = page.getByRole("combobox", { name: "タイトルの列" });
-  await expect(select).toBeVisible();
-  expect(await heightOf(select)).toBe(40);
+  const column = page.getByRole("combobox", { name: "タイトルの列" });
+  await expect(column).toBeVisible();
+  expect(await heightOf(column)).toBe(40);
+
+  await page.getByRole("button", { name: "問い合わせを始める" }).click();
+  const duplicate = page.getByRole("combobox", { name: /行目の重なり/ });
+  await expect(duplicate).toBeVisible();
+  expect(await heightOf(duplicate)).toBe(36);
 });
