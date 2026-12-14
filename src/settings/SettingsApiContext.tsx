@@ -37,12 +37,25 @@ export function sourcePriorityQuery(api: SettingsApi, userId: string | undefined
   });
 }
 
-// 設定画面の取得元の優先順
-export function useSourcePriority() {
+// 取得元の優先順を読む（設定画面・登録画面の共通）。設定画面の保存中は読み直さない。
+// 保存は画面を先に並べ替える（キャッシュを書き換える）ので、保存前の順を読み直すと上書きしてしまうため。
+// 保存が終わると、保存の onSettled で古くした問い合わせを、ここで止めていた画面が読み直す
+function useSourcePriorityQuery(enabled: boolean, staleTime?: number) {
   const api = useSettingsApi();
   const { session } = useAuth();
   const userId = session?.user.id;
-  return useQuery({ ...sourcePriorityQuery(api, userId), enabled: Boolean(userId) });
+  const saving = useIsMutating({ mutationKey: SAVE_SOURCE_PRIORITY }) > 0;
+  return useQuery({
+    ...sourcePriorityQuery(api, userId),
+    enabled: enabled && Boolean(userId) && !saving,
+    // 渡されたときだけ指定する（undefined を渡すと QueryClient の既定値を消すため）
+    ...(staleTime === undefined ? {} : { staleTime }),
+  });
+}
+
+// 設定画面の取得元の優先順
+export function useSourcePriority() {
+  return useSourcePriorityQuery(true);
 }
 
 // 登録画面・取り込みで候補を探す順を決める。
@@ -64,18 +77,13 @@ export function resolveSourcePriority(
 }
 
 // 登録画面で候補を探す順。開くたびに読み直し、探すときは resolveSourcePriority で決める。
-// 設定画面の保存中は読み直さず、終わったら読み直す（保存の onSettled でも取り直す）
+// 設定画面の保存中は読み直さず、終わったら読み直す（useSourcePriorityQuery）
 export function useSearchSourcePriority(enabled: boolean): () => Promise<SourceId[]> {
   const api = useSettingsApi();
   const queryClient = useQueryClient();
   const { session } = useAuth();
   const userId = session?.user.id;
-  const saving = useIsMutating({ mutationKey: SAVE_SOURCE_PRIORITY }) > 0;
-  useQuery({
-    ...sourcePriorityQuery(api, userId),
-    enabled: enabled && Boolean(userId) && !saving,
-    staleTime: 0,
-  });
+  useSourcePriorityQuery(enabled, 0);
   return () => resolveSourcePriority(queryClient, api, userId, 60_000);
 }
 
