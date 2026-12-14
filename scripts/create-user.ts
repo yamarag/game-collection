@@ -24,8 +24,13 @@ export function parseCreateUserArgs(argv: string[]): { email: string; userId?: s
       if (value === undefined || !UUID.test(value)) throw new Error(USAGE);
       userId = value.toLowerCase();
       i++;
-    } else if (!arg.startsWith("--") && email === undefined) {
+    } else if (arg === "--password-stdin") {
+      // パスワードの読み方は readPassword が見る
+    } else if (!arg.startsWith("-") && email === undefined) {
       email = arg;
+    } else {
+      // 知らない引数は断る。--Id などの打ち間違いを黙って無視すると、ランダムな ID のアカウントができる
+      throw new Error(USAGE);
     }
   }
   if (!email) throw new Error(USAGE);

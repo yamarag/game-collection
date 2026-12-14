@@ -30,3 +30,10 @@ test("--id が UUID でなければ、または値がなければ使い方つき
   expect(() => parseCreateUserArgs(["me@example.com", "--id"])).toThrow(/使い方/);
   expect(() => parseCreateUserArgs(["--id", USER_ID])).toThrow(/使い方/);
 });
+
+test("知らない引数や2つ目のメールアドレスは使い方つきの例外（打ち間違いでランダムな ID のアカウントを作らない）", () => {
+  expect(() => parseCreateUserArgs(["me@example.com", "--Id", USER_ID])).toThrow(/使い方/);
+  expect(() => parseCreateUserArgs(["me@example.com", `--id=${USER_ID}`])).toThrow(/使い方/);
+  expect(() => parseCreateUserArgs(["me@example.com", "-i", USER_ID])).toThrow(/使い方/);
+  expect(() => parseCreateUserArgs(["me@example.com", "other@example.com"])).toThrow(/使い方/);
+});
