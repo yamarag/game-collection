@@ -1,6 +1,8 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { deferred, fakeSettingsApi, SettingsProviders } from "@/test/settingsProviders";
+import { resolveSourcePriority } from "@/settings/SettingsApiContext";
 import type { SourceId } from "@/settings/sources";
 import { SourcePriorityCard } from "./SourcePriorityCard";
 
@@ -101,4 +103,58 @@ test("読み込みが終わるまでは並べ替えられない（保存済み�
   load.resolve(["igdb", "yahoo", "rakuten"]);
   expect(await screen.findByRole("button", { name: "楽天ブックスを上へ" })).toBeEnabled();
   expect(api.saveSourcePriority).not.toHaveBeenCalled();
+});
+
+test("保存中に設定画面を開き直しても、保存前の順を読み直さない（登録・取り込みで探す順も戻らない）", async () => {
+  const { api, state } = fakeSettingsApi();
+  const save = deferred();
+  api.saveSourcePriority.mockImplementation(async (order: SourceId[]) => {
+    await save.promise;
+    state.sourcePriority = [...order];
+  });
+  // 登録画面・取り込みと同じ QueryClient で探す順を決めるため、QueryClient を受け取っておく
+  let queryClient!: QueryClient;
+  function Probe() {
+    queryClient = useQueryClient();
+    return null;
+  }
+  const view = render(
+    <SettingsProviders settingsApi={api}>
+      <Probe />
+      <SourcePriorityCard />
+    </SettingsProviders>,
+  );
+  await userEvent.click(await screen.findByRole("button", { name: "楽天ブックスを下へ" }));
+  expect(api.saveSourcePriority).toHaveBeenCalledWith(["yahoo", "rakuten", "igdb"]);
+  expect(api.fetchSourcePriority).toHaveBeenCalledTimes(1);
+
+  // 保存が終わる前に、設定画面を離れて開き直す
+  view.rerender(
+    <SettingsProviders settingsApi={api}>
+      <Probe />
+    </SettingsProviders>,
+  );
+  view.rerender(
+    <SettingsProviders settingsApi={api}>
+      <Probe />
+      <SourcePriorityCard />
+    </SettingsProviders>,
+  );
+  // 保存前の順を読み直して、並べ替えた順を上書きしない（読み直していれば、ここで読み終わっている）
+  await act(() => new Promise((r) => setTimeout(r, 0)));
+  expect(names(await rowNames())).toEqual(["Yahoo!ショッピング", "楽天ブックス", "IGDB"]);
+  expect(api.fetchSourcePriority).toHaveBeenCalledTimes(1);
+  // 登録画面（60秒）・取り込み（0秒）で探す順も、並べ替えた順のまま
+  for (const maxAge of [60_000, 0]) {
+    await expect(resolveSourcePriority(queryClient, api, "user-1", maxAge)).resolves.toEqual([
+      "yahoo",
+      "rakuten",
+      "igdb",
+    ]);
+  }
+
+  // 保存が終わったら読み直す
+  save.resolve();
+  await waitFor(() => expect(api.fetchSourcePriority).toHaveBeenCalledTimes(2));
+  expect(names(await rowNames())).toEqual(["Yahoo!ショッピング", "楽天ブックス", "IGDB"]);
 });
