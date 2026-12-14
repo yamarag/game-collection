@@ -63,58 +63,56 @@ export function FilterSheet({
         </Button>
       </DialogPrimitive.Trigger>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay
-          className={cn(
-            "fixed inset-x-0 top-0 z-50 bg-black/10 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none",
-            ABOVE_TABS,
-          )}
-        />
-        <DialogPrimitive.Content
-          aria-describedby={undefined}
-          className={cn(
-            "fixed inset-x-0 z-50 flex max-h-[calc(100dvh-57px-env(safe-area-inset-bottom)-64px)] flex-col rounded-t-[22px] border border-b-0 bg-popover text-popover-foreground shadow-[0_-6px_24px_rgb(0_0_0/0.12)] duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom motion-reduce:animate-none",
-            ABOVE_TABS,
-          )}
+        {/* 幕とシートを、下のタブの上の端で切り取る入れ物に入れる。すべり出す途中もタブに重ならない */}
+        <div
+          className={cn("fixed inset-x-0 top-0 z-50 overflow-hidden", ABOVE_TABS)}
+          data-slot="filter-sheet-frame"
         >
-          <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-border" />
-          <div className="flex items-center gap-2 border-b py-2 pr-3 pl-5">
-            <DialogPrimitive.Title className="text-[17px] font-medium">
-              絞り込み
-            </DialogPrimitive.Title>
-            {activeCount > 0 && (
-              <button
-                type="button"
-                onClick={onClear}
-                className="ml-auto rounded-md px-1.5 py-1 text-sm text-muted-foreground underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                すべて外す
-              </button>
-            )}
-            <DialogPrimitive.Close asChild>
-              <Button
-                variant="ghost"
-                size="icon-lg"
-                aria-label="閉じる"
-                className={cn(
-                  "rounded-[10px] text-muted-foreground",
-                  activeCount === 0 && "ml-auto",
-                )}
-              >
-                <XIcon aria-hidden="true" className="size-5" />
-              </Button>
-            </DialogPrimitive.Close>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 pt-3.5 pb-3">
-            {children}
-          </div>
-          <div className="border-t px-4 pt-2.5 pb-3">
-            <DialogPrimitive.Close asChild>
-              <Button className="h-12 w-full rounded-xl text-base tabular-nums">
-                {total}作品を見る
-              </Button>
-            </DialogPrimitive.Close>
-          </div>
-        </DialogPrimitive.Content>
+          <DialogPrimitive.Overlay className="absolute inset-0 bg-black/10 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none" />
+          <DialogPrimitive.Content
+            aria-describedby={undefined}
+            className="absolute inset-x-0 bottom-0 flex max-h-[calc(100%-64px)] flex-col rounded-t-[22px] border border-b-0 bg-popover text-popover-foreground shadow-[0_-6px_24px_rgb(0_0_0/0.12)] duration-200 outline-none data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom motion-reduce:animate-none"
+          >
+            <div aria-hidden="true" className="mx-auto mt-2 h-[5px] w-10 rounded-full bg-border" />
+            <div className="flex items-center gap-2 border-b py-2 pr-3 pl-5">
+              <DialogPrimitive.Title className="text-[17px] font-medium">
+                絞り込み
+              </DialogPrimitive.Title>
+              {activeCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onClear}
+                  className="ml-auto rounded-md px-1.5 py-1 text-sm text-muted-foreground underline outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  すべて外す
+                </button>
+              )}
+              <DialogPrimitive.Close asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-lg"
+                  aria-label="閉じる"
+                  className={cn(
+                    "rounded-[10px] text-muted-foreground",
+                    activeCount === 0 && "ml-auto",
+                  )}
+                >
+                  <XIcon aria-hidden="true" className="size-5" />
+                </Button>
+              </DialogPrimitive.Close>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 pt-3.5 pb-3">
+              {children}
+            </div>
+            <div className="border-t px-4 pt-2.5 pb-3">
+              <DialogPrimitive.Close asChild>
+                <Button className="h-12 w-full rounded-xl text-base tabular-nums">
+                  {total}作品を見る
+                </Button>
+              </DialogPrimitive.Close>
+            </div>
+          </DialogPrimitive.Content>
+        </div>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );

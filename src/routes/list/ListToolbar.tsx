@@ -35,7 +35,8 @@ export function ListToolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <div className="flex min-w-0 flex-[1_1_280px] items-center gap-3">
+      {/* 600px 未満は探す欄と「絞り込み」で1行を使い、並び順と作品数をそろえて次の行に置く */}
+      <div className="flex min-w-0 flex-[1_1_280px] items-center gap-3 max-[600px]:basis-full">
         <Input
           type="search"
           aria-label="タイトルで探す"

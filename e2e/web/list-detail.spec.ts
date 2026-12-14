@@ -28,9 +28,27 @@ test("検索と絞り込みでしぼれる", async ({ page, isMobile }) => {
     // 幅の狭い画面では左メニューを出さず、開いてすぐ棚が見える。条件は「絞り込み」のシートで選ぶ
     await expect(sidebar).toBeHidden();
     await expect(shelf.getByRole("link").first()).toBeInViewport();
-    await page.getByRole("button", { name: "絞り込み", exact: true }).click();
+    // すべり出す動きの最初（いちばん下）で止めても、シートはタブの上に出ない
+    const coveredAtStart = await page.evaluate(async () => {
+      const button = [...document.querySelectorAll("button")].find(
+        (b) => b.getAttribute("aria-label") === "絞り込み",
+      );
+      button!.click();
+      await new Promise(requestAnimationFrame);
+      const el = document.querySelector('[role="dialog"]')!;
+      const animations = el.getAnimations();
+      for (const a of animations) {
+        a.pause();
+        a.currentTime = 0;
+      }
+      const nav = document.querySelector('nav[aria-label="タブ"]')!.getBoundingClientRect();
+      const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + 10);
+      for (const a of animations) a.finish();
+      return { animated: animations.length > 0, covered: !!hit && el.contains(hit) };
+    });
+    expect(coveredAtStart).toEqual({ animated: true, covered: false });
     await expect(sheet).toBeVisible();
-    // 下からすべり出す動きが終わってから位置を測る
+    // 動きが終わってから位置を測る
     await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     // シートは下のタブの上に置き、タブ（上の枠線を含む）と重ならない
     const sheetBox = await sheet.boundingBox();
@@ -63,6 +81,21 @@ test("検索と絞り込みでしぼれる", async ({ page, isMobile }) => {
     await expect(page.getByRole("button", { name: "Nintendo Switchを外す" })).toBeVisible();
     await expect(shelf).toHaveCount(0);
   }
+});
+
+test("幅が 600px 近くでも、並び順と作品数は探す欄の下の同じ行に並ぶ", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "幅の狭い画面だけの並び");
+  await page.setViewportSize({ width: 560, height: 800 });
+  await page.goto("/");
+  await expect(page.getByRole("list", { name: "棚" })).toBeVisible();
+  const search = await page.getByRole("searchbox", { name: "タイトルで探す" }).boundingBox();
+  const sort = await page.locator('[aria-label="並び順"]').boundingBox();
+  const total = await page.getByText(/^\d+作品$/).boundingBox();
+  expect(sort!.y).toBeGreaterThan(search!.y + search!.height - 1);
+  expect(Math.abs(total!.y + total!.height / 2 - (sort!.y + sort!.height / 2))).toBeLessThan(2);
 });
 
 test("詳細が開ける", async ({ page }) => {
