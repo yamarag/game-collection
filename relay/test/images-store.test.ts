@@ -79,6 +79,63 @@ test("original が 2 MiB を超えると 413、thumb が 256 KiB を超えると
   );
 });
 
+test("Content-Length が上限を超えるなら、本文を読まずに 413", async () => {
+  let pulled = false;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        pulled = true;
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const res = await createApp(testDeps()).request(
+    "https://relay.test/images",
+    {
+      method: "POST",
+      headers: {
+        ...authHeaders(),
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": String(3 * 1024 * 1024),
+      },
+      body,
+      duplex: "half",
+    } as RequestInit,
+    env,
+  );
+  expect(res.status).toBe(413);
+  expect(((await res.json()) as { error: { code: string } }).error.code).toBe("too_large");
+  expect(pulled).toBe(false);
+});
+
+test("Content-Length がなくても、読んだ量が上限を超えたら読むのをやめて 413", async () => {
+  const CHUNK = 64 * 1024;
+  let sent = 0;
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(controller) {
+        if (sent >= 10 * 1024 * 1024) return controller.close();
+        sent += CHUNK;
+        controller.enqueue(new Uint8Array(CHUNK));
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const res = await createApp(testDeps()).request(
+    "https://relay.test/images",
+    {
+      method: "POST",
+      headers: { ...authHeaders(), "content-type": "multipart/form-data; boundary=x" },
+      body,
+      duplex: "half",
+    } as RequestInit,
+    env,
+  );
+  expect(res.status).toBe(413);
+  expect(sent).toBeLessThan(3 * 1024 * 1024);
+});
+
 test.each([
   ["画像でない", { original: new TextEncoder().encode("<html></html>"), thumb: PNG }],
   ["GIF", { original: GIF, thumb: PNG }],

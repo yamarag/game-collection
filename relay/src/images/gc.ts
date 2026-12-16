@@ -1,5 +1,7 @@
 const ORPHANS_KEY = "state/image-orphans.json";
 const DAY_MS = 24 * 60 * 60 * 1000;
+// R2 の delete に一度に渡せるキーの数の上限
+const DELETE_BATCH = 1000;
 
 async function readOrphans(data: R2Bucket): Promise<Record<string, string>> {
   const obj = await data.get(ORPHANS_KEY);
@@ -43,6 +45,7 @@ export async function collectImageGarbage(opts: {
   let deleted = 0;
   let marked = 0;
   let totalBytes = 0;
+  const expired: string[] = [];
   for (const [id, group] of groups) {
     if (opts.referenced.has(id)) {
       delete orphans[id];
@@ -50,12 +53,16 @@ export async function collectImageGarbage(opts: {
       orphans[id] = opts.now.toISOString();
       marked++;
     } else if (opts.now.getTime() - Date.parse(orphans[id]) >= graceMs) {
-      await opts.images.delete(group.keys);
+      expired.push(...group.keys);
       delete orphans[id];
       deleted++;
       continue;
     }
     totalBytes += group.bytes;
+  }
+  // 消してから記録を書く。途中で失敗したら記録は前のまま残り、次の日に消し直す
+  for (let i = 0; i < expired.length; i += DELETE_BATCH) {
+    await opts.images.delete(expired.slice(i, i + DELETE_BATCH));
   }
   for (const id of Object.keys(orphans)) if (!groups.has(id)) delete orphans[id];
   await opts.data.put(ORPHANS_KEY, JSON.stringify(orphans));

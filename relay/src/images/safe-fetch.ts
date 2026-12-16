@@ -15,7 +15,14 @@ export class ImageFetchError extends Error {
 
 const TIMEOUT_MS = 8000;
 
-async function readLimited(res: Response, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> {
+/**
+ * 本文を maxBytes まで読む。Content-Length が上限を超えれば読まずに、読んだ量が超えればそこでやめて too_large。
+ * 取得した画像（Response）にも、送られてきた画像（Request）にも使う
+ */
+export async function readLimited(
+  res: { headers: Headers; body: ReadableStream<Uint8Array> | null },
+  maxBytes: number,
+): Promise<Uint8Array<ArrayBuffer>> {
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     await res.body?.cancel();

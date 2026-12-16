@@ -12,6 +12,18 @@ import { createYahooSource } from "./sources/yahoo";
 /** URL から取り込む画像の上限（10 MiB） */
 export const IMAGE_FETCH_MAX_BYTES = 10 * 1024 * 1024;
 
+/** 画像の保存量の上限の既定値（wrangler.toml の IMAGE_STORAGE_LIMIT_BYTES と同じ） */
+export const DEFAULT_IMAGE_STORAGE_LIMIT_BYTES = 8_000_000_000;
+
+// 正の整数で書かれていなければ既定値にする。NaN や 0 になると、上限が効かないか、保存できなくなる
+function parseStorageLimit(value: string | undefined): number {
+  const text = (value ?? "").trim();
+  const n = Number(text);
+  return /^\d+$/.test(text) && Number.isSafeInteger(n) && n > 0
+    ? n
+    : DEFAULT_IMAGE_STORAGE_LIMIT_BYTES;
+}
+
 export function parseOrigins(value: string | undefined): string[] {
   return (value ?? "")
     .split(",")
@@ -34,7 +46,7 @@ export function createDeps(env: RelayEnv): AppDeps {
     images: env.IMAGES,
     data: env.DATA,
     imageSigningKey: env.IMAGE_SIGNING_KEY,
-    imageStorageLimitBytes: Number(env.IMAGE_STORAGE_LIMIT_BYTES ?? "8000000000"),
+    imageStorageLimitBytes: parseStorageLimit(env.IMAGE_STORAGE_LIMIT_BYTES),
     fetch: realFetch,
     safeFetchImage: (url) =>
       safeFetchImage(url, {

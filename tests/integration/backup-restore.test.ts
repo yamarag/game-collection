@@ -209,6 +209,31 @@ test("別の利用者 B へ戻すと、owner_id が B になり、B でログイ
   }
 });
 
+test("同じ DB のほかの利用者と主キーが重なるなら、戻す先を消す前に断る", async () => {
+  // A の行は DB に残ったまま、A のバックアップを B へ戻す
+  const snap = onlyOwner(await takeSnapshot(readAll, new Date()), a.id);
+  const aBefore = await rowsOf(a.id);
+  const b = await createAccount();
+  await seed(b.client);
+  const bBefore = await rowsOf(b.id);
+  await expect(
+    restoreSnapshot(adminClient, snap, { targetOwnerId: b.id, replace: true, withoutImages: true }),
+  ).rejects.toThrow(/ほかの利用者の行と主キーが重なります/);
+  expect(await rowsOf(b.id)).toEqual(bBefore);
+  expect(await rowsOf(a.id)).toEqual(aBefore);
+
+  // 戻す先が空でも、途中まで戻して止まらない
+  const c = await createAccount();
+  await expect(
+    restoreSnapshot(adminClient, snap, {
+      targetOwnerId: c.id,
+      replace: false,
+      withoutImages: true,
+    }),
+  ).rejects.toThrow(/ほかの利用者の行と主キーが重なります/);
+  for (const rows of Object.values(await rowsOf(c.id))) expect(rows).toEqual([]);
+});
+
 test("所有者が2人いるスナップショットで sourceOwnerId がなければ断り、あればその人の行だけ戻す", async () => {
   const b = await createAccount();
   await seed(b.client);

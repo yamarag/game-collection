@@ -140,3 +140,39 @@ test("totalBytes は残った画像の合計", async () => {
   expect(res.deleted).toBe(1);
   expect(res.totalBytes).toBe(150);
 });
+
+test(
+  "消すときは R2 の削除を1000件ずつまとめて呼ぶ",
+  async () => {
+    const keys = Array.from(
+      { length: 520 },
+      (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`,
+    );
+    for (const k of keys) await putPair("user-a", k, 2);
+    await gc([], T0);
+    const calls: number[] = [];
+    const images = new Proxy(env.IMAGES, {
+      get(target, prop) {
+        if (prop === "delete") {
+          return (k: string | string[]) => {
+            calls.push(Array.isArray(k) ? k.length : 1);
+            return target.delete(k);
+          };
+        }
+        const value = Reflect.get(target, prop);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const res = await collectImageGarbage({
+      images,
+      data: env.DATA,
+      referenced: new Set(),
+      now: new Date(T0 + 30 * DAY),
+    });
+    expect(res.deleted).toBe(520);
+    expect(calls).toEqual([1000, 40]);
+    expect((await env.IMAGES.list({ prefix: "images/" })).objects).toHaveLength(0);
+    expect(await orphans()).toEqual({});
+  },
+  manyObjectsTimeout,
+);
