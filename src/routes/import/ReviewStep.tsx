@@ -171,7 +171,7 @@ export function ReviewStep({
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
             className={cn(
-              "inline-flex h-9 items-center gap-1.5 rounded-[10px] px-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              "inline-flex h-9 items-center gap-1 rounded-[10px] px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
               tab === t.id
                 ? "bg-selection-soft text-selection"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
