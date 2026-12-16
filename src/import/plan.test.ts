@@ -440,6 +440,14 @@ describe("planImport", () => {
       ]);
     });
 
+    test("前に選んだ作品が候補からなくなったら、自動の登録先に戻る", () => {
+      const c = collection([work("w1", "星降る丘", [{ pf: "sw", copies: 1 }])]);
+      const rows = [row(2, { title: "星降る丘 限定版" })];
+      expect(targets(plan(c, rows, {}, { 2: csv({ workId: "w9" }) }))).toEqual([
+        { kind: "work", workId: "w1", title: "星降る丘" },
+      ]);
+    });
+
     test("機種が違う版と、括弧の中が違う作品はまとめない", () => {
       const result = plan(empty, [
         row(2, { title: "星降る丘（赤）", jan: "11111111" }),

@@ -144,6 +144,7 @@ test("registering で計画を固定し、progress を記録する", () => {
     progress: {
       registered: 1,
       editionId: "e1",
+      workId: "w1",
       error: null,
       coverFailed: false,
       wishlistRemoved: false,

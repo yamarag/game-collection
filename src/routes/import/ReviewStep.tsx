@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { useImportSession } from "@/import/ImportSessionContext";
 import type { LookupResult } from "@/import/lookup";
 import type { ImportRow } from "@/import/mapping";
-import { initialDecision, planImport, type PlannedRow } from "@/import/plan";
+import { initialDecision, NEW_WORK, planImport, type PlannedRow } from "@/import/plan";
 import type { ImportState } from "@/import/session";
 import { SOURCE_LABELS } from "@/register/labels";
 import { SourceCredits } from "@/register/SourceCredits";
@@ -37,6 +37,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "error", label: "失敗" },
   { id: "rejected", label: "取り込まない" },
 ];
+
+/** 登録先の選択肢で、前の行が作る作品 */
+const ROW = "row";
 
 const SMALL = "h-9 rounded-[10px] px-3.5 font-normal";
 
@@ -276,7 +279,6 @@ export function ReviewStep({
                           onChange={(decision) =>
                             dispatch({ type: "decide", rowNumber: row.rowNumber, decision })
                           }
-                          workId={(decisions[row.rowNumber] ?? initialDecision(lookup)).workId}
                         />
                       )}
                     </td>
@@ -357,6 +359,9 @@ function ResolvedCell({
         {resolved ? (
           <>
             <span className="block">{resolved.title}</span>
+            {resolved.editionName && (
+              <span className="mt-0.5 block text-[13px]">版：{resolved.editionName}</span>
+            )}
             <span className="mt-0.5 block text-xs text-muted-foreground">
               {resolved.source === "manual" ? "CSV の内容" : SOURCE_LABELS[resolved.source]}
             </span>
@@ -382,15 +387,13 @@ function ResolvedCell({
 function TargetCell({
   planned,
   locked,
-  workId,
   onChange,
 }: {
   planned: PlannedRow;
   locked: boolean;
-  workId: string | null;
   onChange: (decision: { duplicate?: "add" | "skip"; workId?: string | null }) => void;
 }) {
-  const { action, duplicate, similarWorks, rowNumber } = planned;
+  const { action, duplicate, similarWorks, sameWorkRow, rowNumber } = planned;
   if (duplicate) {
     return (
       <div className="grid gap-1.5">
@@ -428,19 +431,23 @@ function TargetCell({
       </div>
     );
   }
-  if (similarWorks.length > 0 && !locked) {
+  const rowWorkLabel = (n: number) => `${n}行目の作品の別の版`;
+  if ((similarWorks.length > 0 || sameWorkRow !== null) && !locked) {
     return (
       <ChoiceSelect
         label={`${rowNumber}行目の登録先`}
-        value={workId && similarWorks.some((w) => w.workId === workId) ? workId : "new"}
+        value={target.kind === "work" ? target.workId : target.kind === "rowWork" ? ROW : NEW_WORK}
         choices={[
-          { value: "new", label: "新しい作品" },
+          { value: NEW_WORK, label: "新しい作品" },
+          ...(sameWorkRow !== null ? [{ value: ROW, label: rowWorkLabel(sameWorkRow) }] : []),
           ...similarWorks.map((w) => ({ value: w.workId, label: `「${w.title}」の別の版` })),
         ]}
-        onChange={(v) => onChange({ workId: v === "new" ? null : v })}
+        // 前の行の作品は、自動（null）のときの登録先
+        onChange={(v) => onChange({ workId: v === ROW ? null : v })}
         className="h-9 min-w-[180px] data-[size=default]:h-9"
       />
     );
   }
+  if (target.kind === "rowWork") return <span>{rowWorkLabel(target.rowNumber)}</span>;
   return <span>{target.kind === "work" ? `「${target.title}」の別の版` : "新しい作品"}</span>;
 }

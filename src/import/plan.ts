@@ -362,8 +362,11 @@ export function planImport(
     const sameWorkRow = sameWork ? null : (workRows.find(resolved) ?? null);
     creators.add(at, resolved);
     workRows.add(row.rowNumber, resolved);
+    // 選んだ作品が候補にもうなければ（候補を変えたときなど）、自動の登録先に戻す
     const chosen =
-      decision.workId === null ? sameWork : similarWorks.find((w) => w.workId === decision.workId);
+      decision.workId === NEW_WORK
+        ? undefined
+        : (similarWorks.find((w) => w.workId === decision.workId) ?? sameWork);
     const target: RegisterTarget = chosen
       ? { kind: "work", workId: chosen.workId, title: chosen.title }
       : decision.workId !== NEW_WORK && sameWorkRow !== null
