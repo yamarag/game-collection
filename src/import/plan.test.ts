@@ -315,9 +315,9 @@ describe("planImport", () => {
   });
 
   test("似たタイトルの作品は similarWorks に出し、初期値は new、workId を選ぶと work", () => {
-    const c = collection([work("w1", "星降る丘", [{ pf: "ps4", copies: 1 }])]);
+    const c = collection([work("w1", "星降る丘 外伝", [{ pf: "ps4", copies: 1 }])]);
     expect(plan(c, [row(2)])[0]).toMatchObject({
-      similarWorks: [{ workId: "w1", title: "星降る丘" }],
+      similarWorks: [{ workId: "w1", title: "星降る丘 外伝" }],
       action: { kind: "register", target: { kind: "new" } },
     });
     const decisions = {
@@ -325,7 +325,7 @@ describe("planImport", () => {
     };
     expect(plan(c, [row(2)], {}, decisions)[0].action).toEqual({
       kind: "register",
-      target: { kind: "work", workId: "w1", title: "星降る丘" },
+      target: { kind: "work", workId: "w1", title: "星降る丘 外伝" },
     });
   });
 
@@ -458,13 +458,155 @@ describe("planImport", () => {
       ]);
     });
 
-    test("機種が違う版と、括弧の中が違う作品はまとめない", () => {
+    test("括弧の中が違う作品はまとめない", () => {
       const result = plan(empty, [
         row(2, { title: "星降る丘（赤）", jan: "11111111" }),
         row(3, { title: "星降る丘（緑）", jan: "22222222" }),
         row(4, { title: "星降る丘（赤） 限定版", platformId: "ps4" }),
       ]);
-      expect(targets(result)).toEqual([{ kind: "new" }, { kind: "new" }, { kind: "new" }]);
+      expect(targets(result)).toEqual([
+        { kind: "new" },
+        { kind: "new" },
+        { kind: "rowWork", rowNumber: 2 },
+      ]);
+    });
+
+    // イシュー #101
+    describe("機種が違う版", () => {
+      const ps4 = (rowNumber: number, over: Partial<ImportRow> = {}) =>
+        row(rowNumber, { platformId: "ps4", ...over });
+      const steam = (rowNumber: number, over: Partial<ImportRow> = {}) =>
+        row(rowNumber, { platformId: "steam", ...over });
+      const owned = work("w1", "星降る丘", [{ pf: "ps4", copies: 1 }]);
+
+      test("同じファイルの中：後の行は、最初の行の作品の別の版", () => {
+        const result = plan(empty, [row(2), ps4(3), steam(4)]);
+        expect(targets(result)).toEqual([
+          { kind: "new" },
+          { kind: "rowWork", rowNumber: 2 },
+          { kind: "rowWork", rowNumber: 2 },
+        ]);
+        expect(result.map((r) => r.sameWorkRow)).toEqual([null, 2, 2]);
+        const partner = [{ title: "星降る丘", platformIds: ["sw"] }];
+        expect(result.map((r) => r.crossPlatform)).toEqual([[], partner, partner]);
+      });
+
+      test("同じファイルの中：候補の JAN が違ってもまとめる", () => {
+        const lookups = {
+          2: found(),
+          3: found(candidate({ title: "星降る丘 【PS4】", jan: "4902370548501" })),
+        };
+        expect(targets(plan(empty, [row(2), ps4(3)], lookups))).toEqual([
+          { kind: "new" },
+          { kind: "rowWork", rowNumber: 2 },
+        ]);
+      });
+
+      test("登録済みの作品があれば、その作品の別の版", () => {
+        const [result] = plan(collection([owned]), [row(2)]);
+        expect(targets([result])).toEqual([{ kind: "work", workId: "w1", title: "星降る丘" }]);
+        expect(result.similarWorks).toEqual([{ workId: "w1", title: "星降る丘" }]);
+        expect(result.crossPlatform).toEqual([{ title: "星降る丘", platformIds: ["ps4"] }]);
+      });
+
+      test("登録済みの1つの作品に2つの機種の版があっても、1つの作品と数える", () => {
+        const both = work("w1", "星降る丘", [
+          { pf: "ps4", copies: 2 },
+          { pf: "steam", copies: 1 },
+        ]);
+        const [result] = plan(collection([both]), [row(2)]);
+        expect(targets([result])).toEqual([{ kind: "work", workId: "w1", title: "星降る丘" }]);
+        expect(result.crossPlatform).toEqual([
+          { title: "星降る丘", platformIds: ["ps4", "steam"] },
+        ]);
+      });
+
+      test("作品名が同じで別の作品：「新しい作品」に変えられ、後の同じ機種の限定版はその作品に付く", () => {
+        const result = plan(
+          empty,
+          [row(2), ps4(3), ps4(4, { title: "星降る丘 限定版" })],
+          {},
+          { 3: csv({ workId: NEW_WORK }) },
+        );
+        expect(targets(result)).toEqual([
+          { kind: "new" },
+          { kind: "new" },
+          { kind: "rowWork", rowNumber: 3 },
+        ]);
+        expect(result[1].crossPlatform).toEqual([{ title: "星降る丘", platformIds: ["sw"] }]);
+        expect(result[2].crossPlatform).toEqual([]);
+      });
+
+      test("作品名が同じで別の作品：登録済みの作品があるときも「新しい作品」に変えられる", () => {
+        const [result] = plan(collection([owned]), [row(2)], {}, { 2: csv({ workId: NEW_WORK }) });
+        expect(targets([result])).toEqual([{ kind: "new" }]);
+        expect(result.crossPlatform).toHaveLength(1);
+      });
+
+      test("同じ名前の作品を分けて登録してあれば、初期値は「新しい作品」で、どれも選べる", () => {
+        const c = collection([owned, work("w2", "星降る丘", [{ pf: "steam", copies: 1 }])]);
+        const result = plan(c, [row(2)]);
+        expect(targets(result)).toEqual([{ kind: "new" }]);
+        expect(result[0].similarWorks.map((w) => w.workId)).toEqual(["w1", "w2"]);
+        expect(result[0].crossPlatform).toEqual([
+          { title: "星降る丘", platformIds: ["ps4"] },
+          { title: "星降る丘", platformIds: ["steam"] },
+        ]);
+        expect(targets(plan(c, [row(2)], {}, { 2: csv({ workId: "w2" }) }))).toEqual([
+          { kind: "work", workId: "w2", title: "星降る丘" },
+        ]);
+      });
+
+      test("登録済みの同じ機種の作品があれば、別の機種の作品より先に使う", () => {
+        const c = collection([owned, work("w2", "星降る丘", [{ pf: "sw", copies: 1 }])]);
+        const [result] = plan(c, [row(2, { title: "星降る丘 限定版" })]);
+        expect(targets([result])).toEqual([{ kind: "work", workId: "w2", title: "星降る丘" }]);
+        expect(result.crossPlatform).toEqual([]);
+      });
+
+      test("同じ機種と別の機種の版がある作品も、候補には1回だけ出す", () => {
+        const both = work("w1", "星降る丘", [
+          { pf: "ps4", copies: 1 },
+          { pf: "sw", copies: 1 },
+        ]);
+        const [result] = plan(collection([both]), [row(2, { title: "星降る丘 限定版" })]);
+        expect(result.similarWorks).toEqual([{ workId: "w1", title: "星降る丘" }]);
+      });
+
+      test("ファイルの中の同じ機種の行を、登録済みの別の機種の作品より先に使う", () => {
+        const rows = [row(2), row(3, { title: "星降る丘 限定版" })];
+        expect(targets(plan(collection([owned]), rows))).toEqual([
+          { kind: "work", workId: "w1", title: "星降る丘" },
+          { kind: "rowWork", rowNumber: 2 },
+        ]);
+        expect(
+          targets(plan(collection([owned]), rows, {}, { 2: csv({ workId: NEW_WORK }) })),
+        ).toEqual([{ kind: "new" }, { kind: "rowWork", rowNumber: 2 }]);
+      });
+
+      test("最初の行を飛ばすと、後の行が作品を作る", () => {
+        const result = plan(
+          empty,
+          [row(2), ps4(3), steam(4)],
+          {},
+          { 2: csv({ candidate: "skip" }) },
+        );
+        expect(targets(result)).toEqual([
+          "skip",
+          { kind: "new" },
+          { kind: "rowWork", rowNumber: 3 },
+        ]);
+      });
+
+      test("作品名が違えばまとめない", () => {
+        const result = plan(empty, [
+          row(2),
+          ps4(3, { title: "星降る丘2" }),
+          steam(4, { title: "星降る丘（赤）" }),
+        ]);
+        expect(targets(result)).toEqual([{ kind: "new" }, { kind: "new" }, { kind: "new" }]);
+        expect(result.every((r) => r.crossPlatform.length === 0)).toBe(true);
+      });
     });
   });
 

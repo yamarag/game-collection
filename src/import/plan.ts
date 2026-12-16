@@ -23,8 +23,8 @@ export type RowDecision = {
   /** すでに持っている版と重なるとき：複数本として追加するか、飛ばすか */
   duplicate: "add" | "skip";
   /**
-   * 別の版として追加する先の作品。null は自動：同じ作品（登録済みか、前の行が作るもの）が
-   * あればその別の版、なければ新しい作品。NEW_WORK は新しい作品にすると選んだもの
+   * 別の版として追加する先の作品。null は自動：同じ名前の作品（登録済みか、前の行が作るもの）が
+   * あればその別の版、なければ新しい作品（planImport）。NEW_WORK は新しい作品にすると選んだもの
    */
   workId: string | null;
 };
@@ -62,10 +62,15 @@ export type PlannedRow = {
     | { kind: "skip"; reason: string }
     | { kind: "register"; target: RegisterTarget };
   duplicate: { editionId: string; workTitle: string; copies: number } | null;
-  /** 別の版として追加できる登録済みの作品。同じ作品（版だけが違う）があれば先頭 */
+  /** 別の版として追加できる登録済みの作品。同じ名前の作品を先頭に出す（同じ機種、別の機種の順） */
   similarWorks: { workId: string; title: string }[];
-  /** 同じ作品を作る前の行。登録済みの同じ作品があれば、そちらを使うので null */
+  /** 自動の登録先になる、同じ名前の作品を作る前の行。登録済みの作品を使うときは null */
   sameWorkRow: number | null;
+  /**
+   * 同じ名前で機種が違う作品。初期値の決め手になる行にだけ入れる。中身の違う作品かもしれない
+   * ので、確認の画面で見直せるようにする（登録先を変えても残す）
+   */
+  crossPlatform: { title: string; platformIds: string[] }[];
 };
 
 /** 問い合わせの結果から決める初期値。found は最初の候補、multiple は未選択、ほかは CSV の内容 */
@@ -184,28 +189,32 @@ class EditionIndex<T> {
   }
 }
 
-/** 同じ作品（機種が同じで、版の目印を除いた作品名が同じ）を引く索引。先に足したものを返す */
+/** 版の目印を除いた作品名が同じ作品を引く索引。先に足したものから返す */
 class SameWorkIndex<T> {
-  private readonly byKey = new Map<string, T>();
-
-  private keyOf(e: EditionLike): string {
-    return `${e.platformId}\n${workKey(e.title)}`;
-  }
+  private readonly byKey = new Map<string, { platformId: string; item: T }[]>();
 
   add(item: T, e: EditionLike) {
-    const key = this.keyOf(e);
-    if (!this.byKey.has(key)) this.byKey.set(key, item);
+    const key = workKey(e.title);
+    this.byKey.set(key, [...(this.byKey.get(key) ?? []), { platformId: e.platformId, item }]);
   }
 
-  find(e: EditionLike): T | undefined {
-    return this.byKey.get(this.keyOf(e));
+  /** samePlatform は同じ機種の最初の作品、others は別の機種の版がある作品 */
+  find(e: EditionLike): { samePlatform: T | undefined; others: T[] } {
+    const entries = this.byKey.get(workKey(e.title)) ?? [];
+    const others = entries.filter((x) => x.platformId !== e.platformId).map((x) => x.item);
+    return {
+      samePlatform: entries.find((x) => x.platformId === e.platformId)?.item,
+      others: [...new Set(others)],
+    };
   }
 }
+
+type RegisteredWork = SimilarWork & { platformIds: string[] };
 
 type CollectionIndex = {
   keyOf: (title: string) => string;
   editions: EditionIndex<{ work: Work; edition: Edition }>;
-  sameWorks: SameWorkIndex<SimilarWork>;
+  sameWorks: SameWorkIndex<RegisteredWork>;
   similar: Map<string, SimilarWork[]>;
 };
 
@@ -225,13 +234,15 @@ function indexOf(collection: Collection): CollectionIndex {
     return key;
   };
   const editions = new EditionIndex<{ work: Work; edition: Edition }>(keyOf);
-  const sameWorks = new SameWorkIndex<SimilarWork>();
+  const sameWorks = new SameWorkIndex<RegisteredWork>();
   for (const work of collection.works) {
+    const platformIds = [...new Set(work.editions.map((e) => e.platformId))];
+    const registered = { workId: work.id, title: work.title, platformIds };
     for (const edition of work.editions) {
       const { platformId, jan, editionName } = edition;
       const like: EditionLike = { platformId, jan, editionName, title: work.title };
       editions.add({ work, edition }, like);
-      sameWorks.add({ workId: work.id, title: work.title }, like);
+      sameWorks.add(registered, like);
     }
   }
   const index = { keyOf, editions, sameWorks, similar: new Map<string, SimilarWork[]>() };
@@ -266,7 +277,8 @@ const DUPLICATE_REASON = "すでに持っています";
 /**
  * 行ごとの登録先。同じ版を作る後の行は、最初の行の版に足す。JAN のない最初の行の版に
  * JAN のある後の行が足されるときは、その JAN で版を作る（JAN の違う後の行は別の版になる）。
- * 同じ作品の別の版（通常版と限定版など）は、選び直さなければ1つの作品にまとめる
+ * 作品名が同じ別の版（通常版と限定版、別の機種の版）は、選び直さなければ1つの作品にまとめる。
+ * まとめる相手は、登録済みの同じ機種、前の行の同じ機種、登録済みの別の機種、前の行の別の機種の順に探す
  */
 export function planImport(
   collection: Collection,
@@ -281,8 +293,8 @@ export function planImport(
   const unwished = new Set<string>();
   // 版を作る行の、planned での位置
   const creators = new EditionIndex<number>(index.keyOf);
-  // 作品ごとの、最初に版を作る行の行番号
-  const workRows = new SameWorkIndex<number>();
+  // 版を作る行
+  const workRows = new SameWorkIndex<{ rowNumber: number; title: string; platformId: string }>();
   const planned: PlannedRow[] = [];
   for (const row of rows) planned.push(planRow(row, planned.length));
   return planned;
@@ -297,6 +309,7 @@ export function planImport(
       duplicate: null,
       similarWorks: [],
       sameWorkRow: null,
+      crossPlatform: [],
     };
 
     if (decision.candidate === "skip") {
@@ -354,24 +367,53 @@ export function planImport(
       };
     }
 
-    const sameWork = index.sameWorks.find(resolved);
-    const similar = similarWorksOf(collection, index, resolved);
-    const similarWorks = sameWork
-      ? [sameWork, ...similar.filter((w) => w.workId !== sameWork.workId)]
-      : similar;
-    const sameWorkRow = sameWork ? null : (workRows.find(resolved) ?? null);
+    const registered = index.sameWorks.find(resolved);
+    const earlier = workRows.find(resolved);
     creators.add(at, resolved);
-    workRows.add(row.rowNumber, resolved);
+    workRows.add(
+      { rowNumber: row.rowNumber, title: resolved.title, platformId: resolved.platformId },
+      resolved,
+    );
+
+    const { samePlatform } = registered;
+    const sameNames = new Map(
+      [...(samePlatform ? [samePlatform] : []), ...registered.others].map(({ workId, title }) => [
+        workId,
+        { workId, title },
+      ]),
+    );
+    const similarWorks = [
+      ...sameNames.values(),
+      ...similarWorksOf(collection, index, resolved).filter((w) => !sameNames.has(w.workId)),
+    ];
+
+    // 同じ機種の相手がいれば、別の機種の作品は見ない
+    const decided = samePlatform !== undefined || earlier.samePlatform !== undefined;
+    const otherWorks = decided ? [] : registered.others;
+    const otherRow = decided || otherWorks.length > 0 ? undefined : earlier.others[0];
+    const sameWorkRow = samePlatform ? undefined : (earlier.samePlatform ?? otherRow);
+    const crossPlatform = otherRow
+      ? [{ title: otherRow.title, platformIds: [otherRow.platformId] }]
+      : otherWorks.map(({ title, platformIds }) => ({ title, platformIds }));
+    // 同じ名前の作品が2つ以上あれば、分けて登録したものなので、自動ではまとめない
+    const autoWork = samePlatform ?? (otherWorks.length === 1 ? otherWorks[0] : undefined);
+
     // 選んだ作品が候補にもうなければ（候補を変えたときなど）、自動の登録先に戻す
     const chosen =
       decision.workId === NEW_WORK
         ? undefined
-        : (similarWorks.find((w) => w.workId === decision.workId) ?? sameWork);
+        : (similarWorks.find((w) => w.workId === decision.workId) ?? autoWork);
     const target: RegisterTarget = chosen
       ? { kind: "work", workId: chosen.workId, title: chosen.title }
-      : decision.workId !== NEW_WORK && sameWorkRow !== null
-        ? { kind: "rowWork", rowNumber: sameWorkRow }
+      : decision.workId !== NEW_WORK && sameWorkRow
+        ? { kind: "rowWork", rowNumber: sameWorkRow.rowNumber }
         : { kind: "new" };
-    return { ...base, similarWorks, sameWorkRow, action: { kind: "register", target } };
+    return {
+      ...base,
+      similarWorks,
+      sameWorkRow: sameWorkRow?.rowNumber ?? null,
+      crossPlatform,
+      action: { kind: "register", target },
+    };
   }
 }
