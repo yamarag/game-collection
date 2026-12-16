@@ -26,6 +26,7 @@ const row = (rowNumber: number, over: Partial<ImportRow> = {}): ImportRow => ({
 const resolved = (over: Partial<ResolvedRow> = {}): ResolvedRow => ({
   title: "星降る丘",
   platformId: "sw",
+  editionName: null,
   jan: "4902370548495",
   source: "yahoo",
   sourceRef: "y-1",
@@ -43,6 +44,7 @@ const planned = (
   action: { kind: "register", target },
   duplicate: null,
   similarWorks: [],
+  sameWorkRow: null,
 });
 
 // 新しい版を作るたびに e1, e2, … を返す偽の API

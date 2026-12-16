@@ -4,7 +4,14 @@ import type { Collection } from "@/collection/types";
 import type { LookupResult } from "./lookup";
 import type { ImportRow } from "./mapping";
 import * as matching from "@/register/matching";
-import { initialDecision, isSameEdition, planImport, resolveRow, type RowDecision } from "./plan";
+import {
+  initialDecision,
+  isSameEdition,
+  NEW_WORK,
+  planImport,
+  resolveRow,
+  type RowDecision,
+} from "./plan";
 
 // 呼んだ回数を数えるため、中身はそのままで包む
 vi.mock("@/register/matching", async (importOriginal) => {
@@ -62,6 +69,7 @@ describe("resolveRow", () => {
     expect(resolveRow(row(2), found(), 0)).toEqual({
       title: "星降る丘",
       platformId: "sw",
+      editionName: null,
       jan: "4902370548495",
       source: "yahoo",
       sourceRef: "y-1",
@@ -79,10 +87,29 @@ describe("resolveRow", () => {
     expect(resolveRow(row(2, { title: "ほしふる" }), found(), "csv")).toEqual({
       title: "ほしふる",
       platformId: "sw",
+      editionName: null,
       jan: null,
       source: "manual",
       sourceRef: null,
       imageUrl: null,
+    });
+  });
+
+  test("版の名前は候補のもの。なければ CSV のタイトルのもの", () => {
+    const csv = row(2, { title: "星降る丘 限定版" });
+    expect(
+      resolveRow(csv, found(candidate({ title: "【初回限定版】星降る丘 -Switch" })), 0),
+    ).toMatchObject({ title: "星降る丘", editionName: "初回限定版" });
+    expect(resolveRow(csv, found(), 0)).toMatchObject({
+      title: "星降る丘",
+      editionName: "限定版",
+    });
+  });
+
+  test("csv も版の目印を版の名前に分け、機種の語は残す", () => {
+    expect(resolveRow(row(2, { title: "星降る丘 限定版 -Switch" }), found(), "csv")).toMatchObject({
+      title: "星降る丘 -Switch",
+      editionName: "限定版",
     });
   });
 
@@ -113,6 +140,15 @@ describe("isSameEdition", () => {
   test("JAN がなければ、同じ機種で比べる形のタイトルが同じなら同じ版", () => {
     expect(isSameEdition(a, { ...a, title: "逆転裁判 【Switch】" })).toBe(true);
     expect(isSameEdition(a, { ...a, platformId: "ps4" })).toBe(false);
+  });
+  test("JAN がなければ、版の名前が違うと別の版。通常版と版の名前なしは同じ版", () => {
+    const limited = { ...a, editionName: "限定版" };
+    expect(isSameEdition(a, limited)).toBe(false);
+    expect(isSameEdition({ ...a, editionName: "通常版" }, limited)).toBe(false);
+    expect(isSameEdition(a, { ...a, editionName: "通常版" })).toBe(true);
+    // 版の名前がなければ、作品名の版の目印を使う
+    expect(isSameEdition({ ...a, title: "逆転裁判 限定版" }, limited)).toBe(true);
+    expect(isSameEdition({ ...a, jan: "1" }, { ...limited, jan: "1" })).toBe(true);
   });
   test("続編（片方がもう片方を含むだけ）は別の版", () => {
     expect(isSameEdition(a, { ...a, title: "逆転裁判2" })).toBe(false);
@@ -302,7 +338,7 @@ describe("planImport", () => {
     ]);
   });
 
-  test("JAN のない行が作る版に JAN のある後の行が足されると、その版は後の行の JAN で作り、JAN の違う行は別の版になる", () => {
+  test("JAN のない行が作る版に JAN のある後の行が足されると、その版は後の行の JAN で作り、JAN の違う行は同じ作品の別の版になる", () => {
     const result = plan(empty, [
       row(2),
       row(3, { jan: "11111111" }),
@@ -312,10 +348,106 @@ describe("planImport", () => {
     expect(result.map((r) => r.action)).toEqual([
       { kind: "register", target: { kind: "new" } },
       { kind: "register", target: { kind: "row", rowNumber: 2 } },
-      { kind: "register", target: { kind: "new" } },
+      { kind: "register", target: { kind: "rowWork", rowNumber: 2 } },
       { kind: "register", target: { kind: "row", rowNumber: 2 } },
     ]);
     expect(result.map((r) => r.resolved?.jan)).toEqual(["11111111", "11111111", "22222222", null]);
+  });
+
+  describe("同じ作品の通常版と限定版（イシュー #77）", () => {
+    const csv = (over: Partial<RowDecision> = {}): RowDecision => ({
+      candidate: "csv",
+      duplicate: "skip",
+      workId: null,
+      ...over,
+    });
+    const targets = (rows: ReturnType<typeof plan>) =>
+      rows.map((r) => (r.action.kind === "register" ? r.action.target : r.action.kind));
+
+    test("JAN がないファイルの中：後の行は、前の行の作品の別の版", () => {
+      const result = plan(empty, [
+        row(2),
+        row(3, { title: "星降る丘 限定版" }),
+        row(4, { title: "【限定版】星降る丘" }),
+        row(5, { title: "星降る丘 豪華版" }),
+      ]);
+      expect(targets(result)).toEqual([
+        { kind: "new" },
+        { kind: "rowWork", rowNumber: 2 },
+        { kind: "row", rowNumber: 3 },
+        { kind: "rowWork", rowNumber: 2 },
+      ]);
+      expect(result.map((r) => r.sameWorkRow)).toEqual([null, 2, null, 2]);
+      expect(result.map((r) => [r.resolved?.title, r.resolved?.editionName])).toEqual([
+        ["星降る丘", null],
+        ["星降る丘", "限定版"],
+        ["星降る丘", "限定版"],
+        ["星降る丘", "豪華版"],
+      ]);
+    });
+
+    test("JAN があるファイルの中：候補の JAN が違っても、前の行の作品の別の版", () => {
+      const lookups = {
+        2: found(candidate({ title: "星降る丘 通常版" })),
+        3: found(candidate({ title: "【限定版】星降る丘 -Switch", jan: "4902370548501" })),
+      };
+      expect(targets(plan(empty, [row(2), row(3)], lookups))).toEqual([
+        { kind: "new" },
+        { kind: "rowWork", rowNumber: 2 },
+      ]);
+    });
+
+    test("登録済みの通常版があれば、その作品の別の版", () => {
+      const c = collection([work("w1", "星降る丘", [{ pf: "sw", copies: 1 }])]);
+      const limited = [row(2, { title: "星降る丘 限定版" })];
+      expect(targets(plan(c, limited))).toEqual([
+        { kind: "work", workId: "w1", title: "星降る丘" },
+      ]);
+      expect(
+        targets(plan(withJan(c, "w1-e0", "11111111"), [{ ...limited[0], jan: "22222222" }])),
+      ).toEqual([{ kind: "work", workId: "w1", title: "星降る丘" }]);
+    });
+
+    test("登録済みの限定版と同じ版の名前なら重なり", () => {
+      const base = work("w1", "星降る丘", [{ pf: "sw", copies: 1 }]);
+      const c = collection([
+        { ...base, editions: base.editions.map((e) => ({ ...e, editionName: "限定版" })) },
+      ]);
+      const result = plan(c, [row(2, { title: "星降る丘 限定版" }), row(3)]);
+      expect(result[0].duplicate?.editionId).toBe("w1-e0");
+      expect(result[1].duplicate).toBeNull();
+    });
+
+    test("似た作品が3件を超えても、同じ作品を候補の先頭に出す", () => {
+      const c = collection(
+        ["星降る丘（赤）", "星降る丘（緑）", "星降る丘（青）", "星降る丘"].map((title, i) =>
+          work(`w${i}`, title, [{ pf: "sw", copies: 1 }]),
+        ),
+      );
+      const [result] = plan(c, [row(2, { title: "星降る丘 限定版" })]);
+      expect(result.similarWorks[0]).toEqual({ workId: "w3", title: "星降る丘" });
+      expect(targets([result])).toEqual([{ kind: "work", workId: "w3", title: "星降る丘" }]);
+    });
+
+    test("新しい作品を選ぶと new", () => {
+      const c = collection([work("w1", "月", [{ pf: "sw", copies: 1 }])]);
+      const rows = [row(2), row(3, { title: "星降る丘 限定版" }), row(4, { title: "月 限定版" })];
+      const decisions = { 3: csv({ workId: NEW_WORK }), 4: csv({ workId: NEW_WORK }) };
+      expect(targets(plan(c, rows, {}, decisions))).toEqual([
+        { kind: "new" },
+        { kind: "new" },
+        { kind: "new" },
+      ]);
+    });
+
+    test("機種が違う版と、括弧の中が違う作品はまとめない", () => {
+      const result = plan(empty, [
+        row(2, { title: "星降る丘（赤）", jan: "11111111" }),
+        row(3, { title: "星降る丘（緑）", jan: "22222222" }),
+        row(4, { title: "星降る丘（赤） 限定版", platformId: "ps4" }),
+      ]);
+      expect(targets(result)).toEqual([{ kind: "new" }, { kind: "new" }, { kind: "new" }]);
+    });
   });
 
   test("最初の行を飛ばしたら、後の行がその版を作る", () => {

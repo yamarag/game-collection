@@ -3,7 +3,7 @@ import type { Candidate, LookupResponse, SourceId } from "../../relay/src/api-ty
 import { normalizeTitleQuery } from "../../relay/src/sources/normalize";
 import type { Platform } from "@/collection/types";
 import { SOURCE_LABELS } from "@/register/labels";
-import { matchPlatform, titleKey } from "@/register/matching";
+import { editionKey, matchPlatform, splitProductTitle, titleKey } from "@/register/matching";
 import { RelayError, type LookupRequest, type RelayApi } from "@/relay/client";
 import type { ImportRow } from "./mapping";
 
@@ -31,7 +31,8 @@ export class LookupStopped extends Error {
 
 /**
  * 問い合わせの結果を分ける。その行の機種の候補（なければ機種の分からない候補）を対象にし、
- * 1件か、タイトルが同じものが1件なら found、2件以上なら multiple。候補がなく、回数の制限に
+ * 1件か、タイトルが同じものが1件なら found、2件以上なら multiple。タイトルで探した行で、CSV と
+ * 候補の版の名前が食い違えば、1件でも multiple（選んでもらう）。候補がなく、回数の制限に
  * かかった取得元があれば、ほかの取得元が見つからなくても error（その取得元では探せていないため）
  */
 export function classifyLookup(
@@ -62,9 +63,18 @@ export function classifyLookup(
 
   const key = titleKey(row.title);
   const exact = key === "" ? [] : pool.filter((c) => titleKey(c.title) === key);
-  if (pool.length === 1) return { status: "found", candidates: pool };
-  if (exact.length === 1) return { status: "found", candidates: exact };
-  if (pool.length > 1) {
+  // JAN で探した行は、JAN が確かなので版の名前を比べない
+  const csvEdition = row.jan ? null : splitProductTitle(row.title).editionName;
+  const editionOf = (c: Candidate) => splitProductTitle(c.title).editionName;
+  const sameAsCsv = (c: Candidate) => editionKey(editionOf(c)) === editionKey(csvEdition);
+  if (csvEdition !== null) {
+    const sameEdition = exact.filter((c) => editionOf(c) !== null && sameAsCsv(c));
+    if (sameEdition.length === 1) return { status: "found", candidates: sameEdition };
+  }
+  const agrees = (c: Candidate) => csvEdition === null || editionOf(c) === null || sameAsCsv(c);
+  if (pool.length === 1 && agrees(pool[0])) return { status: "found", candidates: pool };
+  if (exact.length === 1 && agrees(exact[0])) return { status: "found", candidates: exact };
+  if (pool.length > 0) {
     return {
       status: "multiple",
       candidates: [...exact, ...pool.filter((c) => !exact.includes(c))],
