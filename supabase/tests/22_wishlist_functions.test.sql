@@ -1,7 +1,7 @@
 -- supabase/tests/22_wishlist_functions.test.sql
 -- 購入予定の関数：add_wishlist_item / delete_wishlist_item / register_purchase
 begin;
-select plan(57);
+select plan(54);
 
 insert into auth.users (id, email) values
   ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'a@example.test'),
@@ -187,30 +187,8 @@ create temp table j4 as
 select is((select (r ->> 'already')::boolean from j4), false, '購入予定にない版と同じ JAN なら already は false');
 select isnt((select (r ->> 'edition_id')::uuid from j4), 'a1e10000-0000-0000-0000-000000000000'::uuid, '購入予定にない版と同じ JAN なら新しい版を作る');
 
--- ===== delete_wishlist_item：外す途中で版が別の作品へ移っても、移った先の作品を片付ける（#40） =====
--- ロックの前に読んだ作品と、削除のときの作品が違う場合を、購入予定を消すときに版を移すトリガーで作る
-reset role;
-insert into public.works (id, owner_id, title) values
-  ('a2000000-0000-0000-0000-000000000000', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '移った先');
-create temp table move_to as select 'a2000000-0000-0000-0000-000000000000'::uuid as work_id;
-grant select on move_to to authenticated;
-create function pg_temp.move_edition_on_delete() returns trigger language plpgsql as $f$
-begin
-  update public.editions set work_id = (select work_id from move_to) where id = old.edition_id;
-  return old;
-end
-$f$;
-create trigger move_edition_on_delete before delete on public.wishlist_items
-  for each row execute function pg_temp.move_edition_on_delete();
-set local role authenticated;
--- 移る前の作品は版を2つ持ち、移った先の作品は版を持たない
-create temp table m1 as
-  select public.add_wishlist_item(
-    'a1000000-0000-0000-0000-000000000000', null, null, 'a0000002-0000-0000-0000-000000000000', null, null,
-    null, 'manual', null, '') as r;
-select is(public.delete_wishlist_item((select (r ->> 'item_id')::uuid from m1)), 'work', '移った先の作品に版がなくなれば work を返す');
-select is((select count(*)::int from public.works where id = 'a2000000-0000-0000-0000-000000000000'), 0, '移った先の作品が版なしで残らない');
-select is((select count(*)::int from public.works where id = 'a1000000-0000-0000-0000-000000000000'), 1, '移る前の作品は残る');
+-- 版の付け替えが削除の途中に重なる場面（#40・#48・#54）は、26_concurrent_edition_locks.test.sql で
+-- ほかの接続から本当に同時に動かして確かめる
 
 select * from finish();
 rollback;
