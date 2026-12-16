@@ -137,6 +137,24 @@ describe("楽天", () => {
   });
 });
 
+// 版の目印（イシュー #77）
+test("楽天・Yahoo!：版の目印は title に残し、rawTitle は取得元のまま", async () => {
+  const raw = "【新品】【初回限定版】星降る丘 -Switch";
+  const fetch = fakeFetch({
+    [RAKUTEN]: () => Response.json({ Items: [{ title: raw, jan: "4902370550733" }] }),
+    [YAHOO]: () => Response.json({ hits: [{ name: raw, code: "shop_1" }] }),
+  });
+  const sources = [
+    createRakutenSource({ applicationId: "app-id-x", accessKey: "access-key-y" }),
+    createYahooSource({ clientId: "client-id-z" }),
+  ];
+  for (const source of sources) {
+    expect(await source.search(title, ctx(fetch))).toMatchObject([
+      { title: "【初回限定版】星降る丘 -Switch", rawTitle: raw },
+    ]);
+  }
+});
+
 describe("Yahoo!", () => {
   const yahoo = createYahooSource({ clientId: "client-id-z" });
 

@@ -1,4 +1,5 @@
 // 検索語・商品名・機種名を整える。Workers 専用の API は使わない
+import { BUDGET_WORDS, EDITION_WORDS } from "./editions";
 
 const JAN_PATTERN = /^(\d{8}|\d{13})$/;
 
@@ -19,12 +20,18 @@ const BRACKETED = /【[^】]*】|\[[^\]]*\]|《[^》]*》/g;
 const SHOP_WORDS =
   /新品|中古|送料無料|即日発送|あす楽|メール便|ポイント\d+倍|(?:早期)?購入特典(?:付き)?|特典(?:付き)?/g;
 
-/** お店ごとの飾り（【】で囲んだ宣伝文句、「新品」「送料無料」など）を取り除く */
+/**
+ * お店ごとの飾り（【】で囲んだ宣伝文句、「新品」「送料無料」など）を取り除く。
+ * 版の目印の括弧は【初回限定版】の形で残し、画面側で版の名前に分ける
+ */
 export function cleanProductTitle(raw: string): string {
   const original = raw.trim();
   const cleaned = original
     .normalize("NFKC")
-    .replace(BRACKETED, " ")
+    .replace(BRACKETED, (bracketed) => {
+      const label = editionLabel(bracketed.slice(1, -1).replace(SHOP_WORDS, " "));
+      return label ? `【${label}】` : " ";
+    })
     .replace(SHOP_WORDS, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -142,4 +149,36 @@ export function guessPlatform(text: string | null | undefined): string | null {
     }
   }
   return null;
+}
+
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const either = (words: readonly string[]) => words.map(escapeRegExp).join("|");
+
+// 版の目印の括弧に一緒に書かれる機種（PS5 通常版、限定版/Switch、Switch版）
+const PLATFORM = `(?:new\\s*)?(?:${either([...SORTED_ALIASES.map(([alias]) => alias), "windows", "mac", "pc"])})`;
+const SEPARATOR = "[-\\s/・,、&+]";
+const LEADING_PLATFORM = new RegExp(
+  `^${PLATFORM}(?:\\s*版)?(?:${SEPARATOR}+|$|(?=(?:${either(EDITION_WORDS)})$))`,
+  "i",
+);
+const TRAILING_PLATFORM = new RegExp(`${SEPARATOR}+${PLATFORM}(?:\\s*版)?$`, "i");
+// 機種の語を除くと意味が変わるもの（Nintendo Switch 2 Edition、PlayStation the Best）
+const NEEDS_PLATFORM = new RegExp(`^(?:edition|エディション|${either(BUDGET_WORDS)})$`, "i");
+const FORMAT = /^(?:ダウンロード|DL|パッケージ)版$/i;
+const EDITION_END = new RegExp(`(?:版|エディション|edition|${either(EDITION_WORDS)})$`, "i");
+
+/**
+ * 括弧の中身が版の目印なら、版の名前にして返す。一緒に書かれた機種の語は除く。
+ * 機種だけ（Switch版）、形態だけ（ダウンロード版）、ほかの飾りは null
+ */
+export function editionLabel(text: string): string | null {
+  let label = text.normalize("NFKC").replace(/\s+/g, " ").trim();
+  for (const pattern of [LEADING_PLATFORM, TRAILING_PLATFORM]) {
+    for (;;) {
+      const rest = label.replace(pattern, "");
+      if (rest === label || NEEDS_PLATFORM.test(rest)) break;
+      label = rest;
+    }
+  }
+  return EDITION_END.test(label) && !FORMAT.test(label) ? label : null;
 }

@@ -7,7 +7,7 @@ export interface Candidate {
   source: SourceId;
   /** 楽天：JAN（なければ itemUrl）、Yahoo!：code、IGDB：ゲームのID。editions.source_ref に入れる */
   sourceRef: string;
-  /** 整えた商品名 */
+  /** 整えた商品名。お店の飾りは除き、版の目印の括弧は【初回限定版】の形で残す */
   title: string;
   /** 取得元のままの商品名 */
   rawTitle: string;
