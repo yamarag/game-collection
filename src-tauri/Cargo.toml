@@ -21,6 +21,8 @@ tauri-build = { version = "2.8.0", features = [] }
 tauri = { version = "2.13.0", features = [] }
 # E2E（WebdriverIO）用の WebDriver の仕組み。テスト用のビルド（--features webdriver）にだけ入れる
 tauri-plugin-wdio-webdriver = { version = "=2.0.0-next.1", optional = true }
+# 前回の位置と大きさを覚える。2.5.1 は Rust 1.94 以上が要る
+tauri-plugin-window-state = "2.5.0"
 
 [features]
 default = []
