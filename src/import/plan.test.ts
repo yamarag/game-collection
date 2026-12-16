@@ -397,6 +397,16 @@ describe("planImport", () => {
       ]);
     });
 
+    test("前に言葉が付いた限定版も、前の行の作品の別の版", () => {
+      const lookups = {
+        2: found(candidate({ title: "星降る丘 -Switch" })),
+        3: found(candidate({ title: "星降る丘 期間限定版 -Switch", jan: "4902370548501" })),
+      };
+      const result = plan(empty, [row(2), row(3)], lookups);
+      expect(targets(result)).toEqual([{ kind: "new" }, { kind: "rowWork", rowNumber: 2 }]);
+      expect(result[1].resolved?.editionName).toBe("期間限定版");
+    });
+
     test("登録済みの通常版があれば、その作品の別の版", () => {
       const c = collection([work("w1", "星降る丘", [{ pf: "sw", copies: 1 }])]);
       const limited = [row(2, { title: "星降る丘 限定版" })];

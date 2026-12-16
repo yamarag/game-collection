@@ -1,5 +1,5 @@
 // 取得元の候補を、手元のコレクションに合わせる：機種の対応づけ、作品のタイトルと版の名前、登録先の候補
-import { BUDGET_WORDS, EDITION_WORDS } from "../../relay/src/sources/editions";
+import { BUDGET_WORDS, EDITION_MODIFIERS, EDITION_WORDS } from "../../relay/src/sources/editions";
 import { editionLabel } from "../../relay/src/sources/normalize";
 import { normalizeForSearch } from "@/collection/search";
 import type { Collection, Platform } from "@/collection/types";
@@ -219,24 +219,33 @@ export function matchPlatform(
 /** 版の目印を分けた商品名。版の目印がなければ editionName は null */
 export type SplitTitle = { title: string; editionName: string | null };
 
-const BRACKETED = /[(（【[［《]([^)）】\]］》]*)[)）】\]］》]/g;
+// 同じ種類の括弧どうしを組にする（【限定版(特典付き)】の中の丸括弧で切らない）
+const BRACKETED = /【[^】]*】|《[^》]*》|[[［][^\]］]*[\]］]|[(（][^)）]*[)）]/g;
 // 版の語。英語の語は前後が英数字でないときだけ。日本語の語は作品名にすき間なく続いていてもよい
+// 前に付く言葉（期間限定版 の 期間）も一緒に分ける
 const editionWord = (word: string) =>
-  /[A-Za-z]/.test(word) ? bounded(word) : widthInsensitive(word);
+  /[A-Za-z]/.test(word)
+    ? `(?<![${ALNUM}])${EDITION_MODIFIERS.english}${bounded(word)}`
+    : `${EDITION_MODIFIERS.japanese}${word}`;
 // 括弧の外の版の語は、後ろが空白・区切り・括弧・末尾のときだけ（限定版の秘密 は作品名の一部）
-const WORD_END = "(?=\\s|$|[-－―–~〜/／|｜・:：,、。()（）【】\\[\\]［］《》])";
+const WORD_END = "(?=\\s|$|[-－―–~～〜/／|｜・:：,、。()（）【】\\[\\]［］《》])";
 const OUTSIDE_WORDS = new RegExp(
   `(?:${EDITION_WORDS.filter((word) => !BUDGET_WORDS.includes(word))
     .map(editionWord)
     .join("|")})${WORD_END}`,
   "gi",
 );
+const TRADEMARK = "(?:®|™|[(（](?:R|TM)[)）])?";
 // 廉価版のシリーズ名は末尾だけ（The Best of … は作品名）。前の機種名も版の名前に入れる
 const OUTSIDE_BUDGET = new RegExp(
-  `(?:(?<![${ALNUM}])(?:PlayStation ?[2-5]?|PSP|PS ?Vita|PS ?[1-5]) ?)?(?:${BUDGET_WORDS.map(editionWord).join("|")})[!！]?\\s*$`,
+  `(?:(?<![${ALNUM}])(?:PlayStation${TRADEMARK} ?(?:Vita|Portable|[2-5])?|PSP|PS ?Vita|PS ?[1-5])${TRADEMARK} ?)?(?:${BUDGET_WORDS.map(editionWord).join("|")})[!！]?\\s*$`,
   "i",
 );
-const TRAILING_SEPARATOR = /[\s\-－―–/／|｜・:：]+$/;
+// 版の目印を除いて中身がなくなった括弧や、囲みの記号（〜限定版〜）
+const EMPTY_PAIR = /[(（【[［《]\s*[)）】\]］》]|([~～〜])\s+\1/g;
+// 版の目印の両側にあった区切り（星降る丘 - 限定版 - Switch）。機種の語を除けるように1つ残す
+const DOUBLED_SEPARATOR = /([-－―–/／|｜])\s+\1/g;
+const EDGE_SEPARATORS = /^[\s\-－―–/／|｜・:：]+|[\s\-－―–/／|｜・:：]+$/g;
 
 // 同じ版の名前は1つにして、空白でつなぐ
 function joinNames(names: string[]): string | null {
@@ -254,14 +263,18 @@ export function splitEdition(title: string): SplitTitle {
     return " ";
   };
   const rest = title
-    .replace(BRACKETED, (bracketed, inner: string) => {
-      const label = editionLabel(inner);
+    .replace(BRACKETED, (bracketed: string) => {
+      const label = editionLabel(bracketed.slice(1, -1));
       return label ? take(label) : bracketed;
     })
     .replace(OUTSIDE_WORDS, take)
     .replace(OUTSIDE_BUDGET, take);
-  const work = tidy(rest).replace(TRAILING_SEPARATOR, "");
-  if (names.length === 0 || work === "") return { title, editionName: null };
+  if (names.length === 0) return { title, editionName: null };
+  const work = tidy(rest.replace(EMPTY_PAIR, " ").replace(DOUBLED_SEPARATOR, "$1")).replace(
+    EDGE_SEPARATORS,
+    "",
+  );
+  if (work === "") return { title, editionName: null };
   return { title: work, editionName: joinNames(names) };
 }
 

@@ -33,6 +33,8 @@ export function cleanProductTitle(raw: string): string {
       return label ? `【${label}】` : " ";
     })
     .replace(SHOP_WORDS, " ")
+    // お店の語だけが入っていた括弧（「(特典付き)」など）は、空のまま残さない
+    .replace(/\(\s*\)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
   return cleaned.length > 0 ? cleaned : original;
@@ -154,25 +156,22 @@ export function guessPlatform(text: string | null | undefined): string | null {
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const either = (words: readonly string[]) => words.map(escapeRegExp).join("|");
 
-// 版の目印の括弧に一緒に書かれる機種（PS5 通常版、限定版/Switch、Switch版）
+// 版の目印の括弧に一緒に書かれる機種（PS5 通常版、限定版/Switch、Switch版、PS4ソフト 通常版）
 const PLATFORM = `(?:new\\s*)?(?:${either([...SORTED_ALIASES.map(([alias]) => alias), "windows", "mac", "pc"])})`;
+const PLATFORM_SUFFIX = "(?:\\s*(?:版|ソフト|専用|用))*";
 const SEPARATOR = "[-\\s/・,、&+]";
 const LEADING_PLATFORM = new RegExp(
-  `^${PLATFORM}(?:\\s*版)?(?:${SEPARATOR}+|$|(?=(?:${either(EDITION_WORDS)})$))`,
+  `^${PLATFORM}${PLATFORM_SUFFIX}(?:${SEPARATOR}+|$|(?=(?:${either(EDITION_WORDS)})$))`,
   "i",
 );
-const TRAILING_PLATFORM = new RegExp(`${SEPARATOR}+${PLATFORM}(?:\\s*版)?$`, "i");
+const TRAILING_PLATFORM = new RegExp(`${SEPARATOR}+${PLATFORM}${PLATFORM_SUFFIX}$`, "i");
 // 機種の語を除くと意味が変わるもの（Nintendo Switch 2 Edition、PlayStation the Best）
 const NEEDS_PLATFORM = new RegExp(`^(?:edition|エディション|${either(BUDGET_WORDS)})$`, "i");
 const FORMAT = /^(?:ダウンロード|DL|パッケージ)版$/i;
 const EDITION_END = new RegExp(`(?:版|エディション|edition|${either(EDITION_WORDS)})$`, "i");
 
-/**
- * 括弧の中身が版の目印なら、版の名前にして返す。一緒に書かれた機種の語は除く。
- * 機種だけ（Switch版）、形態だけ（ダウンロード版）、ほかの飾りは null
- */
-export function editionLabel(text: string): string | null {
-  let label = text.normalize("NFKC").replace(/\s+/g, " ").trim();
+function singleLabel(text: string): string | null {
+  let label = text.trim();
   for (const pattern of [LEADING_PLATFORM, TRAILING_PLATFORM]) {
     for (;;) {
       const rest = label.replace(pattern, "");
@@ -181,4 +180,20 @@ export function editionLabel(text: string): string | null {
     }
   }
   return EDITION_END.test(label) && !FORMAT.test(label) ? label : null;
+}
+
+/**
+ * 括弧の中身が版の目印なら、版の名前にして返す。一緒に書かれた機種の語やほかの言葉
+ * （初回限定版(特典付き)、初回限定版/特典なし）は除く。
+ * 機種だけ（Switch版）、形態だけ（ダウンロード版）、ほかの飾りは null
+ */
+export function editionLabel(text: string): string | null {
+  const labels = text
+    .replace(/[®™]/g, "")
+    .normalize("NFKC")
+    .replace(/\((?:R|TM)\)/gi, "")
+    .replace(/\s+/g, " ")
+    .split(/[()/+&、]/)
+    .flatMap((part) => singleLabel(part) ?? []);
+  return labels.length > 0 ? [...new Set(labels)].join(" ") : null;
 }

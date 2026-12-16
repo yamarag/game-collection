@@ -34,3 +34,13 @@ export const BUDGET_WORDS: readonly string[] = ["the Best", "Best Price"];
 export const EDITION_WORDS: readonly string[] = [...WORDS, ...BUDGET_WORDS].sort(
   (a, b) => b.length - a.length,
 );
+
+/**
+ * 版の語のすぐ前に続けて書かれ、一緒に版の名前になる言葉（期間限定版、10周年記念限定版、
+ * Digital Deluxe Edition）。これを知らないと、語の途中で切れて作品名に切れ端が残る。正規表現の文字列
+ */
+export const EDITION_MODIFIERS = {
+  japanese:
+    "(?:完全|期間|数量|受注|生産|初回|先行|予約|店舗|特別|豪華|超|記念|限定|[0-9０-９]+周年|プレミアム|スペシャル|アルティメット|アニバーサリー|デジタル)*",
+  english: "(?:(?:Digital|Premium|Ultimate)\\s+)*",
+};
