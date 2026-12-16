@@ -1,4 +1,6 @@
-// 取得元の候補を、手元のコレクションに合わせる：機種の対応づけ、作品のタイトル、登録先の候補
+// 取得元の候補を、手元のコレクションに合わせる：機種の対応づけ、作品のタイトルと版の名前、登録先の候補
+import { BUDGET_WORDS, EDITION_WORDS } from "../../relay/src/sources/editions";
+import { editionLabel } from "../../relay/src/sources/normalize";
 import { normalizeForSearch } from "@/collection/search";
 import type { Collection, Platform } from "@/collection/types";
 
@@ -214,14 +216,75 @@ export function matchPlatform(
   return null;
 }
 
-const EDITION_WORDS =
-  /初回生産限定版|初回限定版|数量限定版|限定版|通常版|特装版|豪華版|廉価版|新価格版|ベスト版|コレクターズエディション|デラックスエディション|the best|best price/gi;
+/** 版の目印を分けた商品名。版の目印がなければ editionName は null */
+export type SplitTitle = { title: string; editionName: string | null };
+
+const BRACKETED = /[(（【[［《]([^)）】\]］》]*)[)）】\]］》]/g;
+// 括弧の外の版の語は、後ろが空白・区切り・括弧・末尾のときだけ（限定版の秘密 は作品名の一部）
+const WORD_END = "(?=\\s|$|[-－―–~〜/／|｜・:：,、。()（）【】\\[\\]［］《》])";
+const OUTSIDE_WORDS = new RegExp(
+  `(?:${EDITION_WORDS.filter((word) => !BUDGET_WORDS.includes(word))
+    .map(bounded)
+    .join("|")})${WORD_END}`,
+  "gi",
+);
+// 廉価版のシリーズ名は末尾だけ（The Best of … は作品名）。前の機種名も版の名前に入れる
+const OUTSIDE_BUDGET = new RegExp(
+  `(?:(?<![${ALNUM}])(?:PlayStation ?[2-5]?|PSP|PS ?Vita|PS ?[1-5]) ?)?(?:${BUDGET_WORDS.map(bounded).join("|")})[!！]?\\s*$`,
+  "i",
+);
+const TRAILING_SEPARATOR = /[\s\-－―–/／|｜・:：]+$/;
+
+/** 版の目印（【初回限定版】、末尾の 限定版 など）を分ける。機種の語は残す。分けると空になるなら分けない */
+export function splitEdition(title: string): SplitTitle {
+  const names: string[] = [];
+  const take = (text: string) => {
+    const name = tidy(text);
+    if (!names.some((n) => normalizeForSearch(n) === normalizeForSearch(name))) names.push(name);
+    return " ";
+  };
+  const rest = title
+    .replace(BRACKETED, (bracketed, inner: string) => {
+      const label = editionLabel(inner);
+      return label ? take(label) : bracketed;
+    })
+    .replace(OUTSIDE_WORDS, take)
+    .replace(OUTSIDE_BUDGET, take);
+  const work = tidy(rest).replace(TRAILING_SEPARATOR, "");
+  if (names.length === 0 || work === "") return { title, editionName: null };
+  return { title: work, editionName: names.join(" ") };
+}
+
+/** 取得元の商品名を、作品のタイトルと版の名前に分ける。機種の語は除く */
+export function splitProductTitle(title: string): SplitTitle {
+  const first = splitEdition(title);
+  // 機種の語を除いて初めて末尾に来る版の語もある（the Best -PS2）
+  const second = splitEdition(cleanWorkTitle(first.title));
+  const names = [first.editionName, second.editionName].filter((name) => name !== null);
+  return { title: second.title, editionName: names.length > 0 ? names.join(" ") : null };
+}
+
+/** 版の名前の比べるための形。通常版は、版の名前がないのと同じにする */
+export function editionKey(name: string | null): string {
+  const key = normalizeForSearch(name ?? "");
+  return key === "通常版" ? "" : key;
+}
+
+/**
+ * 同じ作品かを比べるための形：機種の語と版の目印を除き、かな・全角半角・空白をそろえる。
+ * titleKey と違い、ほかの括弧の中（赤 と 緑 など）は区別する
+ */
+export function workKey(title: string): string {
+  return normalizeForSearch(splitProductTitle(title).title);
+}
+
+const ANY_EDITION_WORD = new RegExp(EDITION_WORDS.map(escapeRegExp).join("|"), "gi");
 
 // 比べるための形：機種の語・かっこ書き・版の語を除き、かなと全角半角をそろえ、記号を除く
 export function titleKey(title: string): string {
-  const cleaned = cleanWorkTitle(title)
-    .replace(new RegExp(`${OPEN}[^\\)）】\\]］]*${CLOSE}`, "g"), " ")
-    .replace(EDITION_WORDS, " ");
+  const cleaned = splitProductTitle(title)
+    .title.replace(new RegExp(`${OPEN}[^\\)）】\\]］]*${CLOSE}`, "g"), " ")
+    .replace(ANY_EDITION_WORD, " ");
   return normalizeForSearch(cleaned).replace(/[・:：\-－―~〜!！?？'’"”.,、。/／]/g, "");
 }
 
