@@ -1,5 +1,5 @@
 -- supabase/tests/26_concurrent_edition_locks.test.sql
--- 版が同時に別の作品へ移ったときの、作品のロックの取り直し（イシュー #54）
+-- 版が同時に別の作品へ移ったときの、作品のロックの取り直し（イシュー #54・#79）
 --
 -- 同時に動く場面は、1つの接続では作れないので、dblink でほかの接続を開いて再現する。
 -- ほかの接続からは、このテストのトランザクションの中の行が見えないので、材料は別の接続でコミットして作り、
@@ -15,7 +15,7 @@
 -- （postgres。CI も同じ）で、テストが動いている接続と同じアドレスへつなぐ。
 begin;
 create extension if not exists dblink with schema extensions;
-select plan(42);
+select plan(54);
 
 -- ===== 道具 =====
 create temp table k (name text primary key, id uuid not null default gen_random_uuid());
@@ -30,7 +30,10 @@ insert into pg_temp.k (name) select unnest(array[
   'A7', 'B7', 'E7', 'H7', 'w7',
   'A8', 'E8', 'c8',
   'A9', 'B9', 'E9', 'K9', 'w9',
-  'A10', 'B10', 'E10', 'K10', 'c10'
+  'A10', 'B10', 'E10', 'K10', 'c10',
+  'A11', 'B11', 'E11', 'H11',
+  'A12', 'B12', 'E12', 'K12', 'H12',
+  'A13', 'E13', 'K13', 'c13'
 ]);
 
 -- {名前} を、その名前の ID の文字列リテラルに置き換える
@@ -235,6 +238,25 @@ select pg_temp.exec('setup', format($s$
     ({E10}, {U}, {A10}, {P}), ({K10}, {U}, {A10}, {P});
   insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
     ({c10}, {U}, {E10}, 'package', 3, true, true);
+
+  -- 11：版 E11 を A11→B11 へ移す間に、ほかの端末が E11 を書き換える（デッドロックの確認）
+  insert into public.works (id, owner_id, title, cover_image_key) values
+    ({A11}, {U}, 'A11', 'i-e11'), ({B11}, {U}, 'B11', 'i-h11');
+  insert into public.editions (id, owner_id, work_id, platform_id, image_key) values
+    ({E11}, {U}, {A11}, {P}, 'i-e11'), ({H11}, {U}, {B11}, {P}, 'i-h11');
+
+  -- 12：版 E12 を A12→B12 へ移す間に、ほかの端末が E12 の画像を変える。B12 の代表は移ってきた E12 の画像になる
+  insert into public.works (id, owner_id, title, cover_image_key) values
+    ({A12}, {U}, 'A12', 'i-e12'), ({B12}, {U}, 'B12', null);
+  insert into public.editions (id, owner_id, work_id, platform_id, image_key) values
+    ({E12}, {U}, {A12}, {P}, 'i-e12'), ({K12}, {U}, {A12}, {P}, 'i-k12'), ({H12}, {U}, {B12}, {P}, 'i-h12');
+
+  -- 13：版 E13 の最後の1本 c13 を消す（版も消える）間に、ほかの端末が E13 を書き換える。A13 には K13 がある
+  insert into public.works (id, owner_id, title) values ({A13}, {U}, 'A13');
+  insert into public.editions (id, owner_id, work_id, platform_id) values
+    ({E13}, {U}, {A13}, {P}), ({K13}, {U}, {A13}, {P});
+  insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
+    ({c13}, {U}, {E13}, 'package', 3, true, true);
 $s$, 'test-db-edition-locks-' || pg_temp.id('U') || '@example.com'));
 
 select pg_temp.open('c1', true);
@@ -361,6 +383,42 @@ select pg_temp.send('c2', 'select public.delete_copy({c8})');
 select ok(pg_temp.wait_blocked('c2', 'c1'), '8：後の削除は、先の削除のロックを待つ');
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('c2'), 'error P0002', '8：後の削除は、1本が見つからないエラーにする');
+
+-- ===== 11：update_edition も、移った先の作品を版より先にロックする（#79） =====
+-- 接続の動かし方は 4 と同じ。直しの前は、c2 が A11 と E11 をロックしたまま B11 を待ち、c3 とデッドロックになる
+select pg_temp.exec('c1', 'begin');
+select pg_temp.exec('c1', 'select public.move_edition({E11}, {B11})');
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.works where id = {B11} for no key update');
+select pg_temp.send('c2', $s$select public.update_edition({E11}, {P}, '新しい名前', null, false, null, null)::text$s$);
+select ok(pg_temp.wait_blocked('c2', 'c1'), '11：版の書き換えは、移動のロックを待つ');
+select pg_temp.exec('c1', 'commit');
+select ok(pg_temp.wait_blocked('c2', 'c3'), '11：版の書き換えは、移った先の作品のロックを待つ');
+select pg_temp.send('c3', 'select id::text from public.editions where id = {E11} for update');
+select is(pg_temp.result('c3'), pg_temp.id('E11')::text, '11：ほかの端末は、移った先の作品の次に版をロックできる');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c2'), '', '11：版の書き換えはデッドロックにならない');
+select is(pg_temp.q('select edition_name from public.editions where id = {E11}'), '新しい名前', '11：版は書き換わっている');
+select is(pg_temp.q('select cover_image_key from public.works where id = {B11}'), 'i-h11', '11：移った先の作品の代表はそのまま');
+
+-- ===== 12：update_edition が、移った先の作品の代表を決め直す（代表画像の決まりを崩さない） =====
+select pg_temp.exec('c1', 'begin');
+select pg_temp.exec('c1', 'select public.move_edition({E12}, {B12})');
+select pg_temp.send('c2', $s$select public.update_edition({E12}, {P}, null, null, true, 'i-n12', null)::text$s$);
+select ok(pg_temp.wait_blocked('c2', 'c1'), '12：版の書き換えは、移動のロックを待つ');
+select pg_temp.exec('c1', 'commit');
+select is(pg_temp.result('c2'), '', '12：版の書き換えはエラーにならない');
+select is(pg_temp.q('select cover_image_key from public.works where id = {B12}'), 'i-n12',
+  '12：移った先の作品の代表だった版の画像を変えると、代表も新しい画像になる');
+select is(pg_temp.q('select cover_image_key from public.works where id = {A12}'), 'i-k12', '12：移る前の作品の代表は変えない');
+
+-- ===== 13：update_edition が、ロックを待つ間に版が消されていたら、見つからないエラーにする =====
+select pg_temp.exec('c1', 'begin');
+select pg_temp.exec('c1', 'select public.delete_copy({c13})');
+select pg_temp.send('c2', $s$select public.update_edition({E13}, {P}, '新しい名前', null, false, null, null)::text$s$);
+select ok(pg_temp.wait_blocked('c2', 'c1'), '13：版の書き換えは、削除のロックを待つ');
+select pg_temp.exec('c1', 'commit');
+select is(pg_temp.result('c2'), 'error P0002', '13：版の書き換えは、版が見つからないエラーにする');
 
 -- ===== 後片付け：利用者ごと消す =====
 select extensions.dblink_disconnect('c1');
