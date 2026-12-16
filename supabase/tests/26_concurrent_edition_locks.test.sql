@@ -1,5 +1,6 @@
 -- supabase/tests/26_concurrent_edition_locks.test.sql
--- 版が同時に別の作品へ移ったときの、作品のロックの取り直し（イシュー #54・#79・#94）
+-- 版が同時に別の作品へ移ったときの、作品のロックの取り直し（イシュー #54・#79・#94）と、
+-- 2つの作品をロックする順（イシュー #96）
 --
 -- 同時に動く場面は、1つの接続では作れないので、dblink でほかの接続を開いて再現する。
 -- ほかの接続からは、このテストのトランザクションの中の行が見えないので、材料は別の接続でコミットして作り、
@@ -10,12 +11,13 @@
 --   c1：先に版を移す（または消す）接続。トランザクションを開いたまま止めておく
 --   c2：調べる関数を呼ぶ接続。c1 のロックを待つ
 --   c3：デッドロックを確かめるときに、移った先の作品と版をロックする接続
+-- 16 からは、c1 と c2 の両方で調べる関数を呼ぶ。c3 は、2つの関数を途中で止めて、同時に動いている状態を作る
 --
 -- dblink は、パスワードを使わない接続を一般の利用者に許さないので、Supabase の手元の既定のパスワード
 -- （postgres。CI も同じ）で、テストが動いている接続と同じアドレスへつなぐ。
 begin;
 create extension if not exists dblink with schema extensions;
-select plan(64);
+select plan(94);
 
 -- ===== 道具 =====
 create temp table k (name text primary key, id uuid not null default gen_random_uuid());
@@ -35,8 +37,18 @@ insert into pg_temp.k (name) select unnest(array[
   'A12', 'B12', 'E12', 'K12', 'H12',
   'A13', 'E13', 'K13', 'c13',
   'A14', 'B14', 'E14', 'H14', 'w14',
-  'A15', 'E15', 'c15', 'w15'
+  'A15', 'E15', 'c15', 'w15',
+  'A16', 'B16', 'E16', 'K16', 'F16', 'H16',
+  'A17', 'B17', 'E17', 'K17', 'F17', 'H17',
+  'A18', 'B18', 'E18', 'K18', 'H18', 'G18', 'w18',
+  'A19', 'B19', 'E19', 'K19', 'F19', 'H19', 'v19', 'w19',
+  'A20', 'B20', 'E20', 'K20', 'H20', 'w20'
 ]);
+-- 17・19 はロックの順を確かめるので、A の ID が B より小さくなるようにそろえる
+update pg_temp.k a
+  set id = case when a.name like 'A%' then least(a.id, b.id) else greatest(a.id, b.id) end
+  from pg_temp.k b
+  where a.name in ('A17', 'B17', 'A19', 'B19') and b.name = translate(a.name, 'AB', 'BA');
 
 -- {名前} を、その名前の ID の文字列リテラルに置き換える
 create function pg_temp.sub(p_sql text) returns text language plpgsql as $f$
@@ -104,6 +116,21 @@ declare
 begin
   for i in 1..500 loop
     if v_by = any(pg_blocking_pids(v_pid)) then
+      return true;
+    end if;
+    perform pg_sleep(0.01);
+  end loop;
+  return false;
+end
+$f$;
+
+-- p_conn が、どれかの接続のロックを待つまで待つ（5秒まで）
+create function pg_temp.wait_waiting(p_conn text) returns boolean language plpgsql as $f$
+declare
+  v_pid int := pg_temp.pid_of(p_conn);
+begin
+  for i in 1..500 loop
+    if cardinality(pg_blocking_pids(v_pid)) > 0 then
       return true;
     end if;
     perform pg_sleep(0.01);
@@ -273,6 +300,35 @@ select pg_temp.exec('setup', format($s$
   insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
     ({c15}, {U}, {E15}, 'package', 3, true, true);
   insert into public.wishlist_items (id, owner_id, edition_id) values ({w15}, {U}, {E15});
+
+  -- 16：版 E16 を A16→B16 へ、版 F16 を B16→A16 へ、同時に移す。どちらの作品にもほかの版がある
+  insert into public.works (id, owner_id, title) values ({A16}, {U}, 'A16'), ({B16}, {U}, 'B16');
+  insert into public.editions (id, owner_id, work_id, platform_id) values
+    ({E16}, {U}, {A16}, {P}), ({K16}, {U}, {A16}, {P}), ({F16}, {U}, {B16}, {P}), ({H16}, {U}, {B16}, {P});
+
+  -- 17：16 と同じ形。1つずつ移して、ロックの順を確かめる
+  insert into public.works (id, owner_id, title) values ({A17}, {U}, 'A17'), ({B17}, {U}, 'B17');
+  insert into public.editions (id, owner_id, work_id, platform_id) values
+    ({E17}, {U}, {A17}, {P}), ({K17}, {U}, {A17}, {P}), ({F17}, {U}, {B17}, {P}), ({H17}, {U}, {B17}, {P});
+
+  -- 18：B18 の版 E18 の購入予定 w18 を A18 の別の版として「買った」で登録する間に、ほかの端末が A18 の版 K18 を
+  -- B18 へ移す。A18 の代表画像は空なので、登録する版の画像が代表になる
+  insert into public.works (id, owner_id, title) values ({A18}, {U}, 'A18'), ({B18}, {U}, 'B18');
+  insert into public.editions (id, owner_id, work_id, platform_id) values
+    ({E18}, {U}, {B18}, {P}), ({H18}, {U}, {B18}, {P}), ({K18}, {U}, {A18}, {P}), ({G18}, {U}, {A18}, {P});
+  insert into public.wishlist_items (id, owner_id, edition_id) values ({w18}, {U}, {E18});
+
+  -- 19：購入予定 v19 は A19 の版 E19、w19 は B19 の版 F19 のもの。もう片方の作品へ1つずつ登録して、ロックの順を確かめる
+  insert into public.works (id, owner_id, title) values ({A19}, {U}, 'A19'), ({B19}, {U}, 'B19');
+  insert into public.editions (id, owner_id, work_id, platform_id) values
+    ({E19}, {U}, {A19}, {P}), ({K19}, {U}, {A19}, {P}), ({F19}, {U}, {B19}, {P}), ({H19}, {U}, {B19}, {P});
+  insert into public.wishlist_items (id, owner_id, edition_id) values ({v19}, {U}, {E19}), ({w19}, {U}, {F19});
+
+  -- 20：版 E20 を A20→B20 へ移す間に、ほかの端末が E20 の購入予定 w20 を A20 の別の版として「買った」で登録する
+  insert into public.works (id, owner_id, title) values ({A20}, {U}, 'A20'), ({B20}, {U}, 'B20');
+  insert into public.editions (id, owner_id, work_id, platform_id) values
+    ({E20}, {U}, {A20}, {P}), ({K20}, {U}, {A20}, {P}), ({H20}, {U}, {B20}, {P});
+  insert into public.wishlist_items (id, owner_id, edition_id) values ({w20}, {U}, {E20});
 $s$, 'test-db-edition-locks-' || pg_temp.id('U') || '@example.com'));
 
 select pg_temp.open('c1', true);
@@ -465,6 +521,95 @@ select ok(pg_temp.wait_blocked('c2', 'c1'), '15：「買った」の登録は、
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('c2'), 'error P0002', '15：「買った」の登録は、購入予定が見つからないエラーにする');
 select is(pg_temp.q('select count(*)::text from public.copies where edition_id = {E15}'), '1', '15：1本は増えていない');
+
+-- ===== 16：2つの作品の間で、版を同時に逆向きへ移す（#96） =====
+-- c3 が両方の版をロックして、2つの移動を版のロックの前で止める。直しの前は、c1 が A16、c2 が B16 をロックして
+-- 止まり、c3 が外すと、版の付け替えの外部キーの確認で互いに相手の作品を待ってデッドロックになる
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.editions where id in ({E16}, {F16}) for update');
+select pg_temp.send('c1', 'select public.move_edition({E16}, {B16})::text');
+select ok(pg_temp.wait_waiting('c1'), '16：A から B への移動は、ロックを待つ');
+select pg_temp.send('c2', 'select public.move_edition({F16}, {A16})::text');
+select ok(pg_temp.wait_waiting('c2'), '16：B から A への移動は、ロックを待つ');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c1'), pg_temp.id('B16')::text, '16：A から B への移動はデッドロックにならない');
+select is(pg_temp.result('c2'), pg_temp.id('A16')::text, '16：B から A への移動はデッドロックにならない');
+select is(pg_temp.q('select work_id::text from public.editions where id = {E16}'), pg_temp.id('B16')::text, '16：A の版は B にある');
+select is(pg_temp.q('select work_id::text from public.editions where id = {F16}'), pg_temp.id('A16')::text, '16：B の版は A にある');
+
+-- ===== 17：move_edition は、移す向きによらず、ID の小さい作品から順にロックする（#96） =====
+-- c3 が ID の小さい A17 をロックしている間、移動は A17 を待つだけで、B17 はまだロックしていない。
+-- B17 をロックしたまま待っていると、A17→B17 の順でロックする c3 とデッドロックになる
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.works where id = {A17} for update');
+select pg_temp.send('c1', 'select public.move_edition({F17}, {A17})::text');
+select ok(pg_temp.wait_blocked('c1', 'c3'), '17：B から A への移動は、ID の小さい作品のロックを待つ');
+select pg_temp.send('c3', 'select id::text from public.works where id = {B17} for update');
+select is(pg_temp.result('c3'), pg_temp.id('B17')::text, '17：B から A への移動が待つ間、ほかの端末は ID の大きい作品をロックできる');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c1'), pg_temp.id('A17')::text, '17：B から A への移動はデッドロックにならない');
+
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.works where id = {A17} for update');
+select pg_temp.send('c1', 'select public.move_edition({E17}, {B17})::text');
+select ok(pg_temp.wait_blocked('c1', 'c3'), '17：A から B への移動は、ID の小さい作品のロックを待つ');
+select pg_temp.send('c3', 'select id::text from public.works where id = {B17} for update');
+select is(pg_temp.result('c3'), pg_temp.id('B17')::text, '17：A から B への移動が待つ間、ほかの端末は ID の大きい作品をロックできる');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c1'), pg_temp.id('B17')::text, '17：A から B への移動はデッドロックにならない');
+
+-- ===== 18：「買った」の登録と版の移動が、2つの作品を逆向きに使う（#96） =====
+-- 止め方は 16 と同じ。直しの前は、c1 が B18、c2 が A18 をロックして止まり、c3 が外すと、c1 は版の追加で A18 を、
+-- c2 は版の付け替えで B18 を待ってデッドロックになる
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.editions where id in ({E18}, {K18}) for update');
+select pg_temp.send('c1', $s$select public.register_purchase({w18}, {A18}, null, null, {P}, '別の版', null, 'i-n18',
+  'manual', null, 'package', 3::smallint, true, true, '', '{}') ->> 'work_id'$s$);
+select ok(pg_temp.wait_waiting('c1'), '18：「買った」の登録は、ロックを待つ');
+select pg_temp.send('c2', 'select public.move_edition({K18}, {B18})::text');
+select ok(pg_temp.wait_waiting('c2'), '18：版の移動は、ロックを待つ');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c1'), pg_temp.id('A18')::text, '18：「買った」の登録はデッドロックにならない');
+select is(pg_temp.result('c2'), pg_temp.id('B18')::text, '18：版の移動はデッドロックにならない');
+select is(pg_temp.q('select count(*)::text from public.copies c join public.editions e on e.id = c.edition_id where e.work_id = {A18}'),
+  '1', '18：1本が A の新しい版に登録されている');
+select is(pg_temp.q('select cover_image_key from public.works where id = {A18}'), 'i-n18', '18：A の代表は、登録した版の画像になる');
+select is(pg_temp.q('select count(*)::text from public.editions where id = {E18}'), '0', '18：1本もない購入予定の版は消える');
+select is(pg_temp.q('select work_id::text from public.editions where id = {K18}'), pg_temp.id('B18')::text, '18：A の版は B に移っている');
+
+-- ===== 19：register_purchase も、登録先の向きによらず、ID の小さい作品から順にロックする（#96） =====
+-- 接続の動かし方は 17 と同じ
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.works where id = {A19} for update');
+select pg_temp.send('c1', $s$select public.register_purchase({w19}, {A19}, null, null, {P}, '別の版', null, null,
+  'manual', null, 'package', 3::smallint, true, true, '', '{}') ->> 'work_id'$s$);
+select ok(pg_temp.wait_blocked('c1', 'c3'), '19：B の購入予定を A へ登録するときは、ID の小さい作品のロックを待つ');
+select pg_temp.send('c3', 'select id::text from public.works where id = {B19} for update');
+select is(pg_temp.result('c3'), pg_temp.id('B19')::text, '19：B の購入予定を A へ登録を待たせる間、ほかの端末は ID の大きい作品をロックできる');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c1'), pg_temp.id('A19')::text, '19：B の購入予定を A へ登録してもデッドロックにならない');
+
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.works where id = {A19} for update');
+select pg_temp.send('c1', $s$select public.register_purchase({v19}, {B19}, null, null, {P}, '別の版', null, null,
+  'manual', null, 'package', 3::smallint, true, true, '', '{}') ->> 'work_id'$s$);
+select ok(pg_temp.wait_blocked('c1', 'c3'), '19：A の購入予定を B へ登録するときは、ID の小さい作品のロックを待つ');
+select pg_temp.send('c3', 'select id::text from public.works where id = {B19} for update');
+select is(pg_temp.result('c3'), pg_temp.id('B19')::text, '19：A の購入予定を B へ登録を待たせる間、ほかの端末は ID の大きい作品をロックできる');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c1'), pg_temp.id('B19')::text, '19：A の購入予定を B へ登録してもデッドロックにならない');
+
+-- ===== 20：ロックを待つ間に購入予定の版が移っていたら、登録先の作品と一緒に取り直す（#94 の取り直しを崩さない） =====
+select pg_temp.exec('c1', 'begin');
+select pg_temp.exec('c1', 'select public.move_edition({E20}, {B20})');
+select pg_temp.send('c2', $s$select public.register_purchase({w20}, {A20}, null, null, {P}, '別の版', null, null,
+  'manual', null, 'package', 3::smallint, true, true, '', '{}') ->> 'work_id'$s$);
+select ok(pg_temp.wait_blocked('c2', 'c1'), '20：「買った」の登録は、移動のロックを待つ');
+select pg_temp.exec('c1', 'commit');
+select is(pg_temp.result('c2'), pg_temp.id('A20')::text, '20：「買った」の登録は、選んだ作品の ID を返す');
+select is(pg_temp.q('select count(*)::text from public.copies c join public.editions e on e.id = c.edition_id where e.work_id = {A20}'),
+  '1', '20：1本が A の新しい版に登録されている');
+select is(pg_temp.q('select count(*)::text from public.editions where work_id = {B20}'), '1', '20：移った先から、1本もない購入予定の版が消える');
 
 -- ===== 後片付け：利用者ごと消す =====
 select extensions.dblink_disconnect('c1');
