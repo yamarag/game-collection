@@ -1,7 +1,7 @@
 //! 前回の位置・大きさ・最大化を覚えて、次に開いたときに戻す。
 //! プラグインは、覚えた画面がつながっていなくても大きさはそのまま戻すので、戻した後に今の画面へ収める
 
-use tauri::{PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, plugin::TauriPlugin};
+use tauri::{Manager, PhysicalPosition, PhysicalSize, Runtime, WebviewWindow, plugin::TauriPlugin};
 use tauri_plugin_window_state::{Builder, StateFlags};
 
 /// これ以下のはみ出し（論理ピクセル）は直さない。
@@ -16,29 +16,49 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
 
 /// ウィンドウが今の画面の作業領域からはみ出していたら、縮めてずらす
 pub fn fit_to_screen<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    if window.is_maximized()? {
-        return Ok(());
-    }
     let Some(monitor) = window.current_monitor()? else {
         return Ok(());
     };
-    let (position, outer) = (window.outer_position()?, window.outer_size()?);
-    let current = Rect::new(position, outer);
+    let scale = monitor.scale_factor();
     let area = monitor.work_area();
-    let slack = (SLACK * monitor.scale_factor()) as i32;
-    let Some(next) = fit(current, Rect::new(area.position, area.size), slack) else {
+    let area = Rect::new(area.position, area.size);
+    let (outer, inner) = (window.outer_size()?, window.inner_size()?);
+    // set_size と set_min_size は、枠やタイトルバーを除いた大きさを受け取る
+    let frame = (
+        outer.width as i32 - inner.width as i32,
+        outer.height as i32 - inner.height as i32,
+    );
+
+    // Windows は最小の大きさより小さくできないので、画面の方が小さければ先に下げる
+    if let Some(min) = configured_min_size(window, scale)
+        && let Some((width, height)) =
+            cap_min_size(min, (area.width - frame.0, area.height - frame.1))
+    {
+        window.set_min_size(Some(PhysicalSize::new(width, height)))?;
+    }
+
+    if window.is_maximized()? {
+        return Ok(());
+    }
+    let current = Rect::new(window.outer_position()?, outer);
+    let Some(next) = fit(current, area, (SLACK * scale) as i32) else {
         return Ok(());
     };
-
     if (next.width, next.height) != (current.width, current.height) {
-        // set_size は枠やタイトルバーを除いた大きさを受け取る
-        let inner = window.inner_size()?;
         window.set_size(PhysicalSize::new(
-            next.width - (current.width - inner.width as i32),
-            next.height - (current.height - inner.height as i32),
+            next.width - frame.0,
+            next.height - frame.1,
         ))?;
     }
     window.set_position(PhysicalPosition::new(next.x, next.y))
+}
+
+/// tauri.conf.json の最小の大きさ（幅、高さ。物理ピクセル）
+fn configured_min_size<R: Runtime>(window: &WebviewWindow<R>, scale: f64) -> Option<(i32, i32)> {
+    let windows = &window.config().app.windows;
+    let config = windows.iter().find(|w| w.label == window.label())?;
+    let physical = |px: f64| (px * scale).round() as i32;
+    Some((physical(config.min_width?), physical(config.min_height?)))
 }
 
 /// 位置と大きさ（物理ピクセル）
@@ -59,6 +79,12 @@ impl Rect {
             height: size.height as i32,
         }
     }
+}
+
+/// 最小の大きさ min（幅、高さ）が画面に入らないとき、入る大きさに下げたもの。入るなら None
+fn cap_min_size(min: (i32, i32), room: (i32, i32)) -> Option<(i32, i32)> {
+    let capped = (min.0.min(room.0), min.1.min(room.1));
+    (capped != min).then_some(capped)
 }
 
 /// area に収まる位置と大きさ。はみ出しが slack 以下なら、直さなくてよいので None
@@ -85,7 +111,7 @@ fn fit(window: Rect, area: Rect, slack: i32) -> Option<Rect> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Rect, fit};
+    use super::{Rect, cap_min_size, fit};
 
     const fn rect(x: i32, y: i32, width: i32, height: i32) -> Rect {
         Rect {
@@ -146,5 +172,18 @@ mod tests {
             fit(rect(-17, 0, 974, 1032), area, 16),
             Some(rect(0, 0, 974, 1032))
         );
+    }
+
+    #[test]
+    fn keeps_the_minimum_size_when_the_screen_has_room() {
+        assert_eq!(cap_min_size((960, 600), (1280, 641)), None);
+        assert_eq!(cap_min_size((960, 600), (960, 600)), None);
+    }
+
+    #[test]
+    fn lowers_the_minimum_size_on_a_screen_smaller_than_it() {
+        // 1366×768 を 125% で使う Windows（論理的な高さは、タスクバーとタイトルバーを除いて 535px ほど）
+        assert_eq!(cap_min_size((960, 600), (1093, 535)), Some((960, 535)));
+        assert_eq!(cap_min_size((960, 600), (800, 700)), Some((800, 600)));
     }
 }
