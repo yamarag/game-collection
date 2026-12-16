@@ -501,10 +501,10 @@ describe("作品名が同じで機種が違う行", () => {
     });
   });
 
-  const owned = (id: string, platformId: string) =>
+  const owned = (id: string, platformId: string, title = "星降る丘") =>
     makeWork({
       id,
-      title: "星降る丘",
+      title,
       editions: [
         makeEdition({
           id: `${id}-e`,
@@ -531,15 +531,16 @@ describe("作品名が同じで機種が違う行", () => {
       collection: {
         ...empty,
         platforms: [...platforms, sw],
-        works: [owned("w8", "ds"), owned("w9", "sw")],
+        // 空白だけが違う作品名も、同じ名前
+        works: [owned("w8", "ds"), owned("w9", "sw", "星降る 丘")],
       },
     });
     await upload(user, "ds/3ds,タイトル\n3DS,星降る丘\n");
     await startLookups(user);
     expect(screen.getByRole("combobox", { name: "2行目の登録先" })).toHaveTextContent("新しい作品");
     expect(within(rowOf(2)).getByText("機種違い：DS「星降る丘」")).toBeInTheDocument();
-    expect(within(rowOf(2)).getByText("機種違い：SW「星降る丘」")).toBeInTheDocument();
-    await choose(user, "2行目の登録先", "「星降る丘」の別の版（SW）");
+    expect(within(rowOf(2)).getByText("機種違い：SW「星降る 丘」")).toBeInTheDocument();
+    await choose(user, "2行目の登録先", "「星降る 丘」の別の版（SW）");
     await user.click(screen.getByRole("button", { name: "1本を登録する" }));
     expect(await screen.findByText("1本を登録しました")).toBeInTheDocument();
     expect(api.registerSoftware.mock.calls[0][0].target).toMatchObject({

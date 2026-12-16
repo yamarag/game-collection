@@ -557,11 +557,32 @@ describe("planImport", () => {
         ]);
       });
 
+      test("分けて登録した同じ名前の作品があれば、前の別の機種の行にもまとめない", () => {
+        const sw = work("w2", "星降る丘", [{ pf: "sw", copies: 1 }]);
+        const ds = row(3, { platformId: "ds" });
+        const result = plan(collection([owned, sw]), [steam(2), ds]);
+        expect(targets(result)).toEqual([{ kind: "new" }, { kind: "new" }]);
+        expect(result[1].sameWorkRow).toBeNull();
+        expect(result[1].crossPlatform.map((w) => w.platformIds)).toEqual([["ps4"], ["sw"]]);
+      });
+
       test("登録済みの同じ機種の作品があれば、別の機種の作品より先に使う", () => {
         const c = collection([owned, work("w2", "星降る丘", [{ pf: "sw", copies: 1 }])]);
         const [result] = plan(c, [row(2, { title: "星降る丘 限定版" })]);
         expect(targets([result])).toEqual([{ kind: "work", workId: "w2", title: "星降る丘" }]);
+        expect(result.similarWorks.map((w) => w.workId)).toEqual(["w2", "w1"]);
         expect(result.crossPlatform).toEqual([]);
+      });
+
+      test("登録済みの同じ機種の作品があれば、前の行の作品は選択肢に出さない", () => {
+        const c = collection([work("w2", "星降る丘", [{ pf: "sw", copies: 1 }])]);
+        const result = plan(c, [
+          row(2, { title: "星降る丘 限定版" }),
+          row(3, { title: "星降る丘 豪華版" }),
+        ]);
+        const registered = { kind: "work", workId: "w2", title: "星降る丘" };
+        expect(targets(result)).toEqual([registered, registered]);
+        expect(result.map((r) => r.sameWorkRow)).toEqual([null, null]);
       });
 
       test("同じ機種と別の機種の版がある作品も、候補には1回だけ出す", () => {

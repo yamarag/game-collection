@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { normalizeForSearch } from "@/collection/search";
 import type { Collection } from "@/collection/types";
 import { PlatformBadge } from "@/components/collection/PlatformBadge";
 import { Button } from "@/components/ui/button";
@@ -447,7 +448,8 @@ function TargetCell({
   // 同じ名前の作品を分けて登録してあるときは、選ぶときに見分けられるよう、機種を付ける
   const workLabel = (workId: string, title: string) => {
     const label = `「${title}」の別の版`;
-    if (similarWorks.filter((w) => w.title === title).length < 2) return label;
+    const key = normalizeForSearch(title);
+    if (similarWorks.filter((w) => normalizeForSearch(w.title) === key).length < 2) return label;
     const editions = collection.works.find((w) => w.id === workId)?.editions ?? [];
     return `${label}（${platformLabels([...new Set(editions.map((e) => e.platformId))])}）`;
   };
