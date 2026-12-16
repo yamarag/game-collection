@@ -16,7 +16,16 @@ pub fn plugin<R: Runtime>() -> TauriPlugin<R> {
 
 /// ウィンドウが今の画面の作業領域からはみ出していたら、縮めてずらす
 pub fn fit_to_screen<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()> {
-    let Some(monitor) = window.current_monitor()? else {
+    // 最大化のままにする。Windows では、大きさや最小の大きさを変えると最大化が解ける
+    if window.is_maximized()? {
+        return Ok(());
+    }
+    // どの画面にも重なっていなければ、メインの画面に収める
+    let monitor = match window.current_monitor()? {
+        Some(monitor) => Some(monitor),
+        None => window.primary_monitor()?,
+    };
+    let Some(monitor) = monitor else {
         return Ok(());
     };
     let scale = monitor.scale_factor();
@@ -34,12 +43,12 @@ pub fn fit_to_screen<R: Runtime>(window: &WebviewWindow<R>) -> tauri::Result<()>
         && let Some((width, height)) =
             cap_min_size(min, (area.width - frame.0, area.height - frame.1))
     {
-        window.set_min_size(Some(PhysicalSize::new(width, height)))?;
+        // 表示倍率の違う画面に移しても合うよう、論理ピクセルで渡す
+        window.set_min_size(Some(
+            PhysicalSize::new(width, height).to_logical::<f64>(scale),
+        ))?;
     }
 
-    if window.is_maximized()? {
-        return Ok(());
-    }
     let current = Rect::new(window.outer_position()?, outer);
     let Some(next) = fit(current, area, (SLACK * scale) as i32) else {
         return Ok(());
