@@ -339,6 +339,10 @@ const SPLITS: [product: string, title: string, editionName: string | null][] = [
   ["Star Collector’s Edition", "Star", "Collector’s Edition"],
   ["【数量限定版】星降る丘 豪華版", "星降る丘", "数量限定版 豪華版"],
   ["【限定版】星降る丘 限定版", "星降る丘", "限定版"],
+  ["【the Best】サルの冒険 the Best -PS2", "サルの冒険", "the Best"],
+  // 日本語の語は、作品名にすき間なく続いていても分ける
+  ["スターデラックスエディション", "スター", "デラックスエディション"],
+  ["ABCコレクターズエディション", "ABC", "コレクターズエディション"],
   // 版の目印だけなら、作品名が空にならないよう元のまま
   ["【限定版】", "【限定版】", null],
   ["限定版", "限定版", null],
@@ -366,6 +370,14 @@ test.each(SPLITS)("titleKey は、分ける前と後で同じ（%s）", (product
 test.each(EDITION_WORDS)("版の語の一覧のどれも版の名前に分け、比べるときも除く（%s）", (word) => {
   expect(splitProductTitle(`星降る丘 ${word}`)).toEqual({ title: "星降る丘", editionName: word });
   expect(titleKey(`星降る丘 ${word}`)).toBe(titleKey("星降る丘"));
+});
+
+test.each([
+  ["Star Limited Editions", "Star s"],
+  ["The Best of Star", "of Star"],
+  ["限定版の秘密", "の秘密"],
+])("titleKey は、作品名の一部として残した版の語を除かない（%s）", (title, other) => {
+  expect(titleKey(title)).not.toBe(titleKey(other));
 });
 
 test("splitEdition は版の目印だけを分け、機種の語は残す", () => {
