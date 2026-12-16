@@ -27,13 +27,15 @@ const STATUS_LABELS: Record<Status, string> = {
   none: "問い合わせなし",
 };
 
-type Tab = "all" | "found" | "multiple" | "not_found" | "duplicate" | "error" | "rejected";
+type Tab =
+  "all" | "found" | "multiple" | "not_found" | "duplicate" | "platform" | "error" | "rejected";
 const TABS: { id: Tab; label: string }[] = [
   { id: "all", label: "すべて" },
   { id: "found", label: "見つかった" },
   { id: "multiple", label: "候補が複数" },
   { id: "not_found", label: "見つからない" },
   { id: "duplicate", label: "すでに持っている" },
+  { id: "platform", label: "機種違い" },
   { id: "error", label: "失敗" },
   { id: "rejected", label: "取り込まない" },
 ];
@@ -65,6 +67,8 @@ export function ReviewStep({
   );
   const planByRow = new Map(plan.map((p) => [p.rowNumber, p]));
   const platformById = new Map(collection.platforms.map((p) => [p.id, p]));
+  const platformLabels = (ids: string[]) =>
+    ids.map((id) => platformById.get(id)?.shortLabel ?? "").join("・");
   const statusOf = (row: ImportRow): Status =>
     lookups[row.rowNumber]?.status ?? (relayAvailable ? "pending" : "none");
 
@@ -74,6 +78,7 @@ export function ReviewStep({
     multiple: 0,
     not_found: 0,
     duplicate: plan.filter((p) => p.duplicate).length,
+    platform: plan.filter((p) => p.crossPlatform.length > 0).length,
     error: 0,
     rejected: state.rejected.length,
   };
@@ -84,6 +89,7 @@ export function ReviewStep({
   const visible = rows.filter((row) => {
     if (tab === "all") return true;
     if (tab === "duplicate") return Boolean(planByRow.get(row.rowNumber)?.duplicate);
+    if (tab === "platform") return Boolean(planByRow.get(row.rowNumber)?.crossPlatform.length);
     return statusOf(row) === tab;
   });
 
@@ -275,6 +281,8 @@ export function ReviewStep({
                       {planned && (
                         <TargetCell
                           planned={planned}
+                          collection={collection}
+                          platformLabels={platformLabels}
                           locked={registering}
                           onChange={(decision) =>
                             dispatch({ type: "decide", rowNumber: row.rowNumber, decision })
@@ -386,14 +394,18 @@ function ResolvedCell({
 
 function TargetCell({
   planned,
+  collection,
+  platformLabels,
   locked,
   onChange,
 }: {
   planned: PlannedRow;
+  collection: Collection;
+  platformLabels: (platformIds: string[]) => string;
   locked: boolean;
   onChange: (decision: { duplicate?: "add" | "skip"; workId?: string | null }) => void;
 }) {
-  const { action, duplicate, similarWorks, sameWorkRow, rowNumber } = planned;
+  const { action, duplicate, similarWorks, sameWorkRow, crossPlatform, rowNumber } = planned;
   if (duplicate) {
     return (
       <div className="grid gap-1.5">
@@ -432,22 +444,48 @@ function TargetCell({
     );
   }
   const rowWorkLabel = (n: number) => `${n}行目の作品の別の版`;
-  if ((similarWorks.length > 0 || sameWorkRow !== null) && !locked) {
-    return (
-      <ChoiceSelect
-        label={`${rowNumber}行目の登録先`}
-        value={target.kind === "work" ? target.workId : target.kind === "rowWork" ? ROW : NEW_WORK}
-        choices={[
-          { value: NEW_WORK, label: "新しい作品" },
-          ...(sameWorkRow !== null ? [{ value: ROW, label: rowWorkLabel(sameWorkRow) }] : []),
-          ...similarWorks.map((w) => ({ value: w.workId, label: `「${w.title}」の別の版` })),
-        ]}
-        // 前の行の作品は、自動（null）のときの登録先
-        onChange={(v) => onChange({ workId: v === ROW ? null : v })}
-        className="h-9 min-w-[180px] data-[size=default]:h-9"
-      />
-    );
-  }
-  if (target.kind === "rowWork") return <span>{rowWorkLabel(target.rowNumber)}</span>;
-  return <span>{target.kind === "work" ? `「${target.title}」の別の版` : "新しい作品"}</span>;
+  // 同じ名前の作品を分けて登録してあるときは、選ぶときに見分けられるよう、機種を付ける
+  const workLabel = (workId: string, title: string) => {
+    const label = `「${title}」の別の版`;
+    if (similarWorks.filter((w) => w.title === title).length < 2) return label;
+    const editions = collection.works.find((w) => w.id === workId)?.editions ?? [];
+    return `${label}（${platformLabels([...new Set(editions.map((e) => e.platformId))])}）`;
+  };
+  const choosable = (similarWorks.length > 0 || sameWorkRow !== null) && !locked;
+  return (
+    <div className="grid gap-1">
+      {choosable ? (
+        <ChoiceSelect
+          label={`${rowNumber}行目の登録先`}
+          value={
+            target.kind === "work" ? target.workId : target.kind === "rowWork" ? ROW : NEW_WORK
+          }
+          choices={[
+            { value: NEW_WORK, label: "新しい作品" },
+            ...(sameWorkRow !== null ? [{ value: ROW, label: rowWorkLabel(sameWorkRow) }] : []),
+            ...similarWorks.map((w) => ({
+              value: w.workId,
+              label: workLabel(w.workId, w.title),
+            })),
+          ]}
+          // 前の行の作品は、自動（null）のときの登録先
+          onChange={(v) => onChange({ workId: v === ROW ? null : v })}
+          className="h-9 min-w-[180px] data-[size=default]:h-9"
+        />
+      ) : (
+        <span>
+          {target.kind === "work"
+            ? workLabel(target.workId, target.title)
+            : target.kind === "rowWork"
+              ? rowWorkLabel(target.rowNumber)
+              : "新しい作品"}
+        </span>
+      )}
+      {crossPlatform.map((w, i) => (
+        <span key={i} className="text-xs text-muted-foreground">
+          {`機種違い：${platformLabels(w.platformIds)}「${w.title}」`}
+        </span>
+      ))}
+    </div>
+  );
 }
