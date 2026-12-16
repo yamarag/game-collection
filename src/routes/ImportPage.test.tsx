@@ -381,3 +381,76 @@ test("段が変わったら画面の上に戻す", async () => {
   await user.click(screen.getByRole("button", { name: "問い合わせを始める" }));
   expect(scrollTo).toHaveBeenCalledWith({ top: 0 });
 });
+
+// 版の目印（イシュー #77）
+describe("同じ作品の通常版と限定版", () => {
+  const EDITIONS_CSV = "ds/3ds,タイトル\nDS,星降る丘\nDS,星降る丘 限定版\n";
+
+  test("作品名に版の目印を入れず、1つの作品の2つの版として登録する", async () => {
+    const { user, api } = setup();
+    await upload(user, EDITIONS_CSV);
+    await startLookups(user);
+    const limited = screen.getAllByRole("row")[2];
+    expect(within(limited).getByText("版：限定版")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "3行目の登録先" })).toHaveTextContent(
+      "2行目の作品の別の版",
+    );
+    await user.click(screen.getByRole("button", { name: "2本を登録する" }));
+    expect(await screen.findByText("2本を登録しました")).toBeInTheDocument();
+    expect(api.registerSoftware.mock.calls.map(([input]) => input.target)).toEqual([
+      {
+        kind: "new",
+        title: "星降る丘",
+        edition: expect.objectContaining({ editionName: null }),
+      },
+      {
+        kind: "work",
+        workId: "w1",
+        edition: expect.objectContaining({ editionName: "限定版" }),
+      },
+    ]);
+  });
+
+  test("登録先を「新しい作品」に変え、また戻せる", async () => {
+    const { user, api } = setup();
+    await upload(user, EDITIONS_CSV);
+    await startLookups(user);
+    await choose(user, "3行目の登録先", "新しい作品");
+    await choose(user, "3行目の登録先", "2行目の作品の別の版");
+    await choose(user, "3行目の登録先", "新しい作品");
+    await user.click(screen.getByRole("button", { name: "2本を登録する" }));
+    expect(await screen.findByText("2本を登録しました")).toBeInTheDocument();
+    expect(api.registerSoftware.mock.calls[1][0].target).toMatchObject({
+      kind: "new",
+      title: "星降る丘",
+      edition: { editionName: "限定版" },
+    });
+  });
+
+  test("登録済みの作品があれば、初期値をその作品の別の版にする", async () => {
+    const owned: Collection = {
+      ...empty,
+      works: [
+        makeWork({
+          id: "w0",
+          title: "星降る丘",
+          editions: [
+            makeEdition({
+              id: "e0",
+              workId: "w0",
+              platformId: "ds",
+              copies: [makeCopy({ id: "c0", editionId: "e0", hasManual: true })],
+            }),
+          ],
+        }),
+      ],
+    };
+    const { user } = setup({ collection: owned });
+    await upload(user, "ds/3ds,タイトル\nDS,星降る丘 限定版\n");
+    await startLookups(user);
+    const target = screen.getByRole("combobox", { name: "2行目の登録先" });
+    expect(target).toHaveTextContent("「星降る丘」の別の版");
+    await choose(user, "2行目の登録先", "新しい作品");
+    expect(target).toHaveTextContent("新しい作品");
+  });
+});

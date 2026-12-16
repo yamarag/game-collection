@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { ImageSource } from "@/images/upload";
 import { SOURCE_LABELS } from "@/register/labels";
-import { cleanWorkTitle, matchPlatform, registrationTargets } from "@/register/matching";
+import { matchPlatform, registrationTargets, splitProductTitle } from "@/register/matching";
 import { SourceCredits } from "@/register/SourceCredits";
 import type { LookupRequest } from "@/relay/client";
 import { useRelayApi } from "@/relay/RelayApiContext";
@@ -49,12 +49,10 @@ export function WishFormStep({
   const platformName = (id: string) => collection.platforms.find((p) => p.id === id)?.name ?? "";
 
   const [choice, setChoice] = useState<{ key: string; among: string } | null>(null);
+  // 候補の商品名を、作品のタイトルと版の名前に分けておく（どちらも直せる）
+  const [product] = useState(() => (candidate ? splitProductTitle(candidate.title) : null));
   const [title, setTitle] = useState(() =>
-    candidate
-      ? cleanWorkTitle(candidate.title)
-      : searched && "title" in searched
-        ? searched.title
-        : "",
+    product ? product.title : searched && "title" in searched ? searched.title : "",
   );
   const [platformId, setPlatformId] = useState(
     () =>
@@ -67,7 +65,7 @@ export function WishFormStep({
             })
           : null) || "",
   );
-  const [editionName, setEditionName] = useState("");
+  const [editionName, setEditionName] = useState(product?.editionName ?? "");
   const [janText, setJanText] = useState(
     () => candidate?.jan ?? (searched && "jan" in searched ? searched.jan : null) ?? "",
   );

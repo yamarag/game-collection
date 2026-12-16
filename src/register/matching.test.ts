@@ -6,13 +6,18 @@ import {
   work,
 } from "@/collection/testHelpers";
 import type { Collection } from "@/collection/types";
+import { EDITION_WORDS } from "../../relay/src/sources/editions";
 import {
   cleanWorkTitle,
   consoleColorEdition,
+  editionKey,
   matchPlatform,
   registrationTargets,
+  splitEdition,
+  splitProductTitle,
   titleKey,
   titleSimilarity,
+  workKey,
 } from "./matching";
 
 test.each([
@@ -311,4 +316,108 @@ test.each([
   ["ゲームボーイ", [null], "ゲームボーイ"],
 ])("consoleColorEdition(%s)", (title, words, expected) => {
   expect(consoleColorEdition(title, words)).toBe(expected);
+});
+
+// 版の目印を、作品名と版の名前に分ける（イシュー #77）
+const SPLITS: [product: string, title: string, editionName: string | null][] = [
+  ["【初回限定版】星降る丘 -Switch", "星降る丘", "初回限定版"],
+  ["星降る丘 限定版", "星降る丘", "限定版"],
+  ["星降る丘（通常版）", "星降る丘", "通常版"],
+  ["星降る丘限定版", "星降る丘", "限定版"],
+  ["《特装版》星降る丘", "星降る丘", "特装版"],
+  ["【Switch版】星降る丘", "星降る丘", null],
+  // 機種の語との順が違っても、どちらも除く
+  ["星降る丘 限定版 -Switch", "星降る丘", "限定版"],
+  ["星降る丘 -Switch【限定版】", "星降る丘", "限定版"],
+  ["星降る丘 -Switch 限定版", "星降る丘", "限定版"],
+  ["星降る丘 for Nintendo Switch 通常版", "星降る丘", "通常版"],
+  ["星降る丘 for Nintendo Switch通常版", "星降る丘", "通常版"],
+  ["星降る丘【PS5 通常版】", "星降る丘", "通常版"],
+  ["サルの冒険 PlayStation the Best -PS2", "サルの冒険", "PlayStation the Best"],
+  ["サルの冒険 the Best", "サルの冒険", "the Best"],
+  ["Star: Deluxe Edition", "Star", "Deluxe Edition"],
+  ["Star Collector’s Edition", "Star", "Collector’s Edition"],
+  ["【数量限定版】星降る丘 豪華版", "星降る丘", "数量限定版 豪華版"],
+  ["【限定版】星降る丘 限定版", "星降る丘", "限定版"],
+  ["【the Best】サルの冒険 the Best -PS2", "サルの冒険", "the Best"],
+  // 日本語の語は、作品名にすき間なく続いていても分ける
+  ["スターデラックスエディション", "スター", "デラックスエディション"],
+  ["ABCコレクターズエディション", "ABC", "コレクターズエディション"],
+  // 前に付く言葉も版の名前に入れ、作品名に切れ端を残さない
+  ["星降る丘 期間限定版", "星降る丘", "期間限定版"],
+  ["星降る丘 完全数量限定版", "星降る丘", "完全数量限定版"],
+  ["星降る丘 完全受注生産限定版 -Switch", "星降る丘", "完全受注生産限定版"],
+  ["星降る丘 10周年記念限定版", "星降る丘", "10周年記念限定版"],
+  ["星降る丘 デジタルデラックスエディション", "星降る丘", "デジタルデラックスエディション"],
+  ["Star Digital Deluxe Edition", "Star", "Digital Deluxe Edition"],
+  ["サルの冒険 PlayStation Vita the Best", "サルの冒険", "PlayStation Vita the Best"],
+  ["サルの冒険 PlayStation®3 the Best", "サルの冒険", "PlayStation®3 the Best"],
+  ["サルの冒険 PlayStation(R)3 the Best", "サルの冒険", "PlayStation(R)3 the Best"],
+  // 括弧の中の括弧と、除いた後の空の括弧・記号
+  ["【初回限定版(特典付き)】星降る丘", "星降る丘", "初回限定版"],
+  ["星降る丘 [限定版（DVD付）]", "星降る丘", "限定版"],
+  ["星降る丘 限定版( )", "星降る丘", "限定版"],
+  ["星降る丘 〜限定版〜", "星降る丘", "限定版"],
+  ["星降る丘 ～限定版～", "星降る丘", "限定版"],
+  ["星降る丘 -限定版-", "星降る丘", "限定版"],
+  ["星降る丘 - 限定版 - Switch", "星降る丘", "限定版"],
+  ["星降る丘 〜限定版〜 -Switch", "星降る丘", "限定版"],
+  ["限定版 - 星降る丘", "星降る丘", "限定版"],
+  // 版の目印だけなら、作品名が空にならないよう元のまま
+  ["【限定版】", "【限定版】", null],
+  ["限定版", "限定版", null],
+  // 作品名の一部は残す
+  [
+    "ゼノブレイド ディフィニティブ・エディション",
+    "ゼノブレイド ディフィニティブ・エディション",
+    null,
+  ],
+  ["限定版の秘密", "限定版の秘密", null],
+  ["The Best of Star", "The Best of Star", null],
+  ["Star Limited Editions", "Star Limited Editions", null],
+  ["星降る丘（赤）", "星降る丘（赤）", null],
+  ["スター：リターンズ", "スター：リターンズ", null],
+];
+
+test.each(SPLITS)("splitProductTitle(%s)", (product, title, editionName) => {
+  expect(splitProductTitle(product)).toEqual({ title, editionName });
+});
+
+test.each(SPLITS)("titleKey は、分ける前と後で同じ（%s）", (product, title) => {
+  expect(titleKey(product)).toBe(titleKey(title));
+});
+
+test.each(EDITION_WORDS)("版の語の一覧のどれも版の名前に分け、比べるときも除く（%s）", (word) => {
+  expect(splitProductTitle(`星降る丘 ${word}`)).toEqual({ title: "星降る丘", editionName: word });
+  expect(titleKey(`星降る丘 ${word}`)).toBe(titleKey("星降る丘"));
+});
+
+test.each([
+  ["Star Limited Editions", "Star s"],
+  ["The Best of Star", "of Star"],
+  ["限定版の秘密", "の秘密"],
+])("titleKey は、作品名の一部として残した版の語を除かない（%s）", (title, other) => {
+  expect(titleKey(title)).not.toBe(titleKey(other));
+});
+
+test("splitEdition は版の目印だけを分け、機種の語は残す", () => {
+  expect(splitEdition("星降る丘 限定版 -Switch")).toEqual({
+    title: "星降る丘 -Switch",
+    editionName: "限定版",
+  });
+  expect(splitEdition("星降る丘  -Switch")).toEqual({
+    title: "星降る丘  -Switch",
+    editionName: null,
+  });
+});
+
+test("editionKey は表記の違いを無視し、通常版と版の名前なしを同じにする", () => {
+  expect(editionKey("Ｄｅｌｕｘｅ Edition")).toBe(editionKey("deluxe edition"));
+  expect(editionKey("通常版")).toBe(editionKey(null));
+  expect(editionKey("限定版")).not.toBe(editionKey(null));
+});
+
+test("workKey は版の目印・機種の語・かなの違いを無視し、ほかの括弧の中は区別する", () => {
+  expect(workKey("【限定版】ホシフル -Switch")).toBe(workKey("ほしふる"));
+  expect(workKey("星降る丘（赤）")).not.toBe(workKey("星降る丘（緑）"));
 });

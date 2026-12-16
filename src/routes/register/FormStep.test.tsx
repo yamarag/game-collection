@@ -393,3 +393,49 @@ test("purchase で別の版を選ぶと、購入予定の版の機種を初期�
   expect(screen.getByRole("combobox", { name: "機種" })).toHaveTextContent("PlayStation 4");
   expect(screen.getByLabelText("JAN")).toHaveValue("");
 });
+
+// 版の目印（イシュー #77）
+const limited: Candidate = {
+  ...candidate,
+  title: "【初回限定版】星降る丘 -Switch",
+  rawTitle: "【新品】【初回限定版】星降る丘 -Switch",
+  jan: "4902370548501",
+};
+
+test("候補の版の目印は、タイトルではなく版の名前に入れて登録する", async () => {
+  const { api, onSaved, user } = renderForm({ cand: limited });
+  expect(screen.getByLabelText("タイトル")).toHaveValue("星降る丘");
+  expect(screen.getByLabelText("版の名前")).toHaveValue("初回限定版");
+  await user.click(screen.getByRole("radio", { name: "4 良い" }));
+  await user.click(save());
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(api.registerSoftware).toHaveBeenCalledWith(
+    expect.objectContaining({
+      target: {
+        kind: "new",
+        title: "星降る丘",
+        edition: expect.objectContaining({ editionName: "初回限定版", jan: "4902370548501" }),
+      },
+    }),
+  );
+});
+
+test("通常版を持っていると、限定版はその作品の別の版として登録できる", async () => {
+  const { api, onSaved, user } = renderForm({
+    data: collection([withJan(work("w1", "星降る丘", [{ pf: "sw", copies: 1 }]))]),
+    cand: limited,
+  });
+  await user.click(screen.getByRole("radio", { name: "「星降る丘」の別の版として追加" }));
+  await user.click(screen.getByRole("radio", { name: "4 良い" }));
+  await user.click(save());
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(api.registerSoftware).toHaveBeenCalledWith(
+    expect.objectContaining({
+      target: {
+        kind: "work",
+        workId: "w1",
+        edition: expect.objectContaining({ editionName: "初回限定版" }),
+      },
+    }),
+  );
+});

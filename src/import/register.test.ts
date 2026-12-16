@@ -26,6 +26,7 @@ const row = (rowNumber: number, over: Partial<ImportRow> = {}): ImportRow => ({
 const resolved = (over: Partial<ResolvedRow> = {}): ResolvedRow => ({
   title: "星降る丘",
   platformId: "sw",
+  editionName: null,
   jan: "4902370548495",
   source: "yahoo",
   sourceRef: "y-1",
@@ -43,7 +44,11 @@ const planned = (
   action: { kind: "register", target },
   duplicate: null,
   similarWorks: [],
+  sameWorkRow: null,
 });
+
+// 偽の API では、版 e1 は作品 w1 のもの
+const workOf = (editionId: string) => editionId.replace(/^e/, "w");
 
 // 新しい版を作るたびに e1, e2, … を返す偽の API
 function fakeApi(fail: (input: SoftwareRegistration) => boolean = () => false) {
@@ -52,14 +57,14 @@ function fakeApi(fail: (input: SoftwareRegistration) => boolean = () => false) {
     registerSoftware: vi.fn(async (input: SoftwareRegistration) => {
       if (fail(input)) throw new Error("保存できませんでした：だめ");
       if (input.target.kind === "edition")
-        return { workId: "w", editionId: input.target.editionId };
+        return { workId: workOf(input.target.editionId), editionId: input.target.editionId };
       n++;
       return { workId: `w${n}`, editionId: `e${n}` };
     }),
     // 購入予定の版（既存の版）への登録だけに使う
     registerPurchase: vi.fn(async (_itemId: string, input: SoftwareRegistration) => {
       if (input.target.kind !== "edition") throw new Error("購入予定の版ではありません");
-      return { workId: "w", editionId: input.target.editionId };
+      return { workId: workOf(input.target.editionId), editionId: input.target.editionId };
     }),
   };
 }
@@ -128,6 +133,7 @@ test("本数2の新しい作品：1本目は new、2本目はその版に足す"
   expect(progress[2]).toEqual({
     registered: 2,
     editionId: "e1",
+    workId: "w1",
     error: null,
     coverFailed: false,
     wishlistRemoved: false,
@@ -167,6 +173,48 @@ test("最初の行が登録できなければ、row の行も登録しない", a
   expect(api.registerSoftware).toHaveBeenCalledTimes(1);
 });
 
+test("rowWork の行は、前の行が作った作品の別の版として登録する（イシュー #77）", async () => {
+  const { targets, progress } = await run(
+    [
+      planned(2, { kind: "new" }),
+      planned(3, { kind: "rowWork", rowNumber: 2 }, { editionName: "限定版", jan: null }),
+    ],
+    [row(2, { count: 2 }), row(3, { count: 2 })],
+  );
+  expect(targets).toEqual([
+    expect.objectContaining({ kind: "new", title: "星降る丘" }),
+    { kind: "edition", editionId: "e1" },
+    {
+      kind: "work",
+      workId: "w1",
+      edition: expect.objectContaining({ platformId: "sw", editionName: "限定版", jan: null }),
+    },
+    { kind: "edition", editionId: "e2" },
+  ]);
+  expect(progress[2].workId).toBe("w1");
+});
+
+test("前の行が登録できなければ rowWork の行も登録せず、やり直すと同じ作品に入る", async () => {
+  let failing = true;
+  const api = fakeApi((input) => failing && input.target.kind === "new");
+  const plan = [
+    planned(2, { kind: "new" }),
+    planned(3, { kind: "rowWork", rowNumber: 2 }, { editionName: "限定版" }),
+  ];
+  const rows = [row(2), row(3)];
+  const first = await run(plan, rows, { api });
+  expect(first.progress[3].error).toBe("2行目が登録できなかったため登録できません");
+  expect(api.registerSoftware).toHaveBeenCalledTimes(1);
+
+  failing = false;
+  const second = await run(plan, rows, { api, progress: first.progress });
+  expect(second.targets.slice(1)).toEqual([
+    expect.objectContaining({ kind: "new" }),
+    expect.objectContaining({ kind: "work", workId: "w1" }),
+  ]);
+  expect(second.progress[3].error).toBeNull();
+});
+
 test("候補の画像は新しい版を作るときだけ取り込む", async () => {
   const { relay, targets } = await run(
     [planned(2, { kind: "new" }, { imageUrl: "https://img.test/1.jpg" })],
@@ -198,6 +246,7 @@ test("1行が失敗しても次の行へ進み、error を記録する", async (
   expect(progress[2]).toEqual({
     registered: 0,
     editionId: null,
+    workId: null,
     error: "保存できませんでした：だめ",
     coverFailed: false,
     wishlistRemoved: false,
@@ -211,6 +260,7 @@ test("やり直し：registered が 1 の本数2の行は、残りの1本だけ�
       2: {
         registered: 1,
         editionId: "e7",
+        workId: "w7",
         error: "保存できませんでした：だめ",
         coverFailed: false,
         wishlistRemoved: false,
@@ -221,6 +271,7 @@ test("やり直し：registered が 1 の本数2の行は、残りの1本だけ�
   expect(progress[2]).toEqual({
     registered: 2,
     editionId: "e7",
+    workId: "w7",
     error: null,
     coverFailed: false,
     wishlistRemoved: false,
@@ -233,6 +284,7 @@ test("登録し終えた行はやり直さない", async () => {
       2: {
         registered: 1,
         editionId: "e7",
+        workId: "w7",
         error: null,
         coverFailed: false,
         wishlistRemoved: false,
@@ -271,6 +323,7 @@ test("購入予定の版への登録：1本目は registerPurchase で外し、2
   expect(progress[2]).toEqual({
     registered: 2,
     editionId: "e9",
+    workId: "w9",
     error: null,
     coverFailed: false,
     wishlistRemoved: true,
@@ -286,6 +339,7 @@ test("やり直し：購入予定から外した後の残りの本数は、そ�
         2: {
           registered: 1,
           editionId: "e9",
+          workId: "w9",
           error: "だめ",
           coverFailed: false,
           wishlistRemoved: true,
@@ -309,6 +363,7 @@ test("購入予定の版に外せずに失敗したら、外したことにし�
   expect(progress[2]).toEqual({
     registered: 0,
     editionId: null,
+    workId: null,
     error: "見つかりませんでした",
     coverFailed: false,
     wishlistRemoved: false,
@@ -355,6 +410,7 @@ test("やり直し：後の行で購入予定から外した後は、最初の�
         2: {
           registered: 0,
           editionId: null,
+          workId: null,
           error: "だめ",
           coverFailed: false,
           wishlistRemoved: false,
@@ -362,6 +418,7 @@ test("やり直し：後の行で購入予定から外した後は、最初の�
         3: {
           registered: 1,
           editionId: "e9",
+          workId: "w9",
           error: null,
           coverFailed: false,
           wishlistRemoved: true,

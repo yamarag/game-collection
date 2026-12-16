@@ -11,10 +11,10 @@ import type { ImageSource } from "@/images/upload";
 import { SOURCE_LABELS } from "@/register/labels";
 import { SourceCredits } from "@/register/SourceCredits";
 import {
-  cleanWorkTitle,
   consoleColorEdition,
   matchPlatform,
   registrationTargets,
+  splitProductTitle,
   type RegistrationTarget,
 } from "@/register/matching";
 import { saveRegistration, type RegistrationDraft } from "@/register/save";
@@ -118,12 +118,10 @@ export function FormStep({
   const [choice, setChoice] = useState<{ key: string; among: string } | null>(() =>
     bought ? { key: targetKey(bought[0]), among: bought.map(targetKey).join("|") } : null,
   );
+  // 候補の商品名を、作品のタイトルと版の名前に分けておく（どちらも直せる）
+  const [product] = useState(() => (candidate ? splitProductTitle(candidate.title) : null));
   const [title, setTitle] = useState(() =>
-    candidate
-      ? cleanWorkTitle(candidate.title)
-      : searched && "title" in searched
-        ? searched.title
-        : "",
+    product ? product.title : searched && "title" in searched ? searched.title : "",
   );
   const [platformId, setPlatformId] = useState(
     () =>
@@ -138,7 +136,7 @@ export function FormStep({
           : null) ||
       "",
   );
-  const [editionName, setEditionName] = useState("");
+  const [editionName, setEditionName] = useState(product?.editionName ?? "");
   // 候補に JAN がなければ（取得元が返さないこともある）、探した JAN を入れておく
   const [janText, setJanText] = useState(
     () => candidate?.jan ?? (searched && "jan" in searched ? searched.jan : null) ?? "",

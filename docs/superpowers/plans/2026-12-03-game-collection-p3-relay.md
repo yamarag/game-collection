@@ -87,7 +87,7 @@ export type SourceId = "rakuten" | "yahoo" | "igdb";
 export interface Candidate {
   source: SourceId;
   sourceRef: string; // 楽天：JAN（なければ itemUrl）、Yahoo!：code、IGDB：ゲームのID。editions.source_ref に入れる
-  title: string; // 整えた商品名
+  title: string; // 整えた商品名。お店の飾りは除き、版の目印の括弧は【初回限定版】の形で残す
   rawTitle: string; // 取得元のままの商品名
   platformName: string | null; // 機種マスターの初期値の名前（例 "Nintendo Switch"）。推測できなければ null
   rawPlatform: string | null; // 取得元のままの機種名
@@ -323,7 +323,7 @@ git commit -m "feat(relay): add app skeleton, CORS and Supabase login check"
   - `class SourceError extends Error { constructor(readonly kind: "rate_limited" | "error", message: string) }`
   - `normalizeJan(input: string): string | null`：NFKC で半角にし、空白とハイフン（`-`、`ー`、`‐`、`−`）を取り除き、8桁か13桁の数字なら返す。それ以外は `null`
   - `normalizeTitleQuery(input: string): string | null`：NFKC＋前後の空白を除き、連続する空白を1つに。空なら・100文字を超えたら `null`
-  - `cleanProductTitle(raw: string): string`：`【…】`・`［…］`・`[…]`・`《…》` で囲んだ部分と、「新品」「中古」「送料無料」「即日発送」「あす楽」「ポイント\d+倍」「(早期)?購入特典(付き)?」「特典(付き)?」「メール便」を取り除き、空白を整える。全部消えて空になるなら元の文字列を（前後の空白を除いて）返す
+  - `cleanProductTitle(raw: string): string`：`【…】`・`［…］`・`[…]`・`《…》` で囲んだ部分と、「新品」「中古」「送料無料」「即日発送」「あす楽」「ポイント\d+倍」「(早期)?購入特典(付き)?」「特典(付き)?」「メール便」を取り除き、空白を整える。全部消えて空になるなら元の文字列を（前後の空白を除いて）返す。括弧の中が版の目印（`初回限定版`・`Deluxe Edition` など）なら、`【初回限定版】` の形で残す（イシュー #77。語の一覧は `relay/src/sources/editions.ts`、見分けは `editionLabel`）
   - `guessPlatform(text: string | null | undefined): string | null`：`DEFAULT_PLATFORMS` の `name` のどれかを返す。別名の表を長い順に照合する（例：`Switch2`・`Switch 2`・`スイッチ2` → `Nintendo Switch 2`、`Nintendo Switch`・`ニンテンドースイッチ`・`Switch` → `Nintendo Switch`、`PS5`・`PlayStation 5`・`PlayStation5` → `PlayStation 5`、`PS Vita`・`PSVita` → `PlayStation Vita`、`3DS` → `ニンテンドー3DS`、`Xbox Series X`・`Xbox Series S` → `Xbox Series X|S`、`Wii U`・`WiiU` → `Wii U`、`Steam` → `Steam（PC）`）。英字は大文字小文字を区別しない。`PS` や `DS` のように他の語の一部になりうる短い別名は、前後が英数字でないときだけ一致させる
 
 - [ ] **Step 1: Write the failing tests**

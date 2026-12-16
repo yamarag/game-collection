@@ -113,6 +113,41 @@ describe("classifyLookup", () => {
     });
   });
 
+  describe("CSV のタイトルに版の目印があるとき（イシュー #77）", () => {
+    const normal = candidate("星のカービィ 通常版", "ニンテンドーDS");
+    const limited = candidate("【限定版】星のカービィ", "ニンテンドーDS");
+    const plain = candidate("星のカービィ", "ニンテンドーDS");
+    const csv = row({ title: "星のカービィ 限定版" });
+
+    test("版の名前が違う候補しかなければ、1件でも自動で選ばない", () => {
+      expect(classifyLookup(response([normal]), csv, platforms)).toEqual({
+        status: "multiple",
+        candidates: [normal],
+      });
+    });
+
+    test("版の名前が同じ候補が1件なら found", () => {
+      expect(classifyLookup(response([normal, plain, limited]), csv, platforms)).toEqual({
+        status: "found",
+        candidates: [limited],
+      });
+    });
+
+    test("候補に版の目印がなければ、食い違いにしない", () => {
+      expect(classifyLookup(response([plain]), csv, platforms).status).toBe("found");
+    });
+
+    test("JAN で探した行は、版の名前が違っても found", () => {
+      expect(
+        classifyLookup(response([normal]), { ...csv, jan: "4902370548495" }, platforms).status,
+      ).toBe("found");
+    });
+
+    test("CSV に版の目印がなく、通常版と限定版の候補があれば選んでもらう", () => {
+      expect(classifyLookup(response([normal, limited]), row(), platforms).status).toBe("multiple");
+    });
+  });
+
   test("別の機種の候補しかなければ not_found", () => {
     expect(
       classifyLookup(response([candidate("星のカービィ", "ニンテンドー3DS")]), row(), platforms),
