@@ -45,6 +45,7 @@ const planned = (
   duplicate: null,
   similarWorks: [],
   sameWorkRow: null,
+  crossPlatform: [],
 });
 
 // 偽の API では、版 e1 は作品 w1 のもの

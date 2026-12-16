@@ -454,3 +454,98 @@ describe("同じ作品の通常版と限定版", () => {
     expect(target).toHaveTextContent("新しい作品");
   });
 });
+
+// イシュー #101
+describe("作品名が同じで機種が違う行", () => {
+  const PLATFORMS_CSV = "ds/3ds,タイトル\nDS,星降る丘\n3DS,星降る丘\nDS,雲\n";
+  const crossTab = () => screen.getByRole("tab", { name: /^機種違い/ });
+
+  test("1つの作品の2つの版として登録する", async () => {
+    const { user, api } = setup();
+    await upload(user, PLATFORMS_CSV);
+    await startLookups(user);
+    expect(screen.getByRole("combobox", { name: "3行目の登録先" })).toHaveTextContent(
+      "2行目の作品の別の版",
+    );
+    await user.click(screen.getByRole("button", { name: "3本を登録する" }));
+    expect(await screen.findByText("3本を登録しました")).toBeInTheDocument();
+    expect(api.registerSoftware.mock.calls.map(([input]) => input.target)).toEqual([
+      expect.objectContaining({ kind: "new", title: "星降る丘" }),
+      {
+        kind: "work",
+        workId: "w1",
+        edition: expect.objectContaining({ platformId: "3ds" }),
+      },
+      expect.objectContaining({ kind: "new", title: "雲" }),
+    ]);
+  });
+
+  test("「機種違い」のタブで相手を見ながら、「新しい作品」に変えられる", async () => {
+    const { user, api } = setup();
+    await upload(user, PLATFORMS_CSV);
+    await startLookups(user);
+    expect(crossTab()).toHaveTextContent("機種違い1");
+    await user.click(crossTab());
+    // 見出しの行と、3行目だけ
+    expect(screen.getAllByRole("row")).toHaveLength(2);
+    expect(within(rowOf(3)).getByText("機種違い：DS「星降る丘」")).toBeInTheDocument();
+    await choose(user, "3行目の登録先", "新しい作品");
+    expect(crossTab()).toHaveTextContent("機種違い1");
+    expect(within(rowOf(3)).getByText("機種違い：DS「星降る丘」")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "3本を登録する" }));
+    expect(await screen.findByText("3本を登録しました")).toBeInTheDocument();
+    expect(api.registerSoftware.mock.calls[1][0].target).toMatchObject({
+      kind: "new",
+      title: "星降る丘",
+      edition: { platformId: "3ds" },
+    });
+  });
+
+  const owned = (id: string, platformId: string, title = "星降る丘") =>
+    makeWork({
+      id,
+      title,
+      editions: [
+        makeEdition({
+          id: `${id}-e`,
+          workId: id,
+          platformId,
+          copies: [makeCopy({ id: `${id}-c`, editionId: `${id}-e` })],
+        }),
+      ],
+    });
+
+  test("登録済みの作品があれば、初期値をその作品の別の版にして、相手の機種を出す", async () => {
+    const { user } = setup({ collection: { ...empty, works: [owned("w0", "ds")] } });
+    await upload(user, "ds/3ds,タイトル\n3DS,星降る丘\n");
+    await startLookups(user);
+    expect(screen.getByRole("combobox", { name: "2行目の登録先" })).toHaveTextContent(
+      "「星降る丘」の別の版",
+    );
+    expect(within(rowOf(2)).getByText("機種違い：DS「星降る丘」")).toBeInTheDocument();
+  });
+
+  test("分けて登録した同じ名前の作品は、候補の機種で見分けて選べる", async () => {
+    const sw: Platform = { id: "sw", name: "Switch", shortLabel: "SW", color: "red", sortOrder: 3 };
+    const { user, api } = setup({
+      collection: {
+        ...empty,
+        platforms: [...platforms, sw],
+        // 空白だけが違う作品名も、同じ名前
+        works: [owned("w8", "ds"), owned("w9", "sw", "星降る 丘")],
+      },
+    });
+    await upload(user, "ds/3ds,タイトル\n3DS,星降る丘\n");
+    await startLookups(user);
+    expect(screen.getByRole("combobox", { name: "2行目の登録先" })).toHaveTextContent("新しい作品");
+    expect(within(rowOf(2)).getByText("機種違い：DS「星降る丘」")).toBeInTheDocument();
+    expect(within(rowOf(2)).getByText("機種違い：SW「星降る 丘」")).toBeInTheDocument();
+    await choose(user, "2行目の登録先", "「星降る 丘」の別の版（SW）");
+    await user.click(screen.getByRole("button", { name: "1本を登録する" }));
+    expect(await screen.findByText("1本を登録しました")).toBeInTheDocument();
+    expect(api.registerSoftware.mock.calls[0][0].target).toMatchObject({
+      kind: "work",
+      workId: "w9",
+    });
+  });
+});
