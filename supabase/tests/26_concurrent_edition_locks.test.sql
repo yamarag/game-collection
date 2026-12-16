@@ -1,5 +1,5 @@
 -- supabase/tests/26_concurrent_edition_locks.test.sql
--- 版が同時に別の作品へ移ったときの、作品のロックの取り直し（イシュー #54・#79）
+-- 版が同時に別の作品へ移ったときの、作品のロックの取り直し（イシュー #54・#79・#94）
 --
 -- 同時に動く場面は、1つの接続では作れないので、dblink でほかの接続を開いて再現する。
 -- ほかの接続からは、このテストのトランザクションの中の行が見えないので、材料は別の接続でコミットして作り、
@@ -15,7 +15,7 @@
 -- （postgres。CI も同じ）で、テストが動いている接続と同じアドレスへつなぐ。
 begin;
 create extension if not exists dblink with schema extensions;
-select plan(54);
+select plan(64);
 
 -- ===== 道具 =====
 create temp table k (name text primary key, id uuid not null default gen_random_uuid());
@@ -33,7 +33,9 @@ insert into pg_temp.k (name) select unnest(array[
   'A10', 'B10', 'E10', 'K10', 'c10',
   'A11', 'B11', 'E11', 'H11',
   'A12', 'B12', 'E12', 'K12', 'H12',
-  'A13', 'E13', 'K13', 'c13'
+  'A13', 'E13', 'K13', 'c13',
+  'A14', 'B14', 'E14', 'H14', 'w14',
+  'A15', 'E15', 'c15', 'w15'
 ]);
 
 -- {名前} を、その名前の ID の文字列リテラルに置き換える
@@ -257,6 +259,20 @@ select pg_temp.exec('setup', format($s$
     ({E13}, {U}, {A13}, {P}), ({K13}, {U}, {A13}, {P});
   insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
     ({c13}, {U}, {E13}, 'package', 3, true, true);
+
+  -- 14：版 E14 を A14→B14 へ移す間に、ほかの端末が E14 の購入予定 w14 を「買った」で登録する（デッドロックの確認）
+  insert into public.works (id, owner_id, title, cover_image_key) values
+    ({A14}, {U}, 'A14', 'i-e14'), ({B14}, {U}, 'B14', 'i-h14');
+  insert into public.editions (id, owner_id, work_id, platform_id, image_key) values
+    ({E14}, {U}, {A14}, {P}, 'i-e14'), ({H14}, {U}, {B14}, {P}, 'i-h14');
+  insert into public.wishlist_items (id, owner_id, edition_id) values ({w14}, {U}, {E14});
+
+  -- 15：購入予定 w15 を外す間に、ほかの端末が w15 を「買った」で登録する。E15 には1本 c15 があり、版は残る
+  insert into public.works (id, owner_id, title) values ({A15}, {U}, 'A15');
+  insert into public.editions (id, owner_id, work_id, platform_id) values ({E15}, {U}, {A15}, {P});
+  insert into public.copies (id, owner_id, edition_id, format, condition, has_box, has_manual) values
+    ({c15}, {U}, {E15}, 'package', 3, true, true);
+  insert into public.wishlist_items (id, owner_id, edition_id) values ({w15}, {U}, {E15});
 $s$, 'test-db-edition-locks-' || pg_temp.id('U') || '@example.com'));
 
 select pg_temp.open('c1', true);
@@ -419,6 +435,36 @@ select pg_temp.send('c2', $s$select public.update_edition({E13}, {P}, '新しい
 select ok(pg_temp.wait_blocked('c2', 'c1'), '13：版の書き換えは、削除のロックを待つ');
 select pg_temp.exec('c1', 'commit');
 select is(pg_temp.result('c2'), 'error P0002', '13：版の書き換えは、版が見つからないエラーにする');
+
+-- ===== 14：register_purchase も、移った先の作品を版より先にロックする（#94） =====
+-- 接続の動かし方は 4 と同じ。直しの前は、c2 が E14 をロックしたまま、中で呼ぶ delete_wishlist_item が B14 を待ち、
+-- c3 とデッドロックになる
+select pg_temp.exec('c1', 'begin');
+select pg_temp.exec('c1', 'select public.move_edition({E14}, {B14})');
+select pg_temp.exec('c3', 'begin');
+select pg_temp.exec('c3', 'select 1 from public.works where id = {B14} for no key update');
+select pg_temp.send('c2', $s$select public.register_purchase({w14}, null, null, {E14}, {P}, null, null, null,
+  'manual', null, 'package', 3::smallint, true, true, '', '{}') ->> 'work_id'$s$);
+select ok(pg_temp.wait_blocked('c2', 'c1'), '14：「買った」の登録は、移動のロックを待つ');
+select pg_temp.exec('c1', 'commit');
+select ok(pg_temp.wait_blocked('c2', 'c3'), '14：「買った」の登録は、移った先の作品のロックを待つ');
+select pg_temp.send('c3', 'select id::text from public.editions where id = {E14} for update');
+select is(pg_temp.result('c3'), pg_temp.id('E14')::text, '14：ほかの端末は、移った先の作品の次に版をロックできる');
+select pg_temp.exec('c3', 'rollback');
+select is(pg_temp.result('c2'), pg_temp.id('B14')::text, '14：「買った」の登録はデッドロックにならず、移った先の作品の ID を返す');
+select is(pg_temp.q('select count(*)::text from public.copies where edition_id = {E14}'), '1', '14：1本が登録されている');
+select is(pg_temp.q('select count(*)::text from public.wishlist_items where id = {w14}'), '0', '14：購入予定から外れている');
+select is(pg_temp.q('select work_id::text from public.editions where id = {E14}'), pg_temp.id('B14')::text, '14：版は移った先の作品に残る');
+
+-- ===== 15：register_purchase が、ロックを待つ間に購入予定が外されていたら、何も登録しない =====
+select pg_temp.exec('c1', 'begin');
+select pg_temp.exec('c1', 'select public.delete_wishlist_item({w15})');
+select pg_temp.send('c2', $s$select public.register_purchase({w15}, null, null, {E15}, {P}, null, null, null,
+  'manual', null, 'package', 3::smallint, true, true, '', '{}') ->> 'work_id'$s$);
+select ok(pg_temp.wait_blocked('c2', 'c1'), '15：「買った」の登録は、購入予定を外すロックを待つ');
+select pg_temp.exec('c1', 'commit');
+select is(pg_temp.result('c2'), 'error P0002', '15：「買った」の登録は、購入予定が見つからないエラーにする');
+select is(pg_temp.q('select count(*)::text from public.copies where edition_id = {E15}'), '1', '15：1本は増えていない');
 
 -- ===== 後片付け：利用者ごと消す =====
 select extensions.dblink_disconnect('c1');
