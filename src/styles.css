@@ -172,3 +172,12 @@
     @apply font-sans;
   }
 }
+
+/* 600px 未満：通知（sonner）を、下のタブの上の端（56px と枠線 1px）で切り取る。出るときと消えるときに
+   自分の高さだけ下を通るので、切り取らないとタブに重なり、タップを横取りする（#78）。
+   通知の下の端は 72px（App.tsx の mobileOffset）なので、その 15px 下まで見せる */
+@media (width < 600px) {
+  [data-sonner-toaster] {
+    clip-path: inset(-100vh -100vw -15px);
+  }
+}
