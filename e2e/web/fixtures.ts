@@ -48,12 +48,6 @@ export async function logIn(page: Page, account: { email: string; password: stri
  */
 export async function openMenu(page: Page, label: string) {
   const link = page.getByRole("link", { name: label, exact: true }).filter({ visible: true });
-  if (await link.evaluate((a) => a.closest('nav[aria-label="タブ"]') !== null)) {
-    // 通知は出るときと消えるときに下のタブの上を通り、その間のタップは失われる（#78）。
-    // Playwright は押し始めの当たり先しか確かめないので、離すときに重なると押せたことになって先へ進む。
-    // 通知がなくなるまで待ってから押す（通知は約4秒で消える）
-    await expect(page.locator("[data-sonner-toast]")).toHaveCount(0, { timeout: 10_000 });
-  }
   const href = await link.getAttribute("href");
   await link.click();
   await expect(page, `「${label}」を押して ${href} に移る`).toHaveURL(
