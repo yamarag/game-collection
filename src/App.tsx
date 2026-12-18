@@ -148,10 +148,10 @@ export default function App({
           </CollectionApiProvider>
         </ClearCacheOnLogout>
       </AuthProvider>
-      {/* iPhone の幅では、下のタブ（56px）に重ならないよう上げる。72px を変えるときは styles.css の切り取りも直す */}
+      {/* iPhone の幅では、下のタブに重ならないよう上げる。高さは styles.css の --toast-mobile-bottom */}
       <Toaster
         position="bottom-center"
-        mobileOffset={{ bottom: "calc(72px + env(safe-area-inset-bottom))" }}
+        mobileOffset={{ bottom: "calc(var(--toast-mobile-bottom) + env(safe-area-inset-bottom))" }}
       />
     </QueryClientProvider>
   );

@@ -51,10 +51,15 @@ export function AppShell({ children }: { children?: ReactNode }) {
           ))}
         </nav>
       </header>
-      <main className="max-[600px]:pb-[calc(56px+env(safe-area-inset-bottom))]">{children}</main>
+      <main className="max-[600px]:pb-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))]">
+        {children}
+      </main>
       <nav
         aria-label="タブ"
-        className="fixed inset-x-0 bottom-0 z-40 hidden border-t bg-background pb-[env(safe-area-inset-bottom)] max-[600px]:flex"
+        // 高さは styles.css の --tab-bar-height（上の枠線を含む）。タブはその中いっぱいに広がる。
+        // 絞り込みのシートを開いている間も押せるようにする印（styles.css）
+        data-slot="tab-bar"
+        className="fixed inset-x-0 bottom-0 z-40 hidden h-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))] border-t bg-background pb-[env(safe-area-inset-bottom)] max-[600px]:flex"
       >
         {TABS.map((item) => (
           <NavLink
@@ -63,7 +68,7 @@ export function AppShell({ children }: { children?: ReactNode }) {
             end={item.end}
             className={({ isActive }) =>
               cn(
-                "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
+                "flex flex-1 flex-col items-center justify-center gap-0.5 text-[11px] outline-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset",
                 isActive ? "text-selection" : "text-muted-foreground",
               )
             }

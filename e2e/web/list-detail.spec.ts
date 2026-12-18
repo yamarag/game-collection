@@ -67,6 +67,21 @@ test("検索と絞り込みでしぼれる", async ({ page, isMobile }) => {
       .getByRole("navigation", { name: "タブ", includeHidden: true })
       .boundingBox();
     expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(tabsBox!.y);
+    // タブの高さ（上の枠線を含む）は CSS の変数 1か所で決め、シートもそこから置く。
+    // シートの下の端はタブの上の端にぴったり付く（Playwright の画面は safe-area が 0）
+    const tabBarHeight = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--tab-bar-height"),
+    );
+    expect(tabBarHeight).toBe(`${tabsBox!.height}px`);
+    expect(sheetBox!.y + sheetBox!.height).toBeCloseTo(tabsBox!.y, 1);
+    // 中身は画面より長く、シートの中だけが縦に動く。それでも「◯作品を見る」は画面内にある
+    const scrollsInside = await sheet.evaluate((el) => {
+      const body = [...el.querySelectorAll("*")].find(
+        (e) => getComputedStyle(e).overflowY === "auto",
+      );
+      return !!body && body.scrollHeight > body.clientHeight;
+    });
+    expect(scrollsInside).toBe(true);
     await expect(sheet.getByRole("button", { name: "1作品を見る" })).toBeInViewport();
     filters = sheet;
   } else {
@@ -106,6 +121,111 @@ test("幅が 600px 近くでも、並び順と作品数は探す欄の下の同�
   const total = await page.getByText(/^\d+作品$/).boundingBox();
   expect(sort!.y).toBeGreaterThan(search!.y + search!.height - 1);
   expect(Math.abs(total!.y + total!.height / 2 - (sort!.y + sort!.height / 2))).toBeLessThan(2);
+});
+
+test.describe("iPhone の幅の、絞り込みのシート（#74）", () => {
+  test.beforeEach(async ({ page, isMobile }) => {
+    test.skip(!isMobile, "シートは幅の狭い画面だけにある");
+    await page.goto("/");
+    await expect(page.getByRole("list", { name: "棚" })).toBeVisible();
+    await page.getByRole("button", { name: "絞り込み" }).click();
+    const sheet = page.getByRole("dialog", { name: "絞り込み" });
+    await expect(sheet).toBeVisible();
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  });
+
+  test("閉じるときは下へすべり下り、すべる途中もタブに重ならない", async ({ page }) => {
+    // 閉じる動きの最後で止めると、シートは開いていたときより下にあり、それでもタブの上に出ない。
+    // #99 と同じく、閉じ始めた直後（1フレームも進まないうち）につかまえて止める
+    const coveredAtEnd = await page.evaluate(
+      () =>
+        new Promise<{ animated: boolean; movedDown: boolean; covered: boolean }>((resolve) => {
+          const el = document.querySelector('[role="dialog"]')!;
+          const openTop = el.getBoundingClientRect().top;
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            // 閉じる動きがなければ、シートはすぐ DOM から外れる
+            const animations = el.isConnected ? el.getAnimations() : [];
+            for (const a of animations) {
+              a.pause();
+              a.currentTime = Number(a.effect!.getComputedTiming().endTime) - 1;
+            }
+            const nav = document.querySelector('nav[aria-label="タブ"]')!.getBoundingClientRect();
+            const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + 10);
+            const movedDown = el.getBoundingClientRect().top > openTop + 100;
+            for (const a of animations) a.finish();
+            resolve({
+              animated: animations.length > 0,
+              movedDown,
+              covered: !!hit && el.contains(hit),
+            });
+          });
+          observer.observe(document.body, {
+            attributes: true,
+            attributeFilter: ["data-state"],
+            childList: true,
+            subtree: true,
+          });
+          el.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!.click();
+        }),
+    );
+    expect(coveredAtEnd).toEqual({ animated: true, movedDown: true, covered: false });
+    await expect(page.getByRole("dialog", { name: "絞り込み" })).toBeHidden();
+  });
+
+  test("OS で動きを減らす設定のときは、閉じるとすぐ消える", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const removedAtOnce = await page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const el = document.querySelector('[role="dialog"]')!;
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve(!el.isConnected);
+          });
+          observer.observe(document.body, {
+            attributes: true,
+            attributeFilter: ["data-state"],
+            childList: true,
+            subtree: true,
+          });
+          el.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!.click();
+        }),
+    );
+    expect(removedAtOnce).toBe(true);
+  });
+
+  test("開いたまま下のタブを押すと、シートを閉じて1回でそのタブに移る", async ({ page }) => {
+    // シートが開いている間、外側は支援技術から隠れる（aria-hidden）ので includeHidden で探す
+    await page
+      .getByRole("navigation", { name: "タブ", includeHidden: true })
+      .getByRole("link", { name: "検索", includeHidden: true })
+      .tap({ timeout: 3_000 });
+    await expect(page).toHaveURL((url) => url.pathname === "/search");
+    await expect(page.getByRole("dialog", { name: "絞り込み" })).toBeHidden();
+  });
+});
+
+test("iPhone の幅で、絞り込みのシート以外の Radix の部品を開いている間は、下のタブは押せない", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "下のタブは幅の狭い画面だけにある");
+  // 登録の「タイトル」の機種の選択欄（Radix の Select）。幕がないので、選択肢の一覧が短ければタブが見えている。
+  // 開いている間、Radix は body を押せなくし、外側を押すと一覧が閉じるだけになる。タブを押せるように
+  // するのは絞り込みのシートを開いている間だけ（#74）なので、ここではタブも押せないまま
+  await page.goto("/register");
+  await page
+    .getByRole("radiogroup", { name: "探し方" })
+    .getByRole("radio", { name: "タイトル" })
+    .click();
+  await page.getByRole("combobox", { name: "機種（任意）" }).click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  // 見本データでは一覧がタブの上まで伸びて重なり、押して確かめられないので、押せるかどうかを直接見る
+  const pointerEvents = await page
+    .getByRole("navigation", { name: "タブ", includeHidden: true })
+    .evaluate((el) => getComputedStyle(el).pointerEvents);
+  expect(pointerEvents).toBe("none");
 });
 
 test("詳細が開ける", async ({ page }) => {

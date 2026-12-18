@@ -4,8 +4,8 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// 下のタブ（AppShell、600px 未満）の高さ（56px と上の枠線 1px）。シートと幕はこの上までにして、タブと重ねない
-const ABOVE_TABS = "bottom-[calc(57px+env(safe-area-inset-bottom))]";
+// 下のタブ（AppShell、600px 未満）の高さは styles.css の --tab-bar-height。シートと幕はこの上までにして、タブと重ねない
+const ABOVE_TABS = "bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))]";
 
 /**
  * 幅 600px 未満の一覧で、左メニューの代わりに出す「絞り込み」ボタンと下からのシート。
@@ -63,10 +63,16 @@ export function FilterSheet({
         </Button>
       </DialogPrimitive.Trigger>
       <DialogPrimitive.Portal>
-        {/* 幕とシートを、下のタブの上の端で切り取る入れ物に入れる。すべり出す途中もタブに重ならない */}
+        {/* 幕とシートを、下のタブの上の端で切り取る入れ物に入れる。すべり出す途中もすべり下りる途中も、
+            タブに重ならない。Portal はこの入れ物の動きが終わるまで外さないので、閉じる間はシートと
+            同じ長さの、見た目の変わらない動き（styles.css の filter-sheet-hold）で残す */}
         <div
-          className={cn("fixed inset-x-0 top-0 z-50 overflow-hidden", ABOVE_TABS)}
+          className={cn(
+            "fixed inset-x-0 top-0 z-50 overflow-hidden data-closed:motion-safe:animate-[filter-sheet-hold_200ms]",
+            ABOVE_TABS,
+          )}
           data-slot="filter-sheet-frame"
+          data-state={open ? "open" : "closed"}
         >
           <DialogPrimitive.Overlay className="absolute inset-0 bg-black/10 duration-150 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none" />
           <DialogPrimitive.Content
