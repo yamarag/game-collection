@@ -5,6 +5,7 @@ import type { LookupResult } from "./lookup";
 import type { ImportRow } from "./mapping";
 import * as matching from "@/register/matching";
 import {
+  csvTitleCleaned,
   initialDecision,
   isSameEdition,
   NEW_WORK,
@@ -123,6 +124,13 @@ describe("resolveRow", () => {
       title: "星降る丘",
       editionName: "the Best",
     });
+  });
+
+  test("csvTitleCleaned：機種の語を除いたときだけ true。版の目印や空白の違いだけなら false", () => {
+    expect(csvTitleCleaned("大乱闘スマッシュブラザーズ for Nintendo 3DS")).toBe(true);
+    expect(csvTitleCleaned("星降る丘 the Best -PS2")).toBe(true);
+    expect(csvTitleCleaned("星降る丘 限定版")).toBe(false);
+    expect(csvTitleCleaned("星降る  丘")).toBe(false);
   });
 
   test("未選択と飛ばすは null", () => {

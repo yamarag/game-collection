@@ -85,7 +85,9 @@ export function initialDecision(lookup: LookupResult | undefined): RowDecision {
  * 確認の画面で、書いたタイトルと作品名が違う理由を出すのに使う
  */
 export function csvTitleCleaned(title: string): boolean {
-  return splitProductTitle(title).title !== splitEdition(title).title;
+  // 除くときに空白もそろえるので、空白の違いだけでは除いたことにしない
+  const tidy = (text: string) => text.replace(/\s+/g, " ").trim();
+  return tidy(splitProductTitle(title).title) !== tidy(splitEdition(title).title);
 }
 
 /**
