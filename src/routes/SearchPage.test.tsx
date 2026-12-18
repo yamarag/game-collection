@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Route, Routes, useLocation } from "react-router";
+import { rapidly, typeNative } from "@/test/rapid";
 import { TestRouter } from "@/test/TestRouter";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
@@ -62,6 +63,19 @@ function renderPage(entry = "/search") {
 
 const field = () => screen.findByRole("searchbox", { name: "タイトルかJAN" });
 const results = () => screen.findByRole("list", { name: "検索の結果" });
+
+test("続けて打っても、打った文字が欄と URL に残る", async () => {
+  renderPage();
+  const box = (await field()) as HTMLInputElement;
+  await rapidly(["ぜ", "ぜる", "ぜるだ"].map((text) => () => typeNative(box, text)));
+  await waitFor(() =>
+    expect(screen.getByTestId("where")).toHaveTextContent(
+      `/search?q=${encodeURIComponent("ぜるだ")}`,
+    ),
+  );
+  expect(box).toHaveValue("ぜるだ");
+  expect(within(await results()).getByRole("link", { name: /ゼルダの伝説/ })).toBeInTheDocument();
+});
 
 test("タイトルを打つと結果を出し、持っているものは「持っています」と機種と本数", async () => {
   renderPage();

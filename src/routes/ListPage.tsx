@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { useLocation, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import { useCollection } from "@/collection/CollectionApiContext";
@@ -42,22 +42,16 @@ export default function ListPage() {
   );
   const { filters, sort } = useMemo(() => parse(params), [parse, params]);
 
-  // URL の更新は画面に遅れて届く（React Router が遷移として描き直す）。続けて操作しても
-  // 前の操作を消さないよう、最後に書いたクエリを手元に持ち、それを元に次を作る
-  const latestParams = useRef(params);
-  useLayoutEffect(() => {
-    latestParams.current = params;
-  }, [params]);
+  // ルーターは URL の変化をすぐ描き直すので、今の params から次を作ればよい（イシュー #16。
+  // docs/superpowers/specs/2026-12-18-game-collection-url-state-design.md）
   const update = (
     change: (current: { filters: Filters; sort: ListSort }) => {
       filters: Filters;
       sort: ListSort;
     },
   ) => {
-    const next = change(parse(latestParams.current));
-    const nextParams = toListParams(next.filters, next.sort);
-    latestParams.current = nextParams;
-    setParams(nextParams, { replace: true });
+    const next = change({ filters, sort });
+    setParams(toListParams(next.filters, next.sort), { replace: true });
   };
   const setFilters = (change: (current: Filters) => Filters) =>
     update((c) => ({ ...c, filters: change(c.filters) }));
