@@ -5,6 +5,7 @@ import type { LookupResult } from "./lookup";
 import type { ImportRow } from "./mapping";
 import * as matching from "@/register/matching";
 import {
+  csvTitleCleaned,
   initialDecision,
   isSameEdition,
   NEW_WORK,
@@ -106,11 +107,30 @@ describe("resolveRow", () => {
     });
   });
 
-  test("csv も版の目印を版の名前に分け、機種の語は残す", () => {
+  // イシュー #107
+  test("csv も版の目印を版の名前に分け、機種の語を除く", () => {
     expect(resolveRow(row(2, { title: "星降る丘 限定版 -Switch" }), found(), "csv")).toMatchObject({
-      title: "星降る丘 -Switch",
+      title: "星降る丘",
       editionName: "限定版",
     });
+    expect(
+      resolveRow(row(2, { title: "大乱闘スマッシュブラザーズ for Nintendo 3DS" }), found(), "csv")
+        ?.title,
+    ).toBe("大乱闘スマッシュブラザーズ");
+  });
+
+  test("csv で機種の語を除いた後に末尾に来る版の語も、版の名前に分ける", () => {
+    expect(resolveRow(row(2, { title: "星降る丘 the Best -PS2" }), found(), "csv")).toMatchObject({
+      title: "星降る丘",
+      editionName: "the Best",
+    });
+  });
+
+  test("csvTitleCleaned：機種の語を除いたときだけ true。版の目印や空白の違いだけなら false", () => {
+    expect(csvTitleCleaned("大乱闘スマッシュブラザーズ for Nintendo 3DS")).toBe(true);
+    expect(csvTitleCleaned("星降る丘 the Best -PS2")).toBe(true);
+    expect(csvTitleCleaned("星降る丘 限定版")).toBe(false);
+    expect(csvTitleCleaned("星降る  丘")).toBe(false);
   });
 
   test("未選択と飛ばすは null", () => {
@@ -616,6 +636,22 @@ describe("planImport", () => {
           "skip",
           { kind: "new" },
           { kind: "rowWork", rowNumber: 3 },
+        ]);
+      });
+
+      // イシュー #107
+      test("CSV の内容で登録する行：作品名から機種の語を除いて、別の機種の版とまとめる", () => {
+        const result = plan(empty, [
+          row(2, { platformId: "3ds", title: "大乱闘スマッシュブラザーズ for Nintendo 3DS" }),
+          row(3, { platformId: "wiiu", title: "大乱闘スマッシュブラザーズ for Wii U" }),
+        ]);
+        expect(result.map((r) => r.resolved?.title)).toEqual([
+          "大乱闘スマッシュブラザーズ",
+          "大乱闘スマッシュブラザーズ",
+        ]);
+        expect(targets(result)).toEqual([{ kind: "new" }, { kind: "rowWork", rowNumber: 2 }]);
+        expect(result[1].crossPlatform).toEqual([
+          { title: "大乱闘スマッシュブラザーズ", platformIds: ["3ds"] },
         ]);
       });
 

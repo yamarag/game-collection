@@ -549,3 +549,45 @@ describe("作品名が同じで機種が違う行", () => {
     });
   });
 });
+
+// イシュー #107
+describe("CSV の内容で登録する行の機種の語", () => {
+  const wiiu: Platform = {
+    id: "wiiu",
+    name: "Wii U",
+    shortLabel: "Wii U",
+    color: "blue",
+    sortOrder: 3,
+  };
+  const SMASH_CSV =
+    "ds/3ds,タイトル\n3DS,大乱闘スマッシュブラザーズ for Nintendo 3DS\nWii U,大乱闘スマッシュブラザーズ for Wii U\nDS,雲\n";
+
+  test("作品名から機種の語を除いて別の機種の版とまとめ、除いたことを出す", async () => {
+    const { user, api } = setup({ collection: { ...empty, platforms: [...platforms, wiiu] } });
+    await upload(user, SMASH_CSV);
+    await startLookups(user);
+    // CSV の列は書いたまま
+    expect(
+      within(rowOf(2)).getByText("大乱闘スマッシュブラザーズ for Nintendo 3DS"),
+    ).toBeInTheDocument();
+    expect(within(rowOf(2)).getByText("大乱闘スマッシュブラザーズ")).toBeInTheDocument();
+    expect(within(rowOf(2)).getByText("CSV の内容（機種の語を除く）")).toBeInTheDocument();
+    expect(within(rowOf(3)).getByText("CSV の内容（機種の語を除く）")).toBeInTheDocument();
+    // 機種の語がない行は今までどおり
+    expect(within(rowOf(4)).getByText("CSV の内容")).toBeInTheDocument();
+    expect(
+      within(rowOf(3)).getByText("機種違い：3DS「大乱闘スマッシュブラザーズ」"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "3本を登録する" }));
+    expect(await screen.findByText("3本を登録しました")).toBeInTheDocument();
+    expect(api.registerSoftware.mock.calls.map(([input]) => input.target)).toEqual([
+      expect.objectContaining({ kind: "new", title: "大乱闘スマッシュブラザーズ" }),
+      {
+        kind: "work",
+        workId: "w1",
+        edition: expect.objectContaining({ platformId: "wiiu" }),
+      },
+      expect.objectContaining({ kind: "new", title: "雲" }),
+    ]);
+  });
+});
