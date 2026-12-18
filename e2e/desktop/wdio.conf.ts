@@ -1,8 +1,9 @@
 import path from "node:path";
 import { browser } from "@wdio/globals";
 import { createTestAccount, deleteTestAccount, type TestAccount } from "../support/account";
+import { cleanupBeforeE2E } from "../support/cleanup";
 import { startFakeRelay, type FakeRelay } from "../support/fake-relay";
-import { relayPort } from "../support/local-supabase";
+import { readLocalSupabase, relayPort } from "../support/local-supabase";
 
 const root = path.resolve(import.meta.dirname, "../..");
 const binary = path.join(
@@ -51,8 +52,10 @@ export const config: WebdriverIO.Config = {
     );
   },
 
-  // 偽の中継役を立て、使い捨てのアカウントを作る。テストの worker には環境変数で渡す
+  // 前の実行で残ったアカウントを掃除し、偽の中継役を立て、使い捨てのアカウントを作る。
+  // テストの worker には環境変数で渡す
   async onPrepare() {
+    await cleanupBeforeE2E(readLocalSupabase());
     relay = await startFakeRelay({ port: relayPort() });
     account = await createTestAccount();
     process.env.E2E_ACCOUNT = JSON.stringify(account);

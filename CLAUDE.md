@@ -41,6 +41,7 @@
 
 - 手元の Supabase を起動しておく。`.env.local` は読まず、`supabase status` の URL とキーを使う（手元でなければ止まる）
 - アカウントは実行ごとに `test-e2e-<uuid>@example.com` を作って見本データを入れ、終わったらそのアカウントだけを消す。`supabase db reset` はしないので、データの面では、ほかの worktree のテストと同時に走らせてよい（ポートは下のとおり）
+- 強制終了などで残ったアカウントは、E2E の始めに自動で消す（手でも `mise exec -- bun run e2e:cleanup`）。消すのは、メールが `test-e2e-<uuid>@example.com` の形にそのまま一致し、作るときの印（`app_metadata.e2e`）があり、作られてから24時間たったものだけ。手元の Supabase でなければ何もしない。E2E のアカウントを作るときは、必ず `e2e/support/account.ts` の `createTestAccount` を使う
 - 中継役は偽物（`e2e/support/fake-relay.ts`）を立てる。取得元や本物の中継役には通信しない。Web版は手元以外への通信があるとテストを落とす
 - カメラは使えないので、`e2e/web/camera.ts` で `getUserMedia` と `BarcodeDetector` を差し替え、「読み取れた」JAN を渡す
 - ポートは画面 4173・偽の中継役 8788 で決まっているので、ほかの worktree の E2E と同時には走らない。同時に走らせるときは `E2E_WEB_PORT`・`E2E_RELAY_PORT` で変える。PC版は偽の中継役の URL をビルドに埋め込むので、ビルドと実行で同じ `E2E_RELAY_PORT` にする

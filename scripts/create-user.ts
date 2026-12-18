@@ -9,6 +9,8 @@ export type UserOptions = {
   password: string;
   // 省略時は Supabase が決める。バックアップから戻すときは、元の所有者 ID でアカウントを作り直す
   userId?: string;
+  // 作るときに付ける app_metadata。秘密キーでしか書けないので、利用者が自分で付けることはない
+  appMetadata?: Record<string, unknown>;
 };
 
 const USAGE = "使い方: bun run user:create <email> [--id <ユーザーID>] [--password-stdin]";
@@ -55,6 +57,7 @@ export async function createUser(opts: UserOptions): Promise<{ userId: string }>
     password: opts.password,
     email_confirm: true,
     ...(opts.userId ? { id: opts.userId } : {}),
+    ...(opts.appMetadata ? { app_metadata: opts.appMetadata } : {}),
   });
   if (error || !data.user) {
     if (error && isDuplicateEmailError(error)) {
