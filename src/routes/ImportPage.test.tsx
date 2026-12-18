@@ -591,3 +591,34 @@ describe("CSV の内容で登録する行の機種の語", () => {
     ]);
   });
 });
+
+// イシュー #106
+describe("同じ名前で機種が違う作品が2つ以上", () => {
+  const wii: Platform = { id: "wii", name: "Wii", shortLabel: "Wii", color: "blue", sortOrder: 3 };
+  const A_CSV = "ds/3ds,タイトル\nWii,A作品\nDS,A作品\n3DS,A作品\n";
+
+  test("Wii・DS・3DS のうち Wii だけ別の作品：DS を分けると、3DS を DS の作品に入れられる", async () => {
+    const { user, api } = setup({ collection: { ...empty, platforms: [...platforms, wii] } });
+    await upload(user, A_CSV);
+    await startLookups(user);
+    const target4 = screen.getByRole("combobox", { name: "4行目の登録先" });
+    expect(target4).toHaveTextContent("2行目の作品の別の版");
+    await choose(user, "3行目の登録先", "新しい作品");
+    expect(target4).toHaveTextContent("新しい作品");
+    expect(within(rowOf(4)).getByText("機種違い：Wii「A作品」")).toBeInTheDocument();
+    expect(within(rowOf(4)).getByText("機種違い：DS「A作品」")).toBeInTheDocument();
+    await choose(user, "4行目の登録先", "3行目の作品の別の版（DS）");
+    expect(target4).toHaveTextContent("3行目の作品の別の版（DS）");
+    await user.click(screen.getByRole("button", { name: "3本を登録する" }));
+    expect(await screen.findByText("3本を登録しました")).toBeInTheDocument();
+    expect(api.registerSoftware.mock.calls.map(([input]) => input.target)).toEqual([
+      expect.objectContaining({ kind: "new", title: "A作品" }),
+      expect.objectContaining({ kind: "new", title: "A作品" }),
+      {
+        kind: "work",
+        workId: "w2",
+        edition: expect.objectContaining({ platformId: "3ds" }),
+      },
+    ]);
+  });
+});

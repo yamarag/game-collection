@@ -24,10 +24,14 @@ export type RowDecision = {
   duplicate: "add" | "skip";
   /**
    * 別の版として追加する先の作品。null は自動：同じ名前の作品（登録済みか、前の行が作るもの）が
-   * あればその別の版、なければ新しい作品（planImport）。NEW_WORK は新しい作品にすると選んだもの
+   * あればその別の版、なければ新しい作品（planImport）。NEW_WORK は新しい作品にすると選んだもの。
+   * 前の行が作る作品を選んだときは rowWorkChoice の値
    */
   workId: string | null;
 };
+
+/** RowDecision の workId で、前の行が作る作品を選んだ印 */
+export const rowWorkChoice = (rowNumber: number) => `row:${rowNumber}`;
 
 export type ResolvedRow = {
   title: string;
@@ -54,6 +58,8 @@ export type RegisterTarget =
   /** ファイルの中の前の行が作る作品の、別の版にする */
   | { kind: "rowWork"; rowNumber: number };
 
+export type RowWork = { rowNumber: number; title: string; platformIds: string[] };
+
 export type PlannedRow = {
   rowNumber: number;
   resolved: ResolvedRow | null;
@@ -66,6 +72,11 @@ export type PlannedRow = {
   similarWorks: { workId: string; title: string }[];
   /** 自動の登録先になる、同じ名前の作品を作る前の行。登録済みの作品を使うときは null */
   sameWorkRow: number | null;
+  /**
+   * 別の版として追加できる、前の行が作る同じ名前の作品。行番号はその作品の最初の行、機種は
+   * その作品に入る前の行の機種。登録済みの同じ機種の作品があるときは出さない
+   */
+  rowWorks: RowWork[];
   /**
    * 同じ名前で機種が違う作品。初期値の決め手になる行にだけ入れる。中身の違う作品かもしれない
    * ので、確認の画面で見直せるようにする（登録先を変えても残す）
@@ -209,13 +220,17 @@ class SameWorkIndex<T> {
     this.byKey.set(key, [...(this.byKey.get(key) ?? []), { platformId: e.platformId, item }]);
   }
 
-  /** samePlatform は同じ機種の最初の作品、others は別の機種の版がある作品 */
-  find(e: EditionLike): { samePlatform: T | undefined; others: T[] } {
+  /**
+   * samePlatform は同じ機種の最初の作品、others は別の機種の版がある作品、all は同じ名前の
+   * すべて（足した順）
+   */
+  find(e: EditionLike): { samePlatform: T | undefined; others: T[]; all: T[] } {
     const entries = this.byKey.get(workKey(e.title)) ?? [];
     const others = entries.filter((x) => x.platformId !== e.platformId).map((x) => x.item);
     return {
       samePlatform: entries.find((x) => x.platformId === e.platformId)?.item,
       others: [...new Set(others)],
+      all: [...new Set(entries.map((x) => x.item))],
     };
   }
 }
@@ -305,7 +320,9 @@ export function planImport(
   // 版を作る行の、planned での位置
   const creators = new EditionIndex<number>(index.keyOf);
   // 版を作る行
-  const workRows = new SameWorkIndex<{ rowNumber: number; title: string; platformId: string }>();
+  const workRows = new SameWorkIndex<{ rowNumber: number; platformId: string }>();
+  // 版を作る行が入る作品。登録済みの作品は w:ID、新しい作品はそれを作る行の r:行番号
+  const workOfRow = new Map<number, { key: string; title: string; workId?: string }>();
   const planned: PlannedRow[] = [];
   for (const row of rows) planned.push(planRow(row, planned.length));
   return planned;
@@ -320,6 +337,7 @@ export function planImport(
       duplicate: null,
       similarWorks: [],
       sameWorkRow: null,
+      rowWorks: [],
       crossPlatform: [],
     };
 
@@ -381,10 +399,7 @@ export function planImport(
     const registered = index.sameWorks.find(resolved);
     const earlier = workRows.find(resolved);
     creators.add(at, resolved);
-    workRows.add(
-      { rowNumber: row.rowNumber, title: resolved.title, platformId: resolved.platformId },
-      resolved,
-    );
+    workRows.add({ rowNumber: row.rowNumber, platformId: resolved.platformId }, resolved);
 
     const { samePlatform } = registered;
     const sameNames = new Map(
@@ -398,31 +413,96 @@ export function planImport(
       ...similarWorksOf(collection, index, resolved).filter((w) => !sameNames.has(w.workId)),
     ];
 
+    // 前の行が作る同じ名前の作品。同じ作品に入る行は1つにまとめ、最初の行の番号で指す
+    const groups = new Map<string, RowWork & { workId?: string }>();
+    for (const { rowNumber, platformId } of earlier.all) {
+      const work = workOfRow.get(rowNumber);
+      if (!work) continue;
+      const group = groups.get(work.key);
+      if (!group) {
+        groups.set(work.key, {
+          rowNumber,
+          title: work.title,
+          platformIds: [platformId],
+          workId: work.workId,
+        });
+      } else if (!group.platformIds.includes(platformId)) {
+        group.platformIds.push(platformId);
+      }
+    }
+    const groupOf = (rowNumber: number) => {
+      const work = workOfRow.get(rowNumber);
+      return work ? groups.get(work.key) : undefined;
+    };
+
     // 同じ機種の相手がいれば、別の機種の作品は見ない
-    const decided = samePlatform !== undefined || earlier.samePlatform !== undefined;
+    const sameGroup = samePlatform
+      ? undefined
+      : earlier.samePlatform && groupOf(earlier.samePlatform.rowNumber);
+    const decided = samePlatform !== undefined || sameGroup !== undefined;
+    // 別の機種の相手：登録済みの作品と、それ以外の作品に入る前の行
+    const registeredKeys = new Set(registered.others.map((w) => `w:${w.workId}`));
+    const otherGroups = decided
+      ? []
+      : [...groups.entries()].filter(([key]) => !registeredKeys.has(key)).map(([, g]) => g);
     const otherWorks = decided ? [] : registered.others;
-    const otherRow = decided || otherWorks.length > 0 ? undefined : earlier.others[0];
-    const sameWorkRow = samePlatform ? undefined : (earlier.samePlatform ?? otherRow);
-    const crossPlatform = otherRow
-      ? [{ title: otherRow.title, platformIds: [otherRow.platformId] }]
-      : otherWorks.map(({ title, platformIds }) => ({ title, platformIds }));
-    // 同じ名前の作品が2つ以上あれば、分けて登録したものなので、自動ではまとめない
-    const autoWork = samePlatform ?? (otherWorks.length === 1 ? otherWorks[0] : undefined);
+    const crossPlatform = [
+      ...otherWorks.map(({ title, platformIds }) => ({ title, platformIds })),
+      ...otherGroups.map(({ title, platformIds }) => ({ title, platformIds })),
+    ];
+    // 同じ名前の作品が2つ以上あれば、分けて登録したもの（持ち主が分けた行を含む）なので、自動ではまとめない
+    const single = crossPlatform.length === 1;
+    // 同じ機種の前の行が登録済みの作品に入るなら、その作品として指す（前の行の登録の成否によらない）
+    const sameRegistered =
+      sameGroup?.workId === undefined
+        ? undefined
+        : similarWorks.find((w) => w.workId === sameGroup.workId);
+    const autoWork = samePlatform ?? sameRegistered ?? (single ? otherWorks[0] : undefined);
+    const autoGroup = sameRegistered
+      ? undefined
+      : (sameGroup ?? (single ? otherGroups[0] : undefined));
+
+    // 選べる前の行の作品。登録済みの作品として選べるものは、自動の登録先でなければ出さない
+    const rowWorks = samePlatform
+      ? []
+      : [...groups.values()]
+          .filter(
+            (g) =>
+              g === autoGroup ||
+              g.workId === undefined ||
+              !similarWorks.some((w) => w.workId === g.workId),
+          )
+          .map(({ rowNumber, title, platformIds }) => ({ rowNumber, title, platformIds }));
 
     // 選んだ作品が候補にもうなければ（候補を変えたときなど）、自動の登録先に戻す
-    const chosen =
+    const chosenRow = rowWorks.find((g) => rowWorkChoice(g.rowNumber) === decision.workId);
+    const chosenWork = similarWorks.find((w) => w.workId === decision.workId);
+    const target: RegisterTarget =
       decision.workId === NEW_WORK
-        ? undefined
-        : (similarWorks.find((w) => w.workId === decision.workId) ?? autoWork);
-    const target: RegisterTarget = chosen
-      ? { kind: "work", workId: chosen.workId, title: chosen.title }
-      : decision.workId !== NEW_WORK && sameWorkRow
-        ? { kind: "rowWork", rowNumber: sameWorkRow.rowNumber }
-        : { kind: "new" };
+        ? { kind: "new" }
+        : chosenRow
+          ? { kind: "rowWork", rowNumber: chosenRow.rowNumber }
+          : chosenWork
+            ? { kind: "work", workId: chosenWork.workId, title: chosenWork.title }
+            : autoWork
+              ? { kind: "work", workId: autoWork.workId, title: autoWork.title }
+              : autoGroup
+                ? { kind: "rowWork", rowNumber: autoGroup.rowNumber }
+                : { kind: "new" };
+
+    workOfRow.set(
+      row.rowNumber,
+      target.kind === "work"
+        ? { key: `w:${target.workId}`, title: target.title, workId: target.workId }
+        : target.kind === "rowWork"
+          ? workOfRow.get(target.rowNumber)!
+          : { key: `r:${row.rowNumber}`, title: resolved.title },
+    );
     return {
       ...base,
       similarWorks,
-      sameWorkRow: sameWorkRow?.rowNumber ?? null,
+      sameWorkRow: autoWork ? null : (autoGroup?.rowNumber ?? null),
+      rowWorks,
       crossPlatform,
       action: { kind: "register", target },
     };

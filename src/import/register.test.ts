@@ -45,6 +45,7 @@ const planned = (
   duplicate: null,
   similarWorks: [],
   sameWorkRow: null,
+  rowWorks: [],
   crossPlatform: [],
 });
 

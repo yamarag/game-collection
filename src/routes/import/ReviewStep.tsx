@@ -11,6 +11,7 @@ import {
   initialDecision,
   NEW_WORK,
   planImport,
+  rowWorkChoice,
   type PlannedRow,
 } from "@/import/plan";
 import type { ImportState } from "@/import/session";
@@ -46,9 +47,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "error", label: "失敗" },
   { id: "rejected", label: "取り込まない" },
 ];
-
-/** 登録先の選択肢で、前の行が作る作品 */
-const ROW = "row";
 
 const SMALL = "h-9 rounded-[10px] px-3.5 font-normal";
 
@@ -419,7 +417,7 @@ function TargetCell({
   locked: boolean;
   onChange: (decision: { duplicate?: "add" | "skip"; workId?: string | null }) => void;
 }) {
-  const { action, duplicate, similarWorks, sameWorkRow, crossPlatform, rowNumber } = planned;
+  const { action, duplicate, similarWorks, rowWorks, crossPlatform, rowNumber } = planned;
   if (duplicate) {
     return (
       <div className="grid gap-1.5">
@@ -457,34 +455,48 @@ function TargetCell({
       </div>
     );
   }
-  const rowWorkLabel = (n: number) => `${n}行目の作品の別の版`;
-  // 同じ名前の作品を分けて登録してあるときは、選ぶときに見分けられるよう、機種を付ける
+  // 同じ名前の作品が選択肢に2つ以上あるときは、選ぶときに見分けられるよう、機種を付ける
+  const sameNames = (title: string) => {
+    const key = normalizeForSearch(title);
+    return [...similarWorks, ...rowWorks].filter((w) => normalizeForSearch(w.title) === key).length;
+  };
+  const rowWorkLabel = (n: number) => {
+    const label = `${n}行目の作品の別の版`;
+    const work = rowWorks.find((w) => w.rowNumber === n);
+    if (!work || sameNames(work.title) < 2) return label;
+    return `${label}（${platformLabels(work.platformIds)}）`;
+  };
   const workLabel = (workId: string, title: string) => {
     const label = `「${title}」の別の版`;
-    const key = normalizeForSearch(title);
-    if (similarWorks.filter((w) => normalizeForSearch(w.title) === key).length < 2) return label;
+    if (sameNames(title) < 2) return label;
     const editions = collection.works.find((w) => w.id === workId)?.editions ?? [];
     return `${label}（${platformLabels([...new Set(editions.map((e) => e.platformId))])}）`;
   };
-  const choosable = (similarWorks.length > 0 || sameWorkRow !== null) && !locked;
+  const choosable = (similarWorks.length > 0 || rowWorks.length > 0) && !locked;
   return (
     <div className="grid gap-1">
       {choosable ? (
         <ChoiceSelect
           label={`${rowNumber}行目の登録先`}
           value={
-            target.kind === "work" ? target.workId : target.kind === "rowWork" ? ROW : NEW_WORK
+            target.kind === "work"
+              ? target.workId
+              : target.kind === "rowWork"
+                ? rowWorkChoice(target.rowNumber)
+                : NEW_WORK
           }
           choices={[
             { value: NEW_WORK, label: "新しい作品" },
-            ...(sameWorkRow !== null ? [{ value: ROW, label: rowWorkLabel(sameWorkRow) }] : []),
+            ...rowWorks.map((w) => ({
+              value: rowWorkChoice(w.rowNumber),
+              label: rowWorkLabel(w.rowNumber),
+            })),
             ...similarWorks.map((w) => ({
               value: w.workId,
               label: workLabel(w.workId, w.title),
             })),
           ]}
-          // 前の行の作品は、自動（null）のときの登録先
-          onChange={(v) => onChange({ workId: v === ROW ? null : v })}
+          onChange={(v) => onChange({ workId: v })}
           className="h-9 min-w-[180px] data-[size=default]:h-9"
         />
       ) : (

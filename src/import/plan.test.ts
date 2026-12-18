@@ -11,6 +11,7 @@ import {
   NEW_WORK,
   planImport,
   resolveRow,
+  rowWorkChoice,
   type RowDecision,
 } from "./plan";
 
@@ -507,8 +508,12 @@ describe("planImport", () => {
           { kind: "rowWork", rowNumber: 2 },
         ]);
         expect(result.map((r) => r.sameWorkRow)).toEqual([null, 2, 2]);
-        const partner = [{ title: "星降る丘", platformIds: ["sw"] }];
-        expect(result.map((r) => r.crossPlatform)).toEqual([[], partner, partner]);
+        // 相手の作品の機種は、前の行のものをすべて出す
+        expect(result.map((r) => r.crossPlatform)).toEqual([
+          [],
+          [{ title: "星降る丘", platformIds: ["sw"] }],
+          [{ title: "星降る丘", platformIds: ["sw", "ps4"] }],
+        ]);
       });
 
       test("同じファイルの中：候補の JAN が違ってもまとめる", () => {
@@ -583,7 +588,13 @@ describe("planImport", () => {
         const result = plan(collection([owned, sw]), [steam(2), ds]);
         expect(targets(result)).toEqual([{ kind: "new" }, { kind: "new" }]);
         expect(result[1].sameWorkRow).toBeNull();
-        expect(result[1].crossPlatform.map((w) => w.platformIds)).toEqual([["ps4"], ["sw"]]);
+        // 前の行の作品も、相手と選択肢に出す（イシュー #106）
+        expect(result[1].rowWorks.map((w) => w.rowNumber)).toEqual([2]);
+        expect(result[1].crossPlatform.map((w) => w.platformIds)).toEqual([
+          ["ps4"],
+          ["sw"],
+          ["steam"],
+        ]);
       });
 
       test("登録済みの同じ機種の作品があれば、別の機種の作品より先に使う", () => {
@@ -616,10 +627,9 @@ describe("planImport", () => {
 
       test("ファイルの中の同じ機種の行を、登録済みの別の機種の作品より先に使う", () => {
         const rows = [row(2), row(3, { title: "星降る丘 限定版" })];
-        expect(targets(plan(collection([owned]), rows))).toEqual([
-          { kind: "work", workId: "w1", title: "星降る丘" },
-          { kind: "rowWork", rowNumber: 2 },
-        ]);
+        // 2行目は登録済みの作品に入るので、3行目もその作品として指す（イシュー #106）
+        const registered = { kind: "work", workId: "w1", title: "星降る丘" };
+        expect(targets(plan(collection([owned]), rows))).toEqual([registered, registered]);
         expect(
           targets(plan(collection([owned]), rows, {}, { 2: csv({ workId: NEW_WORK }) })),
         ).toEqual([{ kind: "new" }, { kind: "rowWork", rowNumber: 2 }]);
@@ -653,6 +663,109 @@ describe("planImport", () => {
         expect(result[1].crossPlatform).toEqual([
           { title: "大乱闘スマッシュブラザーズ", platformIds: ["3ds"] },
         ]);
+      });
+
+      // イシュー #106
+      describe("同じ名前の作品が2つ以上", () => {
+        const a = (rowNumber: number, platformId: string, over: Partial<ImportRow> = {}) =>
+          row(rowNumber, { title: "A作品", platformId, ...over });
+        const wiiDs3ds = [a(2, "wii"), a(3, "ds"), a(4, "3ds")];
+        const split = { 3: csv({ workId: NEW_WORK }) };
+
+        test("分けなければ、どの行も最初の行の作品にまとめ、相手の機種をすべて出す", () => {
+          const result = plan(empty, wiiDs3ds);
+          expect(targets(result)).toEqual([
+            { kind: "new" },
+            { kind: "rowWork", rowNumber: 2 },
+            { kind: "rowWork", rowNumber: 2 },
+          ]);
+          expect(result[2].rowWorks).toEqual([
+            { rowNumber: 2, title: "A作品", platformIds: ["wii", "ds"] },
+          ]);
+          expect(result[2].crossPlatform).toEqual([{ title: "A作品", platformIds: ["wii", "ds"] }]);
+        });
+
+        test("Wii・DS・3DS のうち Wii だけ別の作品：DS を分けると、3DS の初期値は「新しい作品」で、どちらの作品も選べる", () => {
+          const result = plan(empty, wiiDs3ds, {}, split);
+          expect(targets(result)).toEqual([{ kind: "new" }, { kind: "new" }, { kind: "new" }]);
+          expect(result[2].sameWorkRow).toBeNull();
+          expect(result[2].rowWorks).toEqual([
+            { rowNumber: 2, title: "A作品", platformIds: ["wii"] },
+            { rowNumber: 3, title: "A作品", platformIds: ["ds"] },
+          ]);
+          expect(result[2].crossPlatform).toEqual([
+            { title: "A作品", platformIds: ["wii"] },
+            { title: "A作品", platformIds: ["ds"] },
+          ]);
+          const chosen = plan(
+            empty,
+            wiiDs3ds,
+            {},
+            { ...split, 4: csv({ workId: rowWorkChoice(3) }) },
+          );
+          expect(targets(chosen)[2]).toEqual({ kind: "rowWork", rowNumber: 3 });
+          // 選んでも、相手は残す
+          expect(chosen[2].crossPlatform).toHaveLength(2);
+        });
+
+        test("登録済みの作品から前の行を分けたときも、初期値は「新しい作品」で、どちらの作品も選べる", () => {
+          const wii = work("w1", "A作品", [{ pf: "wii", copies: 1 }]);
+          const rows = [a(2, "ds"), a(3, "3ds")];
+          const result = plan(collection([wii]), rows, {}, { 2: csv({ workId: NEW_WORK }) });
+          expect(targets(result)).toEqual([{ kind: "new" }, { kind: "new" }]);
+          expect(result[1].similarWorks).toEqual([{ workId: "w1", title: "A作品" }]);
+          expect(result[1].rowWorks).toEqual([
+            { rowNumber: 2, title: "A作品", platformIds: ["ds"] },
+          ]);
+          expect(result[1].crossPlatform).toEqual([
+            { title: "A作品", platformIds: ["wii"] },
+            { title: "A作品", platformIds: ["ds"] },
+          ]);
+          const decisions = { 2: csv({ workId: NEW_WORK }), 3: csv({ workId: rowWorkChoice(2) }) };
+          expect(targets(plan(collection([wii]), rows, {}, decisions))[1]).toEqual({
+            kind: "rowWork",
+            rowNumber: 2,
+          });
+        });
+
+        test("登録済みの作品にまとめた前の行は、同じ作品と数える", () => {
+          const wii = work("w1", "A作品", [{ pf: "wii", copies: 1 }]);
+          const result = plan(collection([wii]), [a(2, "ds"), a(3, "3ds")]);
+          const registered = { kind: "work", workId: "w1", title: "A作品" };
+          expect(targets(result)).toEqual([registered, registered]);
+          expect(result[1].crossPlatform).toEqual([{ title: "A作品", platformIds: ["wii"] }]);
+          // 登録済みの作品として選べるので、前の行の作品としては出さない
+          expect(result[1].rowWorks).toEqual([]);
+        });
+
+        test("同じ機種の前の行があれば今までどおりその作品にし、ほかの前の行の作品も選べる", () => {
+          const rows = [...wiiDs3ds.slice(0, 2), a(4, "ds", { title: "A作品 限定版" })];
+          const result = plan(empty, rows, {}, split);
+          expect(targets(result)[2]).toEqual({ kind: "rowWork", rowNumber: 3 });
+          expect(result[2].rowWorks.map((w) => w.rowNumber)).toEqual([2, 3]);
+          expect(result[2].crossPlatform).toEqual([]);
+          const chosen = plan(empty, rows, {}, { ...split, 4: csv({ workId: rowWorkChoice(2) }) });
+          expect(targets(chosen)[2]).toEqual({ kind: "rowWork", rowNumber: 2 });
+        });
+
+        test("同じ機種の前の行が登録済みの作品に入るときは、その作品を初期値にし、前の行の作品としては出さない", () => {
+          const steam = work("w1", "A作品", [{ pf: "steam", copies: 1 }]);
+          const rows = [a(2, "ps4"), a(3, "sw"), a(4, "sw", { title: "A作品 限定版" })];
+          const result = plan(collection([steam]), rows);
+          const registered = { kind: "work", workId: "w1", title: "A作品" };
+          expect(targets(result)).toEqual([registered, registered, registered]);
+          expect(result[2].rowWorks).toEqual([]);
+          expect(result[2].similarWorks).toEqual([{ workId: "w1", title: "A作品" }]);
+        });
+
+        test("選んだ前の行の作品が選択肢からなくなったら、自動の登録先に戻る", () => {
+          const decisions = { 4: csv({ workId: rowWorkChoice(3) }) };
+          // 3行目を分けていないので、3行目の作品はない
+          expect(targets(plan(empty, wiiDs3ds, {}, decisions))[2]).toEqual({
+            kind: "rowWork",
+            rowNumber: 2,
+          });
+        });
       });
 
       test("作品名が違えばまとめない", () => {
