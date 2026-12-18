@@ -135,12 +135,13 @@ test.describe("iPhone の幅の、絞り込みのシート（#74）", () => {
   });
 
   test("閉じるときは下へすべり下り、すべる途中もタブに重ならない", async ({ page }) => {
-    // 閉じる動きの最後（いちばん下）で止めても、シートはタブの上に出ない。#99 と同じく、
-    // 閉じ始めた直後（1フレームも進まないうち）につかまえて止める
+    // 閉じる動きの最後で止めると、シートは開いていたときより下にあり、それでもタブの上に出ない。
+    // #99 と同じく、閉じ始めた直後（1フレームも進まないうち）につかまえて止める
     const coveredAtEnd = await page.evaluate(
       () =>
-        new Promise<{ animated: boolean; covered: boolean }>((resolve) => {
+        new Promise<{ animated: boolean; movedDown: boolean; covered: boolean }>((resolve) => {
           const el = document.querySelector('[role="dialog"]')!;
+          const openTop = el.getBoundingClientRect().top;
           const observer = new MutationObserver(() => {
             observer.disconnect();
             // 閉じる動きがなければ、シートはすぐ DOM から外れる
@@ -151,8 +152,13 @@ test.describe("iPhone の幅の、絞り込みのシート（#74）", () => {
             }
             const nav = document.querySelector('nav[aria-label="タブ"]')!.getBoundingClientRect();
             const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + 10);
+            const movedDown = el.getBoundingClientRect().top > openTop + 100;
             for (const a of animations) a.finish();
-            resolve({ animated: animations.length > 0, covered: !!hit && el.contains(hit) });
+            resolve({
+              animated: animations.length > 0,
+              movedDown,
+              covered: !!hit && el.contains(hit),
+            });
           });
           observer.observe(document.body, {
             attributes: true,
@@ -163,7 +169,7 @@ test.describe("iPhone の幅の、絞り込みのシート（#74）", () => {
           el.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!.click();
         }),
     );
-    expect(coveredAtEnd).toEqual({ animated: true, covered: false });
+    expect(coveredAtEnd).toEqual({ animated: true, movedDown: true, covered: false });
     await expect(page.getByRole("dialog", { name: "絞り込み" })).toBeHidden();
   });
 
