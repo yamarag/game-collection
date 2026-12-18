@@ -81,8 +81,17 @@ export function initialDecision(lookup: LookupResult | undefined): RowDecision {
 }
 
 /**
+ * CSV の内容で登録するとき、CSV のタイトルから機種の語を除いたか。
+ * 確認の画面で、書いたタイトルと作品名が違う理由を出すのに使う
+ */
+export function csvTitleCleaned(title: string): boolean {
+  return splitProductTitle(title).title !== splitEdition(title).title;
+}
+
+/**
  * 登録する作品のタイトル・機種・版の名前・JAN・取得元・画像。未選択と飛ばすは null。
- * 版の名前は候補のもの。なければ CSV のタイトルに書いてあるもの
+ * 版の名前は候補のもの。なければ CSV のタイトルに書いてあるもの。
+ * CSV の内容で登録するときも、候補と同じく作品名から機種の語を除く（作品は機種をまたぐため）
  */
 export function resolveRow(
   row: ImportRow,
@@ -92,7 +101,7 @@ export function resolveRow(
   if (choice === null || choice === "skip") return null;
   if (choice === "csv") {
     return {
-      ...splitEdition(row.title),
+      ...splitProductTitle(row.title),
       platformId: row.platformId,
       jan: row.jan,
       source: "manual",

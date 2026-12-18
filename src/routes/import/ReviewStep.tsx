@@ -6,7 +6,13 @@ import { Button } from "@/components/ui/button";
 import type { useImportSession } from "@/import/ImportSessionContext";
 import type { LookupResult } from "@/import/lookup";
 import type { ImportRow } from "@/import/mapping";
-import { initialDecision, NEW_WORK, planImport, type PlannedRow } from "@/import/plan";
+import {
+  csvTitleCleaned,
+  initialDecision,
+  NEW_WORK,
+  planImport,
+  type PlannedRow,
+} from "@/import/plan";
 import type { ImportState } from "@/import/session";
 import { SOURCE_LABELS } from "@/register/labels";
 import { SourceCredits } from "@/register/SourceCredits";
@@ -273,6 +279,7 @@ export function ReviewStep({
                       <ResolvedCell
                         planned={planned}
                         rowNumber={row.rowNumber}
+                        csvTitle={row.title}
                         // 結果のない行（見つからない・失敗）も、CSV の内容か取り込まないかを選べる
                         canChoose={status !== "pending" && !registering}
                         onChoose={() => setDialogRow(row.rowNumber)}
@@ -349,11 +356,13 @@ export function ReviewStep({
 function ResolvedCell({
   planned,
   rowNumber,
+  csvTitle,
   canChoose,
   onChoose,
 }: {
   planned: PlannedRow | undefined;
   rowNumber: number;
+  csvTitle: string;
   canChoose: boolean;
   onChoose: () => void;
 }) {
@@ -372,7 +381,11 @@ function ResolvedCell({
               <span className="mt-0.5 block text-[13px]">版：{resolved.editionName}</span>
             )}
             <span className="mt-0.5 block text-xs text-muted-foreground">
-              {resolved.source === "manual" ? "CSV の内容" : SOURCE_LABELS[resolved.source]}
+              {resolved.source !== "manual"
+                ? SOURCE_LABELS[resolved.source]
+                : csvTitleCleaned(csvTitle)
+                  ? "CSV の内容（機種の語を除く）"
+                  : "CSV の内容"}
             </span>
           </>
         ) : (
