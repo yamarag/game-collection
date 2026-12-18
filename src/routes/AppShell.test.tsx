@@ -1,6 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import { AppShell } from "./AppShell";
 
 function Where() {
@@ -10,7 +11,7 @@ function Where() {
 
 function renderAt(path: string) {
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <TestRouter initialEntries={[path]}>
       <Routes>
         <Route
           path="*"
@@ -21,7 +22,7 @@ function renderAt(path: string) {
           }
         />
       </Routes>
-    </MemoryRouter>,
+    </TestRouter>,
   );
 }
 

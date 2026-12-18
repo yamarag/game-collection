@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "./AuthProvider";
 import { IDLE_TIMEOUT_MS, LAST_ACTIVITY_KEY, setIdleLogout } from "./idle";
@@ -19,11 +19,11 @@ function renderApp(
   const fake = createFakeClient(session, options);
   const view = render(
     <AuthProvider client={fake.client}>
-      <MemoryRouter initialEntries={[path]}>
+      <TestRouter initialEntries={[path]}>
         <TestCollectionProviders>
           <AppRoutes />
         </TestCollectionProviders>
-      </MemoryRouter>
+      </TestRouter>
     </AuthProvider>,
   );
   return { ...fake, ...view };

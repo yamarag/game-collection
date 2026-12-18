@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router";
+import { Route, Routes } from "react-router";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { RequireAuth } from "@/auth/RequireAuth";
 import { createCollectionApi, type CollectionApi } from "@/collection/api";
@@ -9,6 +9,7 @@ import { CollectionApiProvider } from "@/collection/CollectionApiContext";
 import { Toaster } from "@/components/ui/sonner";
 import { ImportSessionProvider } from "@/import/ImportSessionContext";
 import { createQueryClient } from "@/lib/queryClient";
+import { AppRouter } from "@/lib/router";
 import type { RelayApi } from "@/relay/client";
 import { RelayApiProvider } from "@/relay/RelayApiContext";
 import { AppShell } from "@/routes/AppShell";
@@ -139,9 +140,9 @@ export default function App({
             <RelayApiProvider api={relay ?? null}>
               <SettingsApiProvider api={settings}>
                 <ImportSessionProvider>
-                  <BrowserRouter>
+                  <AppRouter>
                     <AppRoutes />
-                  </BrowserRouter>
+                  </AppRouter>
                 </ImportSessionProvider>
               </SettingsApiProvider>
             </RelayApiProvider>

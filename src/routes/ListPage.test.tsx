@@ -1,7 +1,9 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
+import { rapidly, typeNative } from "@/test/rapid";
+import { TestRouter } from "@/test/TestRouter";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
@@ -69,13 +71,13 @@ function renderList(
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
           <RelayApiProvider api={relay}>
-            <MemoryRouter initialEntries={[path]}>
+            <TestRouter initialEntries={[path]}>
               <Routes>
                 <Route path="/" element={<ListPage />} />
                 <Route path="/works/:id" element={<p>作品の詳細</p>} />
               </Routes>
               <LocationProbe />
-            </MemoryRouter>
+            </TestRouter>
           </RelayApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
@@ -265,17 +267,22 @@ test("読み込みに失敗したら知らせ、もう一度読み込める", as
 test("画面の更新を待たずに続けて選んでも、前に選んだ条件が消えない", async () => {
   renderList();
   await screen.findByRole("list", { name: "棚" });
-  // act で包まない本物のクリックを続けて送り、URL の更新が画面に届く前に2つ目を選ぶ
-  const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
-  env.IS_REACT_ACT_ENVIRONMENT = false;
-  try {
-    within(sidebar()).getByRole("checkbox", { name: "Nintendo Switch" }).click();
-    within(sidebar()).getByRole("checkbox", { name: "ソフト" }).click();
-    await waitFor(() => expect(url()).toBe("/?kind=soft&platform=sw"));
-    await waitFor(() => expect(shelfTitles()).toEqual(["ドラゴンの冒険", "星のレーサー"]));
-  } finally {
-    env.IS_REACT_ACT_ENVIRONMENT = true;
-  }
+  await rapidly([
+    () => within(sidebar()).getByRole("checkbox", { name: "Nintendo Switch" }).click(),
+    () => within(sidebar()).getByRole("checkbox", { name: "ソフト" }).click(),
+  ]);
+  await waitFor(() => expect(url()).toBe("/?kind=soft&platform=sw"));
+  await waitFor(() => expect(shelfTitles()).toEqual(["ドラゴンの冒険", "星のレーサー"]));
+});
+
+test("探す欄に続けて打っても、打った文字が URL に残る", async () => {
+  renderList();
+  await screen.findByRole("list", { name: "棚" });
+  const search = screen.getByRole("searchbox", { name: "タイトルで探す" }) as HTMLInputElement;
+  await rapidly(["ど", "どら", "どらご"].map((text) => () => typeNative(search, text)));
+  await waitFor(() => expect(url()).toBe(`/?q=${encodeURIComponent("どらご")}`));
+  expect(search).toHaveValue("どらご");
+  await waitFor(() => expect(shelfTitles()).toEqual(["ドラゴンの冒険"]));
 });
 
 test("棚の作品に代表画像があれば小さい画像を出し、なければ機種の色の表紙を出す", async () => {

@@ -2,7 +2,8 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect } from "react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Link, Route, Routes, useLocation } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import type { LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { NotFoundError, type CollectionApi } from "@/collection/api";
@@ -110,7 +111,7 @@ function renderPage({
         <CollectionApiProvider api={api}>
           <SettingsApiProvider api={settings}>
             <RelayApiProvider api={relay}>
-              <MemoryRouter initialEntries={[entry]}>
+              <TestRouter initialEntries={[entry]}>
                 <Routes>
                   <Route path="/register" element={<RegisterPage />} />
                   <Route path="/wishlist/new" element={<RegisterPage purpose={purpose} />} />
@@ -118,7 +119,7 @@ function renderPage({
                 </Routes>
                 <Where />
                 <Link to="/register">メニューの登録</Link>
-              </MemoryRouter>
+              </TestRouter>
             </RelayApiProvider>
           </SettingsApiProvider>
         </CollectionApiProvider>

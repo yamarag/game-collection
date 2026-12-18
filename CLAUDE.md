@@ -32,6 +32,8 @@
 
 ほかに `bun run lint`、`bun run typecheck`、`bun run format` がある。
 
+画面のテストのルーターは `src/test/TestRouter.tsx` を使う。アプリと同じ、遷移を使わない設定で描く（`MemoryRouter` などを直接使うと ESLint で止まる。イシュー #16）。
+
 ### E2E
 
 | 種類                       | コマンド                                                                                                                      |

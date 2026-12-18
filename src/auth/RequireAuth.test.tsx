@@ -1,5 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import { AppRoutes } from "@/App";
 import { AuthProvider, useAuth } from "./AuthProvider";
 import { TestCollectionProviders } from "@/test/collectionProviders";
@@ -9,11 +9,11 @@ function renderApp(session: ReturnType<typeof fakeSession> | null) {
   const fake = createFakeClient(session);
   const view = render(
     <AuthProvider client={fake.client}>
-      <MemoryRouter initialEntries={["/"]}>
+      <TestRouter initialEntries={["/"]}>
         <TestCollectionProviders>
           <AppRoutes />
         </TestCollectionProviders>
-      </MemoryRouter>
+      </TestRouter>
     </AuthProvider>,
   );
   return { ...fake, ...view };
@@ -59,11 +59,11 @@ test("getSession より先に届いたイベントの新しいセッションを
   const fake = createFakeClient(null, { getSession: () => pending });
   render(
     <AuthProvider client={fake.client}>
-      <MemoryRouter initialEntries={["/"]}>
+      <TestRouter initialEntries={["/"]}>
         <TestCollectionProviders>
           <AppRoutes />
         </TestCollectionProviders>
-      </MemoryRouter>
+      </TestRouter>
     </AuthProvider>,
   );
   act(() => fake.emit("SIGNED_IN", fakeSession()));
@@ -75,11 +75,11 @@ test("getSession が失敗してもログイン画面へ進む", async () => {
   const fake = createFakeClient(null, { getSession: () => Promise.reject(new Error("network")) });
   render(
     <AuthProvider client={fake.client}>
-      <MemoryRouter initialEntries={["/"]}>
+      <TestRouter initialEntries={["/"]}>
         <TestCollectionProviders>
           <AppRoutes />
         </TestCollectionProviders>
-      </MemoryRouter>
+      </TestRouter>
     </AuthProvider>,
   );
   expect(await screen.findByRole("heading", { name: "ログイン" })).toBeInTheDocument();
