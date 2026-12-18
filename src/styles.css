@@ -181,6 +181,13 @@
   --toast-mobile-bottom: calc(var(--tab-bar-height) + 15px);
 }
 
+/* 一覧の絞り込みのシート（FilterSheet）の入れ物を、閉じる動きの間だけ残すための、見た目の変わらない動き */
+@keyframes filter-sheet-hold {
+  to {
+    visibility: visible;
+  }
+}
+
 /* 600px 未満：通知を、下のタブの上の端で切り取る。出るときと消えるときに自分の高さだけ下を通るので、
    切り取らないとタブに重なり、タップを横取りする（#78）。通知の下の端からタブの上の端まで見せる */
 @media (width < 600px) {

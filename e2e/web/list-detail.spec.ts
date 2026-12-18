@@ -123,6 +123,83 @@ test("幅が 600px 近くでも、並び順と作品数は探す欄の下の同�
   expect(Math.abs(total!.y + total!.height / 2 - (sort!.y + sort!.height / 2))).toBeLessThan(2);
 });
 
+test.describe("iPhone の幅の、絞り込みのシート（#74）", () => {
+  test.beforeEach(async ({ page, isMobile }) => {
+    test.skip(!isMobile, "シートは幅の狭い画面だけにある");
+    await page.goto("/");
+    await expect(page.getByRole("list", { name: "棚" })).toBeVisible();
+    await page.getByRole("button", { name: "絞り込み" }).click();
+    const sheet = page.getByRole("dialog", { name: "絞り込み" });
+    await expect(sheet).toBeVisible();
+    await sheet.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  });
+
+  test("閉じるときは下へすべり下り、すべる途中もタブに重ならない", async ({ page }) => {
+    // 閉じる動きの最後（いちばん下）で止めても、シートはタブの上に出ない。#99 と同じく、
+    // 閉じ始めた直後（1フレームも進まないうち）につかまえて止める
+    const coveredAtEnd = await page.evaluate(
+      () =>
+        new Promise<{ animated: boolean; covered: boolean }>((resolve) => {
+          const el = document.querySelector('[role="dialog"]')!;
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            // 閉じる動きがなければ、シートはすぐ DOM から外れる
+            const animations = el.isConnected ? el.getAnimations() : [];
+            for (const a of animations) {
+              a.pause();
+              a.currentTime = Number(a.effect!.getComputedTiming().endTime) - 1;
+            }
+            const nav = document.querySelector('nav[aria-label="タブ"]')!.getBoundingClientRect();
+            const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + 10);
+            for (const a of animations) a.finish();
+            resolve({ animated: animations.length > 0, covered: !!hit && el.contains(hit) });
+          });
+          observer.observe(document.body, {
+            attributes: true,
+            attributeFilter: ["data-state"],
+            childList: true,
+            subtree: true,
+          });
+          el.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!.click();
+        }),
+    );
+    expect(coveredAtEnd).toEqual({ animated: true, covered: false });
+    await expect(page.getByRole("dialog", { name: "絞り込み" })).toBeHidden();
+  });
+
+  test("OS で動きを減らす設定のときは、閉じるとすぐ消える", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const removedAtOnce = await page.evaluate(
+      () =>
+        new Promise<boolean>((resolve) => {
+          const el = document.querySelector('[role="dialog"]')!;
+          const observer = new MutationObserver(() => {
+            observer.disconnect();
+            resolve(!el.isConnected);
+          });
+          observer.observe(document.body, {
+            attributes: true,
+            attributeFilter: ["data-state"],
+            childList: true,
+            subtree: true,
+          });
+          el.querySelector<HTMLButtonElement>('button[aria-label="閉じる"]')!.click();
+        }),
+    );
+    expect(removedAtOnce).toBe(true);
+  });
+
+  test("開いたまま下のタブを押すと、シートを閉じて1回でそのタブに移る", async ({ page }) => {
+    // シートが開いている間、外側は支援技術から隠れる（aria-hidden）ので includeHidden で探す
+    await page
+      .getByRole("navigation", { name: "タブ", includeHidden: true })
+      .getByRole("link", { name: "検索", includeHidden: true })
+      .tap({ timeout: 3_000 });
+    await expect(page).toHaveURL((url) => url.pathname === "/search");
+    await expect(page.getByRole("dialog", { name: "絞り込み" })).toBeHidden();
+  });
+});
+
 test("詳細が開ける", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("searchbox", { name: "タイトルで探す" }).fill("ドラゴン");

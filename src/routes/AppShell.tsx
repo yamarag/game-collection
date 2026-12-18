@@ -56,8 +56,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
       </main>
       <nav
         aria-label="タブ"
-        // 高さは styles.css の --tab-bar-height（上の枠線を含む）。タブはその中いっぱいに広がる
-        className="fixed inset-x-0 bottom-0 z-40 hidden h-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))] border-t bg-background pb-[env(safe-area-inset-bottom)] max-[600px]:flex"
+        // 高さは styles.css の --tab-bar-height（上の枠線を含む）。タブはその中いっぱいに広がる。
+        // 一覧の絞り込みのシートを開いている間（Radix が body を押せなくする）も、タブは押せる。
+        // 押すとシートが閉じ、そのままそのタブに移る（#74）
+        className="pointer-events-auto fixed inset-x-0 bottom-0 z-40 hidden h-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))] border-t bg-background pb-[env(safe-area-inset-bottom)] max-[600px]:flex"
       >
         {TABS.map((item) => (
           <NavLink
