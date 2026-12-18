@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components -- テスト用の補助なので、部品と関数を一緒に置く */
 import { useState, type ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "./TestRouter";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
@@ -79,7 +79,7 @@ export function SettingsProviders({
         <CollectionApiProvider api={collectionApi ?? fallback}>
           <RelayApiProvider api={relay}>
             <SettingsApiProvider api={settingsApi}>
-              <MemoryRouter>{children}</MemoryRouter>
+              <TestRouter>{children}</TestRouter>
             </SettingsApiProvider>
           </RelayApiProvider>
         </CollectionApiProvider>

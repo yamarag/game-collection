@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/auth/AuthProvider";
 import { TestCollectionProviders } from "@/test/collectionProviders";
@@ -16,11 +16,11 @@ function renderLogin(
   const fake = createFakeClient(session, options);
   render(
     <AuthProvider client={fake.client}>
-      <MemoryRouter initialEntries={[path]}>
+      <TestRouter initialEntries={[path]}>
         <TestCollectionProviders>
           <AppRoutes />
         </TestCollectionProviders>
-      </MemoryRouter>
+      </TestRouter>
     </AuthProvider>,
   );
   return fake;

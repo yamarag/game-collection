@@ -28,6 +28,26 @@ export default tseslint.config(
     },
   },
   {
+    // ルーターは遷移を使わない設定にそろえる（イシュー #16）。直接使ってよいのは下の2つのファイルだけ
+    files: ["src/**"],
+    ignores: ["src/lib/router.tsx", "src/test/TestRouter.tsx"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "react-router",
+              importNames: ["BrowserRouter", "MemoryRouter", "HashRouter"],
+              message:
+                "アプリは src/lib/router.tsx の AppRouter、テストは src/test/TestRouter.tsx を使う（#16）",
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ["src/components/ui/**"],
     rules: { "react-refresh/only-export-components": "off" },
   },

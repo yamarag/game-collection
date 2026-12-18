@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import type { Candidate, LookupResponse } from "../../relay/src/api-types";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi, SoftwareRegistration } from "@/collection/api";
@@ -92,9 +92,9 @@ function setup(
           <SettingsApiProvider api={fakeSettingsApi(["yahoo", "rakuten", "igdb"]).api}>
             <RelayApiProvider api={relay}>
               <ImportSessionProvider>
-                <MemoryRouter>
+                <TestRouter>
                   <ImportPage />
-                </MemoryRouter>
+                </TestRouter>
               </ImportSessionProvider>
             </RelayApiProvider>
           </SettingsApiProvider>

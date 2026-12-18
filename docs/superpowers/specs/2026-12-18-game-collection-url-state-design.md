@@ -40,10 +40,10 @@ URL に状態を持つ画面はこれからも増えるので、画面ごとに�
 
 ## 決めたこと
 
-- ルーターは遷移を使わない（`useTransitions: false`）。設定は `src/lib/router.tsx` の1か所に置き、アプリの `BrowserRouter` と、テスト用のルーターの両方がそこから作る
+- ルーターは遷移を使わない（`useTransitions: false`）。設定は `src/lib/routerOptions.ts` の1か所に置き、アプリのルーター（`src/lib/router.tsx` の `AppRouter`）と、テスト用のルーターの両方がそこから作る
 - URL に状態を持つ画面は、`useSearchParams()` をそのまま読み書きする。最後に書いた値を `useRef` に持つような、画面ごとの対処は書かない
 - 文字を打つ欄は、打った文字を画面の state でも持ち、URL には写すだけにする（一覧の検索欄、検索画面の欄）。日本語の入力の途中で欄の値が置き換わらないようにするため。今の作りのまま
-- 単体テストは、アプリと同じ設定のテスト用のルーター（`src/test/TestRouter.tsx`）を使う。`react-router` の `BrowserRouter`・`MemoryRouter`・`HashRouter` を直接使うのは、この2つのファイルだけにし、ESLint で止める
+- 単体テストは、アプリと同じ設定のテスト用のルーター（`src/test/TestRouter.tsx`）を使う。`react-router` の `BrowserRouter`・`MemoryRouter`・`HashRouter` を直接使うのは、`src/lib/router.tsx` と `src/test/TestRouter.tsx` だけにし、ESLint で止める
 - URL に書く画面には、すばやく続けて操作しても前の操作が消えないことを確かめるテストを置く（一覧・購入予定・検索）。2つの操作の間には、人の操作と同じく処理の区切りを入れる
 
 ## 実装時に決めること

@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
 import { CollectionApiProvider } from "@/collection/CollectionApiContext";
@@ -45,13 +46,13 @@ function renderPage(entry = "/search") {
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
           <RelayApiProvider api={null}>
-            <MemoryRouter initialEntries={[entry]}>
+            <TestRouter initialEntries={[entry]}>
               <Routes>
                 <Route path="/search" element={<SearchPage />} />
                 <Route path="*" element={<p>ほかの画面</p>} />
               </Routes>
               <Where />
-            </MemoryRouter>
+            </TestRouter>
           </RelayApiProvider>
         </CollectionApiProvider>
       </AuthProvider>

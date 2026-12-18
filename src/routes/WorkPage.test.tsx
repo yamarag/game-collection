@@ -1,7 +1,8 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { Route, Routes, useLocation } from "react-router";
+import { TestRouter } from "@/test/TestRouter";
 import { toast } from "sonner";
 import { AuthProvider } from "@/auth/AuthProvider";
 import type { CollectionApi } from "@/collection/api";
@@ -138,7 +139,7 @@ function renderWork(
       <AuthProvider client={createFakeClient(fakeSession()).client}>
         <CollectionApiProvider api={api}>
           <RelayApiProvider api={relay}>
-            <MemoryRouter
+            <TestRouter
               initialEntries={[
                 {
                   pathname: `/works/${workId}`,
@@ -151,7 +152,7 @@ function renderWork(
                 <Route path="/works/:workId" element={<WorkPage />} />
               </Routes>
               <LocationProbe />
-            </MemoryRouter>
+            </TestRouter>
           </RelayApiProvider>
         </CollectionApiProvider>
       </AuthProvider>
