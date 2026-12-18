@@ -85,3 +85,24 @@ export async function cleanupStaleE2EAccounts(opts: {
   }
   return { status: "done", deleted: targets.length };
 }
+
+/**
+ * E2E の始め（Web版の globalSetup、PC版の onPrepare）に呼ぶ。
+ * 掃除は E2E の本筋ではないので、失敗しても警告を出すだけで止めない。手元でなければ何もしない
+ */
+export async function cleanupBeforeE2E(
+  local: { url: string; secretKey: string },
+  log: Pick<Console, "log" | "warn"> = console,
+  createAdmin?: (url: string, secretKey: string) => CleanupAdmin,
+): Promise<void> {
+  try {
+    const result = await cleanupStaleE2EAccounts({ ...local, createAdmin });
+    if (result.status === "done" && result.deleted > 0) {
+      log.log(`残っていた E2E のアカウントを${result.deleted}件消しました`);
+    }
+  } catch (e) {
+    log.warn(
+      `残っていた E2E のアカウントを掃除できませんでした（E2E は続けます）: ${e instanceof Error ? e.message : String(e)}`,
+    );
+  }
+}

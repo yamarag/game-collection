@@ -1,6 +1,7 @@
 // @vitest-environment node
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  cleanupBeforeE2E,
   cleanupStaleE2EAccounts,
   isStaleE2EAccount,
   STALE_AFTER_MS,
@@ -214,5 +215,58 @@ describe("cleanupStaleE2EAccounts", () => {
     );
     expect(createAdmin).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("cleanupBeforeE2E", () => {
+  // 今の時刻で掃除するので、時計を NOW に合わせる
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const logger = () => ({ log: vi.fn(), warn: vi.fn() });
+
+  test("消したら件数を出す", async () => {
+    const { admin } = fakeAdmin([stale({ id: "a" })]);
+    const log = logger();
+    await cleanupBeforeE2E({ url: LOCAL, secretKey: "test-sk" }, log, () => admin);
+    expect(log.log).toHaveBeenCalledWith("残っていた E2E のアカウントを1件消しました");
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  test("消すものがなければ何も出さない", async () => {
+    const { admin } = fakeAdmin([]);
+    const log = logger();
+    await cleanupBeforeE2E({ url: LOCAL, secretKey: "test-sk" }, log, () => admin);
+    expect(log.log).not.toHaveBeenCalled();
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  test("失敗しても E2E を止めず、警告を出すだけ", async () => {
+    const { admin } = fakeAdmin([stale({ id: "a" })], ["a"]);
+    const log = logger();
+    await expect(
+      cleanupBeforeE2E({ url: LOCAL, secretKey: "test-sk" }, log, () => admin),
+    ).resolves.toBeUndefined();
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.stringContaining("残っていた E2E のアカウントを掃除できませんでした"),
+    );
+  });
+
+  test("手元でなければ（P8-3 の確認用など）何もせず、何も出さない", async () => {
+    const createAdmin = vi.fn(() => fakeAdmin([stale()]).admin);
+    const log = logger();
+    await cleanupBeforeE2E(
+      { url: "https://abcdefghijklmnop.supabase.co", secretKey: "test-sk" },
+      log,
+      createAdmin,
+    );
+    expect(createAdmin).not.toHaveBeenCalled();
+    expect(log.log).not.toHaveBeenCalled();
+    expect(log.warn).not.toHaveBeenCalled();
   });
 });
