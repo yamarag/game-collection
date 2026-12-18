@@ -2,7 +2,6 @@
 // 手元の Supabase はほかの worktree と共有しているので、実行中のアカウントや手で作ったアカウントに触れないよう、
 // メールの形・作るときの印・作られてからの時間の3つがそろったものだけを消す。データは on delete cascade で消える
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { assertLocalSupabase } from "../../scripts/seed-sample";
 import { E2E_APP_METADATA } from "./account";
 
 /**
@@ -33,13 +32,24 @@ export type CleanupAdmin = Pick<SupabaseClient["auth"]["admin"], "listUsers" | "
 
 export type CleanupResult = { status: "not-local" } | { status: "done"; deleted: number };
 
+/**
+ * 手元の Supabase か。P8-3 では、リリース時の E2E のために readLocalSupabase や見本データを入れる側
+ * （seed-sample の assertLocalSupabase）に確認用の Supabase を通す例外が入るので、それらと共有せず、ここだけで決める
+ */
 function isLocal(url: string): boolean {
+  let hostname: string;
   try {
-    assertLocalSupabase(url);
-    return true;
+    hostname = new URL(url).hostname;
   } catch {
     return false;
   }
+  return ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
+}
+
+// ほかの実行が先に消していた（2つの worktree で同時に E2E を始めたときなど）
+function isAlreadyGone(error: { code?: string; status?: number }): boolean {
+  if (error.code) return error.code === "user_not_found";
+  return error.status === 404;
 }
 
 function defaultAdmin(url: string, secretKey: string): CleanupAdmin {
@@ -64,26 +74,29 @@ export async function cleanupStaleE2EAccounts(opts: {
   const now = opts.now ?? new Date();
   const admin = (opts.createAdmin ?? defaultAdmin)(opts.url, opts.secretKey);
 
-  // 消しながら読むとページがずれて読み落とすので、全部読んでから消す
-  const targets: string[] = [];
+  // 消しながら読むとページがずれて読み落とすので、全部読んでから消す。
+  // 読む間にほかの実行がアカウントを作ると、同じアカウントが2つのページに出ることがあるので、重ねない
+  const targets = new Set<string>();
   for (let page = 1; ; page++) {
     const { data, error } = await admin.listUsers({ page, perPage: PER_PAGE });
     if (error) throw new Error(`アカウントの一覧を読めませんでした: ${error.message}`);
-    for (const user of data.users) if (isStaleE2EAccount(user, now)) targets.push(user.id);
+    for (const user of data.users) if (isStaleE2EAccount(user, now)) targets.add(user.id);
     if (data.users.length < PER_PAGE) break;
   }
 
+  let deleted = 0;
   const failures: string[] = [];
   for (const id of targets) {
     const { error } = await admin.deleteUser(id);
-    if (error) failures.push(error.message);
+    if (!error) deleted++;
+    else if (!isAlreadyGone(error)) failures.push(error.message);
   }
   if (failures.length > 0) {
     throw new Error(
-      `${targets.length}件のうち${failures.length}件を消せませんでした: ${failures.join(" / ")}`,
+      `${targets.size}件のうち${failures.length}件を消せませんでした: ${failures.join(" / ")}`,
     );
   }
-  return { status: "done", deleted: targets.length };
+  return { status: "done", deleted };
 }
 
 /**

@@ -8,6 +8,10 @@ import {
   type CleanupAdmin,
 } from "../../e2e/support/cleanup";
 
+// P8-3 で、見本データを入れる側の「手元でなければ止める」（seed-sample の assertLocalSupabase）に
+// 確認用の Supabase を通す例外が入っても、掃除は止まることを確かめるため、その判定を「何でも通す」にしておく
+vi.mock("../../scripts/seed-sample", () => ({ assertLocalSupabase: () => {} }));
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -78,7 +82,9 @@ describe("isStaleE2EAccount", () => {
   });
 });
 
-function fakeAdmin(users: FakeUser[], failIds: string[] = []) {
+type DeleteError = { message: string; code?: string; status?: number };
+
+function fakeAdmin(users: FakeUser[], failIds: string[] = [], failWith?: DeleteError) {
   const deleted: string[] = [];
   const pages: number[] = [];
   const admin = {
@@ -90,7 +96,9 @@ function fakeAdmin(users: FakeUser[], failIds: string[] = []) {
       return { data: { users: slice, aud: "authenticated" }, error: null };
     }),
     deleteUser: vi.fn(async (id: string) => {
-      if (failIds.includes(id)) return { data: { user: null }, error: { message: "boom" } };
+      if (failIds.includes(id)) {
+        return { data: { user: null }, error: failWith ?? { message: "boom" } };
+      }
       deleted.push(id);
       return { data: { user: null }, error: null };
     }),
@@ -163,6 +171,42 @@ describe("cleanupStaleE2EAccounts", () => {
       }),
     ).rejects.toThrow("3件のうち1件を消せませんでした: boom");
     expect(deleted).toEqual(["a", "c"]);
+  });
+
+  test("ほかの実行が先に消していた（user_not_found）ものは、失敗に数えない", async () => {
+    // 2つの worktree で同時に E2E を始めると、同じアカウントを両方が消しにいく
+    const { admin, deleted } = fakeAdmin([stale({ id: "a" }), stale({ id: "b" })], ["a"], {
+      message: "User not found",
+      code: "user_not_found",
+      status: 404,
+    });
+    await expect(
+      cleanupStaleE2EAccounts({
+        url: LOCAL,
+        secretKey: "test-sk",
+        now: NOW,
+        createAdmin: () => admin,
+      }),
+    ).resolves.toEqual({ status: "done", deleted: 1 });
+    expect(deleted).toEqual(["b"]);
+  });
+
+  test("ページの間で一覧がずれ、同じアカウントが2回出ても、1回だけ消す", async () => {
+    const { admin, raw, deleted } = fakeAdmin([]);
+    const full = Array.from({ length: 1000 }, (_, i) => stale({ id: `u${i}` }));
+    raw.listUsers.mockImplementation(async (params?: { page?: number }) => {
+      // 1ページ目の最後のアカウントが、2ページ目の先頭にもう一度出る
+      const users = params?.page === 1 ? full : [full[999]];
+      return { data: { users, aud: "" }, error: null };
+    });
+    const result = await cleanupStaleE2EAccounts({
+      url: LOCAL,
+      secretKey: "test-sk",
+      now: NOW,
+      createAdmin: () => admin,
+    });
+    expect(result).toEqual({ status: "done", deleted: 1000 });
+    expect(deleted.filter((id) => id === "u999")).toHaveLength(1);
   });
 
   test("一覧を読めなければ、何も消さずに止める", async () => {
