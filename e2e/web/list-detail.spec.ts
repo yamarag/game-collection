@@ -206,6 +206,28 @@ test.describe("iPhone の幅の、絞り込みのシート（#74）", () => {
   });
 });
 
+test("iPhone の幅で、絞り込みのシート以外の Radix の部品を開いている間は、下のタブは押せない", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "下のタブは幅の狭い画面だけにある");
+  // 登録の「タイトル」の機種の選択欄（Radix の Select）。幕がないので、選択肢の一覧が短ければタブが見えている。
+  // 開いている間、Radix は body を押せなくし、外側を押すと一覧が閉じるだけになる。タブを押せるように
+  // するのは絞り込みのシートを開いている間だけ（#74）なので、ここではタブも押せないまま
+  await page.goto("/register");
+  await page
+    .getByRole("radiogroup", { name: "探し方" })
+    .getByRole("radio", { name: "タイトル" })
+    .click();
+  await page.getByRole("combobox", { name: "機種（任意）" }).click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  // 見本データでは一覧がタブの上まで伸びて重なり、押して確かめられないので、押せるかどうかを直接見る
+  const pointerEvents = await page
+    .getByRole("navigation", { name: "タブ", includeHidden: true })
+    .evaluate((el) => getComputedStyle(el).pointerEvents);
+  expect(pointerEvents).toBe("none");
+});
+
 test("詳細が開ける", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("searchbox", { name: "タイトルで探す" }).fill("ドラゴン");
