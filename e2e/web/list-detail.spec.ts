@@ -28,24 +28,34 @@ test("検索と絞り込みでしぼれる", async ({ page, isMobile }) => {
     // 幅の狭い画面では左メニューを出さず、開いてすぐ棚が見える。条件は「絞り込み」のシートで選ぶ
     await expect(sidebar).toBeHidden();
     await expect(shelf.getByRole("link").first()).toBeInViewport();
-    // すべり出す動きの最初（いちばん下）で止めても、シートはタブの上に出ない
-    const coveredAtStart = await page.evaluate(async () => {
-      const button = [...document.querySelectorAll("button")].find(
-        (b) => b.getAttribute("aria-label") === "絞り込み",
-      );
-      button!.click();
-      await new Promise(requestAnimationFrame);
-      const el = document.querySelector('[role="dialog"]')!;
-      const animations = el.getAnimations();
-      for (const a of animations) {
-        a.pause();
-        a.currentTime = 0;
-      }
-      const nav = document.querySelector('nav[aria-label="タブ"]')!.getBoundingClientRect();
-      const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + 10);
-      for (const a of animations) a.finish();
-      return { animated: animations.length > 0, covered: !!hit && el.contains(hit) };
-    });
+    // すべり出す動きの最初（いちばん下）で止めても、シートはタブの上に出ない。
+    // 動きはシートが DOM に入ったときから進み、負荷が高いと最初のフレームが 0.2 秒より遅れて、
+    // animationstart やフレームを待つ間に終わってしまう（#99）。DOM に入った直後、
+    // 1フレームも進まないうちにつかまえて止める
+    const coveredAtStart = await page.evaluate(
+      () =>
+        new Promise<{ animated: boolean; covered: boolean }>((resolve) => {
+          const observer = new MutationObserver(() => {
+            const el = document.querySelector('[role="dialog"]');
+            if (!el) return;
+            observer.disconnect();
+            const animations = el.getAnimations();
+            for (const a of animations) {
+              a.pause();
+              a.currentTime = 0;
+            }
+            const nav = document.querySelector('nav[aria-label="タブ"]')!.getBoundingClientRect();
+            const hit = document.elementFromPoint(nav.left + nav.width / 2, nav.top + 10);
+            for (const a of animations) a.finish();
+            resolve({ animated: animations.length > 0, covered: !!hit && el.contains(hit) });
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+          const button = [...document.querySelectorAll("button")].find(
+            (b) => b.getAttribute("aria-label") === "絞り込み",
+          );
+          button!.click();
+        }),
+    );
     expect(coveredAtStart).toEqual({ animated: true, covered: false });
     await expect(sheet).toBeVisible();
     // 動きが終わってから位置を測る
