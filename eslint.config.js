@@ -38,7 +38,19 @@ export default tseslint.config(
           paths: [
             {
               name: "react-router",
-              importNames: ["BrowserRouter", "MemoryRouter", "HashRouter"],
+              // どれも、渡さなければ遷移を使う（ルーターを作る部品・関数をすべて止める）
+              importNames: [
+                "BrowserRouter",
+                "MemoryRouter",
+                "HashRouter",
+                "unstable_HistoryRouter",
+                "Router",
+                "RouterProvider",
+                "createBrowserRouter",
+                "createMemoryRouter",
+                "createHashRouter",
+                "createRoutesStub",
+              ],
               message:
                 "アプリは src/lib/router.tsx の AppRouter、テストは src/test/TestRouter.tsx を使う（#16）",
             },

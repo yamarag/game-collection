@@ -112,7 +112,7 @@ function NotFound({ query }: { query: SearchQuery }) {
 export default function SearchPage() {
   const query = useCollection();
   const [params, setParams] = useSearchParams();
-  // 欄の値は画面で持ち、URL には後から写す（URL の更新が遅れて届いても打った文字を失わない）
+  // 欄の値は画面で持ち、URL には後から写す（日本語の入力の途中で欄の値を置き換えないため。イシュー #16）
   const [text, setText] = useState(() => params.get("q") ?? "");
   const [scanning, setScanning] = useState(false);
   const camera = useMemo(() => canUseCamera(), []);
