@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { createTestAccount, deleteTestAccount } from "../../e2e/support/account";
-import { publicClient, signedInClient } from "./helpers";
+import { adminClient, publicClient, signedInClient } from "./helpers";
 
 const created: string[] = [];
 afterEach(async () => {
@@ -32,4 +32,13 @@ test("E2E のアカウントを見本データつきで作り、指定したも�
   const other = await signedInClient(b.email, b.password);
   const otherWorks = await other.from("works").select("*", { count: "exact", head: true });
   expect(otherWorks.count).toBe(12);
+});
+
+test("E2E のアカウントには、掃除の対象と分かる印（app_metadata.e2e）が付く", async () => {
+  const a = await createTestAccount();
+  created.push(a.userId);
+
+  const { data, error } = await adminClient.auth.admin.getUserById(a.userId);
+  expect(error).toBeNull();
+  expect(data.user?.app_metadata.e2e).toBe(true);
 });
