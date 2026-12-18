@@ -67,6 +67,21 @@ test("検索と絞り込みでしぼれる", async ({ page, isMobile }) => {
       .getByRole("navigation", { name: "タブ", includeHidden: true })
       .boundingBox();
     expect(sheetBox!.y + sheetBox!.height).toBeLessThanOrEqual(tabsBox!.y);
+    // タブの高さ（上の枠線を含む）は CSS の変数 1か所で決め、シートもそこから置く。
+    // シートの下の端はタブの上の端にぴったり付く（Playwright の画面は safe-area が 0）
+    const tabBarHeight = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue("--tab-bar-height"),
+    );
+    expect(tabBarHeight).toBe(`${tabsBox!.height}px`);
+    expect(sheetBox!.y + sheetBox!.height).toBeCloseTo(tabsBox!.y, 1);
+    // 中身は画面より長く、シートの中だけが縦に動く。それでも「◯作品を見る」は画面内にある
+    const scrollsInside = await sheet.evaluate((el) => {
+      const body = [...el.querySelectorAll("*")].find(
+        (e) => getComputedStyle(e).overflowY === "auto",
+      );
+      return !!body && body.scrollHeight > body.clientHeight;
+    });
+    expect(scrollsInside).toBe(true);
     await expect(sheet.getByRole("button", { name: "1作品を見る" })).toBeInViewport();
     filters = sheet;
   } else {

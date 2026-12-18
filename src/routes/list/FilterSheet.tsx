@@ -4,8 +4,8 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// 下のタブ（AppShell、600px 未満）の高さ（56px と上の枠線 1px）。シートと幕はこの上までにして、タブと重ねない
-const ABOVE_TABS = "bottom-[calc(57px+env(safe-area-inset-bottom))]";
+// 下のタブ（AppShell、600px 未満）の高さは styles.css の --tab-bar-height。シートと幕はこの上までにして、タブと重ねない
+const ABOVE_TABS = "bottom-[calc(var(--tab-bar-height)+env(safe-area-inset-bottom))]";
 
 /**
  * 幅 600px 未満の一覧で、左メニューの代わりに出す「絞り込み」ボタンと下からのシート。

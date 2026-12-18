@@ -173,11 +173,18 @@
   }
 }
 
-/* 600px 未満：通知（sonner）を、下のタブの上の端（56px と枠線 1px）で切り取る。出るときと消えるときに
-   自分の高さだけ下を通るので、切り取らないとタブに重なり、タップを横取りする（#78）。
-   通知の下の端は 72px（App.tsx の mobileOffset）なので、その 15px 下まで見せる */
+/* 下のタブ（600px 未満、AppShell）まわりの高さ。どれも safe-area を除いた、画面の下からの高さ */
+:root {
+  /* 下のタブの高さ。タブの 56px と上の枠線 1px。一覧の絞り込みのシートと幕も、この上までに置く */
+  --tab-bar-height: 57px;
+  /* 通知（sonner）の下の端。タブの上に 15px あける（App.tsx の mobileOffset） */
+  --toast-mobile-bottom: calc(var(--tab-bar-height) + 15px);
+}
+
+/* 600px 未満：通知を、下のタブの上の端で切り取る。出るときと消えるときに自分の高さだけ下を通るので、
+   切り取らないとタブに重なり、タップを横取りする（#78）。通知の下の端からタブの上の端まで見せる */
 @media (width < 600px) {
   [data-sonner-toaster] {
-    clip-path: inset(-100vh -100vw -15px);
+    clip-path: inset(-100vh -100vw calc(var(--tab-bar-height) - var(--toast-mobile-bottom)));
   }
 }
