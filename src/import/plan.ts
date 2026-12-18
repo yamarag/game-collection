@@ -452,8 +452,15 @@ export function planImport(
     ];
     // 同じ名前の作品が2つ以上あれば、分けて登録したもの（持ち主が分けた行を含む）なので、自動ではまとめない
     const single = crossPlatform.length === 1;
-    const autoWork = samePlatform ?? (single ? otherWorks[0] : undefined);
-    const autoGroup = sameGroup ?? (single ? otherGroups[0] : undefined);
+    // 同じ機種の前の行が登録済みの作品に入るなら、その作品として指す（前の行の登録の成否によらない）
+    const sameRegistered =
+      sameGroup?.workId === undefined
+        ? undefined
+        : similarWorks.find((w) => w.workId === sameGroup.workId);
+    const autoWork = samePlatform ?? sameRegistered ?? (single ? otherWorks[0] : undefined);
+    const autoGroup = sameRegistered
+      ? undefined
+      : (sameGroup ?? (single ? otherGroups[0] : undefined));
 
     // 選べる前の行の作品。登録済みの作品として選べるものは、自動の登録先でなければ出さない
     const rowWorks = samePlatform

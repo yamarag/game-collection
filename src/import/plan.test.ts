@@ -627,10 +627,9 @@ describe("planImport", () => {
 
       test("ファイルの中の同じ機種の行を、登録済みの別の機種の作品より先に使う", () => {
         const rows = [row(2), row(3, { title: "星降る丘 限定版" })];
-        expect(targets(plan(collection([owned]), rows))).toEqual([
-          { kind: "work", workId: "w1", title: "星降る丘" },
-          { kind: "rowWork", rowNumber: 2 },
-        ]);
+        // 2行目は登録済みの作品に入るので、3行目もその作品として指す（イシュー #106）
+        const registered = { kind: "work", workId: "w1", title: "星降る丘" };
+        expect(targets(plan(collection([owned]), rows))).toEqual([registered, registered]);
         expect(
           targets(plan(collection([owned]), rows, {}, { 2: csv({ workId: NEW_WORK }) })),
         ).toEqual([{ kind: "new" }, { kind: "rowWork", rowNumber: 2 }]);
@@ -747,6 +746,16 @@ describe("planImport", () => {
           expect(result[2].crossPlatform).toEqual([]);
           const chosen = plan(empty, rows, {}, { ...split, 4: csv({ workId: rowWorkChoice(2) }) });
           expect(targets(chosen)[2]).toEqual({ kind: "rowWork", rowNumber: 2 });
+        });
+
+        test("同じ機種の前の行が登録済みの作品に入るときは、その作品を初期値にし、前の行の作品としては出さない", () => {
+          const steam = work("w1", "A作品", [{ pf: "steam", copies: 1 }]);
+          const rows = [a(2, "ps4"), a(3, "sw"), a(4, "sw", { title: "A作品 限定版" })];
+          const result = plan(collection([steam]), rows);
+          const registered = { kind: "work", workId: "w1", title: "A作品" };
+          expect(targets(result)).toEqual([registered, registered, registered]);
+          expect(result[2].rowWorks).toEqual([]);
+          expect(result[2].similarWorks).toEqual([{ workId: "w1", title: "A作品" }]);
         });
 
         test("選んだ前の行の作品が選択肢からなくなったら、自動の登録先に戻る", () => {
