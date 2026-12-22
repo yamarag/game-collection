@@ -33,6 +33,11 @@ jobs:
           # Install only what Prettier needs; skip Rust and the other tools.
           install: false
       - run: mise install node bun
+        env:
+          # Authenticate mise's GitHub API calls (aqua tools). Unauthenticated
+          # calls share the runner IP's 60/hour limit with other users.
+          # Only this step gets the read-only token.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
       - run: bun install --frozen-lockfile
       - run: bun run format:check
   web:
@@ -69,6 +74,11 @@ jobs:
           # Rust is not needed for the web E2E.
           install: false
       - run: mise install node bun aqua:supabase/cli
+        env:
+          # Authenticate mise's GitHub API calls (aqua tools). Unauthenticated
+          # calls share the runner IP's 60/hour limit with other users.
+          # Only this step gets the read-only token.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
       - run: bun install --frozen-lockfile
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -123,6 +133,11 @@ jobs:
           # `mise install --locked` fails. Install without --locked instead.
           install: false
       - run: mise install
+        env:
+          # Authenticate mise's GitHub API calls (aqua tools). Unauthenticated
+          # calls share the runner IP's 60/hour limit with other users.
+          # Only this step gets the read-only token.
+          MISE_GITHUB_TOKEN: ${{ github.token }}
       - name: Install Tauri system dependencies and Xvfb
         run: |
           sudo apt-get update
