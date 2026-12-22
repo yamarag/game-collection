@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 const DRAGON = "ﾄﾞﾗｺﾞﾝ・クエスト外伝 風の章";
@@ -239,4 +240,67 @@ test("詳細が開ける", async ({ page }) => {
   await expect(main).toContainText("PlayStation 4");
   await expect(main).toContainText("リマスター版");
   await expect(main).toContainText("スーパーファミコン");
+});
+
+test("詳細から「戻る」と一覧の条件が戻り、「進む」と詳細に戻る（#117）", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/");
+  const shelf = page.getByRole("list", { name: "棚" });
+  await expect(shelf).toContainText("海底都市アトラ");
+
+  // 幅の狭い画面では、条件はシートで選び、閉じてから棚を触る
+  const withFilters = async (use: (filters: Locator) => Promise<void>) => {
+    if (!isMobile) return use(page.getByRole("complementary", { name: "絞り込み" }));
+    await page.getByRole("button", { name: /^絞り込み/ }).click();
+    const sheet = page.getByRole("dialog", { name: "絞り込み" });
+    await use(sheet);
+    await sheet.getByRole("button", { name: "閉じる" }).click();
+    await expect(sheet).toBeHidden();
+  };
+  const platform = (filters: Locator, name: string) =>
+    filters.getByRole("checkbox", { name, exact: true });
+  const newest = page.getByRole("radio", { name: "登録が新しい順" });
+  // 既定のタイトル順なら「カートでGO!」が先に来るので、並び順が戻らなければ気づける
+  const expected = [
+    /Nintendo Switch ホワイト/,
+    /しずかな灯台/,
+    /カートでGO! ワールドツアー/,
+    /ネオンシティ・ランナーズ/,
+    /星降る丘のレーサー/,
+  ];
+
+  await withFilters(async (filters) => {
+    await platform(filters, "Nintendo Switch").click();
+    await platform(filters, "Steam（PC）").click();
+  });
+  await newest.click();
+  await expect(shelf.getByRole("link")).toHaveText(expected);
+  const listUrl = page.url();
+  const params = new URL(listUrl).searchParams;
+  expect(params.get("platform")?.split(",")).toHaveLength(2);
+  expect(params.get("sort")).toBe("newest");
+
+  await shelf.getByRole("link", { name: /星降る丘のレーサー/ }).click();
+  const heading = page.getByRole("heading", { name: "星降る丘のレーサー" });
+  await expect(heading).toBeVisible();
+  await expect(shelf).toHaveCount(0);
+  const detailUrl = page.url();
+  expect(new URL(detailUrl).pathname).toMatch(/^\/works\//);
+
+  await page.goBack();
+  await expect(page).toHaveURL(listUrl);
+  await expect(shelf.getByRole("link")).toHaveText(expected);
+  await expect(newest).toBeChecked();
+  await withFilters(async (filters) => {
+    await expect(platform(filters, "Nintendo Switch")).toBeChecked();
+    await expect(platform(filters, "Steam（PC）")).toBeChecked();
+    await expect(filters.getByRole("checkbox", { checked: true })).toHaveCount(2);
+  });
+
+  await page.goForward();
+  await expect(page).toHaveURL(detailUrl);
+  await expect(heading).toBeVisible();
+  await expect(shelf).toHaveCount(0);
 });
